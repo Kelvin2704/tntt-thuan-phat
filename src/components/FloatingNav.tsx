@@ -64,7 +64,7 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
       <div className="max-w-md mx-auto flex items-center justify-center gap-2.5 pointer-events-auto">
         {mode === 'main' ? (
           <>
-            <nav className="nav-dock rounded-full p-1.5 flex items-center gap-1 justify-between min-w-[266px]">
+            <nav className="nav-dock rounded-full p-1.5 flex items-center gap-1 justify-between min-w-[276px]">
               {MAIN_ITEMS.map(({ id, label, Icon }) => {
                 const active = activeTab === id;
                 return (
@@ -72,11 +72,11 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
                     key={id}
                     type="button"
                     onClick={() => onSelectTab(id)}
-                    className={`rounded-full py-2.5 flex items-center justify-center gap-1.5 text-xs font-semibold transition-all cursor-pointer ${
-                      active ? 'nav-item-active px-3.5' : 'px-3 hover:text-white'
+                    className={`rounded-full py-2.5 flex items-center justify-center gap-1.5 text-sm font-semibold transition-all cursor-pointer ${
+                      active ? 'nav-item-active px-4' : 'px-3 hover:text-white'
                     }`}
                   >
-                    <Icon size={18} weight={active ? 'fill' : 'regular'} />
+                    <Icon size={19} weight={active ? 'fill' : 'regular'} />
                     {active && <span>{label}</span>}
                   </button>
                 );
@@ -87,38 +87,38 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
               type="button"
               onClick={onMainFab}
               className="fab-btn rounded-full flex items-center justify-center shrink-0 cursor-pointer"
-              style={{ width: 52, height: 52 }}
+              style={{ width: 54, height: 54 }}
               title="Thêm mới"
               aria-label="Thêm mới"
             >
-              <Plus size={22} weight="bold" />
+              <Plus size={23} weight="bold" />
             </button>
           </>
         ) : (
           <>
-            <nav className="nav-dock rounded-full p-1.5 flex items-center gap-1 justify-between min-w-[266px]">
+            <nav className="nav-dock rounded-full p-1.5 flex items-center gap-1 justify-between min-w-[276px]">
               <button
                 type="button"
                 onClick={onClassYearEnd}
-                className="rounded-full px-3.5 py-2.5 flex items-center justify-center gap-1.5 text-xs font-semibold hover:bg-white/10 transition cursor-pointer"
+                className="rounded-full px-3.5 py-2.5 flex items-center justify-center gap-1.5 text-sm font-semibold hover:bg-white/10 transition cursor-pointer"
               >
-                <GraduationCap size={17} />
+                <GraduationCap size={18} />
                 <span>Xét lớp</span>
               </button>
               <button
                 type="button"
                 onClick={onClassExport}
-                className="rounded-full px-3.5 py-2.5 flex items-center justify-center gap-1.5 text-xs font-semibold hover:bg-white/10 transition cursor-pointer"
+                className="rounded-full px-3.5 py-2.5 flex items-center justify-center gap-1.5 text-sm font-semibold hover:bg-white/10 transition cursor-pointer"
               >
-                <DownloadSimple size={17} />
+                <DownloadSimple size={18} />
                 <span>Tải về</span>
               </button>
               <button
                 type="button"
                 onClick={onClassShare}
-                className="rounded-full px-3.5 py-2.5 flex items-center justify-center gap-1.5 text-xs font-semibold hover:bg-white/10 transition cursor-pointer"
+                className="rounded-full px-3.5 py-2.5 flex items-center justify-center gap-1.5 text-sm font-semibold hover:bg-white/10 transition cursor-pointer"
               >
-                <ShareNetwork size={17} />
+                <ShareNetwork size={18} />
                 <span>Chia sẻ</span>
               </button>
             </nav>
@@ -127,11 +127,11 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
               type="button"
               onClick={onClassAddStudent}
               className="fab-btn rounded-full flex items-center justify-center shrink-0 cursor-pointer"
-              style={{ width: 52, height: 52 }}
+              style={{ width: 54, height: 54 }}
               title="Thêm thiếu nhi vào lớp"
               aria-label="Thêm thiếu nhi vào lớp"
             >
-              <Plus size={22} weight="bold" />
+              <Plus size={23} weight="bold" />
             </button>
           </>
         )}

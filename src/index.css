@@ -5,20 +5,28 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+html {
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
   margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
 
 /* "Thiên Chúa là Tình Yêu" (Deus Caritas Est) Color System — Warm Sanctuary Ivory, Sacred Rose-Crimson & Candlelight Gold */
 #app-shell {
   font-family: 'Google Sans', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 15px;
   --p-canvas: #FAF5F0;
   --p-surface: #FFFFFF;
   --p-subtle: #F4ECE6;
   --p-fg: #261B1D;
   --p-muted: #756266;
-  --p-border: rgba(74, 42, 48, 0.11);
+  --p-border: rgba(74, 42, 48, 0.12);
   --p-divider: rgba(74, 42, 48, 0.09);
   --p-brand: #B83A4B;
   --p-brand-hover: #9E2E3E;
@@ -38,7 +46,7 @@ body {
     radial-gradient(120% 50% at 14% 0%, rgba(184, 58, 75, 0.10) 0%, rgba(194, 138, 42, 0.06) 46%, transparent 78%),
     radial-gradient(95% 45% at 90% 5%, rgba(217, 155, 67, 0.12) 0%, transparent 65%);
   color: var(--p-fg);
-  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 #app-shell.theme-dark {
@@ -47,7 +55,7 @@ body {
   --p-subtle: #2A2024;
   --p-fg: #FAF5F0;
   --p-muted: #B8A4A8;
-  --p-border: rgba(250, 245, 240, 0.11);
+  --p-border: rgba(250, 245, 240, 0.13);
   --p-divider: rgba(250, 245, 240, 0.09);
   --p-brand: #D65365;
   --p-brand-hover: #C24355;
@@ -96,13 +104,13 @@ body {
 .d-avatar { background-color: var(--d-soft); color: var(--d-fg); }
 .d-pill   { background-color: var(--d-soft); color: var(--d-fg); }
 
-/* Folder / File-Divider Tabs */
+/* Folder / File-Divider Tabs (15px comfortable mobile readability) */
 .folder-tab {
   position: relative;
   border-top-left-radius: 16px;
   border-top-right-radius: 16px;
-  padding: 10px 14px 11px;
-  font-size: 13px;
+  padding: 11px 15px 12px;
+  font-size: 14.5px;
   font-weight: 600;
   background-color: var(--d-soft);
   color: var(--d-fg);
@@ -119,13 +127,13 @@ body {
   background-color: var(--d-pri);
   color: var(--d-on-pri);
   z-index: 3;
-  padding-bottom: 12px;
+  padding-bottom: 13px;
 }
 .tab-badge {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1;
-  padding: 3px 7px;
+  padding: 3px 8px;
   border-radius: 9999px;
   font-variant-numeric: tabular-nums;
   background-color: var(--p-surface);
@@ -155,10 +163,10 @@ body {
 .drill-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 11px;
+  gap: 6px;
+  padding: 6px 12px;
   border-radius: 9999px;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 600;
   border: none;
   background-color: transparent;
@@ -178,10 +186,10 @@ body {
   border: none;
 }
 .drill-badge {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1;
-  padding: 2px 6px;
+  padding: 2px 7px;
   border-radius: 9999px;
   font-variant-numeric: tabular-nums;
   background-color: var(--p-subtle);
@@ -208,9 +216,9 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 9px;
+  padding: 4px 10px;
   border-radius: 9999px;
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 700;
   line-height: 1.15;
   white-space: nowrap;
@@ -281,33 +289,58 @@ body {
 }
 .page-enter { animation: pageFadeUp 380ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 
-/* Bottom Sheet Slide + Adaptive Sticky Header/Footer */
+/* Bottom Sheet Slide + iOS Safari Dynamic Viewport (dvh) Safe Layout */
 @keyframes sheetSlideUp {
   from { opacity: 0; transform: translateY(24px); }
   to   { opacity: 1; transform: translateY(0); }
 }
 .sheet-enter { animation: sheetSlideUp 340ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 
-.bs-container { display: flex; flex-direction: column; max-height: 90vh; }
-.bs-scroll { overflow-y: auto; flex: 1 1 auto; overscroll-behavior: contain; }
-.bs-container.is-scrollable .bs-header {
-  position: sticky;
-  top: 0;
-  z-index: 10;
+.bs-overlay {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  z-index: 50;
+  padding-top: max(24px, calc(env(safe-area-inset-top) + 12px));
+}
+
+.bs-container {
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  min-height: 0;
+}
+
+.bs-header {
+  flex: 0 0 auto;
   background-color: var(--p-surface);
+}
+
+.bs-scroll {
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.bs-footer {
+  flex: 0 0 auto;
+  background-color: var(--p-surface);
+  padding-bottom: max(18px, calc(env(safe-area-inset-bottom) + 12px));
+}
+
+.bs-container.is-scrollable .bs-header {
   border-bottom: 1px solid var(--p-divider);
 }
 .bs-container.is-scrollable .bs-footer {
-  position: sticky;
-  bottom: 0;
-  z-index: 10;
-  background-color: var(--p-surface);
   border-top: 1px solid var(--p-divider);
 }
 
 /* Floating Split-Pill Navigation + Detached Circular FAB */
 .floating-nav-wrap {
   transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease;
+  bottom: max(16px, calc(env(safe-area-inset-bottom) + 8px));
 }
 .floating-nav-wrap.nav-hidden {
   transform: translateY(120%);
@@ -316,7 +349,7 @@ body {
 }
 .nav-dock {
   background-color: var(--p-dock-bg);
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(255, 255, 255, 0.76);
   box-shadow: 0 12px 30px -6px rgba(0, 0, 0, 0.28);
 }
 .nav-item-active {
@@ -332,20 +365,43 @@ body {
 .fab-btn:hover { background-color: var(--p-brand-hover); transform: scale(1.04); }
 .fab-btn:active { transform: scale(0.95); }
 
-/* Form inputs */
+/* Form inputs: 16px prevents iOS Safari auto-zoom AND uniform height for input & select! */
 .p-input {
   width: 100%;
+  min-height: 46px;
   padding: 10px 14px;
   border-radius: 14px;
-  background: transparent;
+  background-color: transparent;
   border: 1px solid var(--p-border);
   color: var(--p-fg);
-  font-size: 13px;
+  font-size: 16px;
+  line-height: 1.4;
   outline: none;
+  appearance: none;
+  -webkit-appearance: none;
   transition: border-color 160ms ease;
 }
 .p-input:focus { border-color: var(--p-brand); }
+
+select.p-input {
+  padding-right: 38px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 256 256' fill='none' stroke='%23756266' stroke-width='22' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='48 96 128 176 208 96'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 16px 16px;
+  text-overflow: ellipsis;
+}
+
+#app-shell.theme-dark select.p-input {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 256 256' fill='none' stroke='%23B8A4A8' stroke-width='22' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='48 96 128 176 208 96'/%3E%3C/svg%3E");
+}
+
 select.p-input option { background-color: var(--p-surface); color: var(--p-fg); }
+
+textarea.p-input {
+  min-height: 76px;
+  resize: vertical;
+}
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }

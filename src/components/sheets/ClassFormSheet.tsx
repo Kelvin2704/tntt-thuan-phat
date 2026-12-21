@@ -123,13 +123,13 @@ export const ClassFormSheet: React.FC<ClassFormSheetProps> = ({
           </div>
         }
       >
-        <div className="space-y-3 text-xs pb-1">
-          <p className="text-sm p-muted leading-relaxed">
+        <div className="space-y-3 text-sm pb-2">
+          <p className="text-[15px] p-muted leading-relaxed">
             Lớp <strong>{existing.name}</strong> hiện có <strong>{count} thiếu nhi</strong>. Hồ sơ &amp; User ID của các em vẫn được giữ nguyên.
           </p>
           {count > 0 && (
             <div>
-              <label className="block p-muted mb-1">Xử lý {count} thiếu nhi trong lớp này</label>
+              <label className="block p-muted mb-1.5">Xử lý {count} thiếu nhi trong lớp này</label>
               <select value={transferTo} onChange={(e) => setTransferTo(e.target.value)} className="p-input">
                 <option value="UNASSIGN">Gỡ khỏi lớp (để "Chưa xếp lớp")</option>
                 {otherClasses.map((c) => (
@@ -156,14 +156,14 @@ export const ClassFormSheet: React.FC<ClassFormSheetProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="btn-ghost w-full py-3 text-sm font-semibold cursor-pointer"
+              className="btn-ghost w-full py-3 text-[15px] font-semibold cursor-pointer"
             >
               Hủy
             </button>
             <button
               type="submit"
               form="class-react-form"
-              className="btn-primary w-full py-3 text-sm font-semibold cursor-pointer"
+              className="btn-primary w-full py-3 text-[15px] font-semibold cursor-pointer"
             >
               {existing ? 'Lưu thay đổi' : 'Tạo lớp'}
             </button>
@@ -172,18 +172,18 @@ export const ClassFormSheet: React.FC<ClassFormSheetProps> = ({
             <button
               type="button"
               onClick={() => setConfirmDelete(true)}
-              className="btn-destructive-ghost w-full py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              className="btn-destructive-ghost w-full py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <Trash size={15} /> Xóa lớp học này
+              <Trash size={16} /> Xóa lớp học này
             </button>
           )}
         </div>
       }
     >
-      <form id="class-react-form" onSubmit={handleSubmit} className="space-y-3.5 text-xs pb-1">
+      <form id="class-react-form" onSubmit={handleSubmit} className="space-y-4 text-sm pb-3">
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block p-muted mb-1">Ngành</label>
+            <label className="block p-muted mb-1.5">Ngành</label>
             <select
               value={division}
               onChange={(e) => handleDivisionChange(e.target.value as StudentDivisionCode)}
@@ -197,7 +197,7 @@ export const ClassFormSheet: React.FC<ClassFormSheetProps> = ({
             </select>
           </div>
           <div>
-            <label className="block p-muted mb-1">Khối</label>
+            <label className="block p-muted mb-1.5">Khối</label>
             <select value={gradeId} onChange={(e) => setGradeId(e.target.value)} className="p-input">
               {divGrades.map((g) => (
                 <option key={g.id} value={g.id}>
@@ -207,7 +207,7 @@ export const ClassFormSheet: React.FC<ClassFormSheetProps> = ({
             </select>
           </div>
           <div className="col-span-2">
-            <label className="block p-muted mb-1">Tên lớp *</label>
+            <label className="block p-muted mb-1.5">Tên lớp *</label>
             <input
               required
               value={name}
@@ -217,7 +217,7 @@ export const ClassFormSheet: React.FC<ClassFormSheetProps> = ({
             />
           </div>
           <div>
-            <label className="block p-muted mb-1">Ký hiệu ngắn</label>
+            <label className="block p-muted mb-1.5">Ký hiệu ngắn</label>
             <input
               value={short}
               onChange={(e) => setShort(e.target.value)}
@@ -227,7 +227,7 @@ export const ClassFormSheet: React.FC<ClassFormSheetProps> = ({
             />
           </div>
           <div>
-            <label className="block p-muted mb-1">Phòng học</label>
+            <label className="block p-muted mb-1.5">Phòng học</label>
             <input
               value={room}
               onChange={(e) => setRoom(e.target.value)}
@@ -238,18 +238,19 @@ export const ClassFormSheet: React.FC<ClassFormSheetProps> = ({
         </div>
 
         {assignableStaff.length > 0 && (
-          <div className="rounded-[18px] p-3.5 space-y-2" style={{ border: '1px solid var(--p-border)' }}>
-            <div className="font-bold uppercase tracking-wider p-muted text-[11px]">
+          <div className="rounded-[18px] p-3.5 space-y-2.5" style={{ border: '1px solid var(--p-border)' }}>
+            <div className="font-bold uppercase tracking-wider p-muted text-[13px]">
               Phân công Giáo lý viên phụ trách
             </div>
-            <div className="space-y-1.5 max-h-40 overflow-y-auto">
+            <div className="space-y-2 max-h-44 overflow-y-auto">
               {assignableStaff.map((st) => (
                 <label
                   key={st.id}
-                  className="flex items-center gap-2.5 py-1 cursor-pointer select-none"
+                  className="flex items-center gap-2.5 py-1 text-[15px] cursor-pointer select-none"
                 >
                   <input
                     type="checkbox"
+                    className="w-4 h-4"
                     checked={selectedStaff.includes(st.id)}
                     onChange={() => toggleStaff(st.id)}
                   />

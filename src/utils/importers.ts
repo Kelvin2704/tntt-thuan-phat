@@ -12,6 +12,108 @@ import type {
 } from '../types/parish';
 import { generateNextUserId, getFullName, normalizeVi } from './formatters';
 
+function normalizeDirectUrl(rawUrl: string): { url: string; defaultName: string; hintPdf: boolean } {
+  const trimmed = rawUrl.trim();
+  const sheetMatch = trimmed.match(/docs\.google\.com\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/i);
+  if (sheetMatch) {
+    const gidMatch = trimmed.match(/[?&#]gid=(\d+)/i);
+    const gid = gidMatch ? `&gid=${gidMatch[1]}` : '';
+    return {
+      url: `https://docs.google.com/spreadsheets/d/${sheetMatch[1]}/export?format=csv${gid}`,
+      defaultName: 'Danh_sach_Google_Sheets.csv',
+      hintPdf: false,
+    };
+  }
+  const driveMatch =
+    trimmed.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i) ||
+    trimmed.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/i);
+  if (driveMatch) {
+    return {
+      url: `https://drive.google.com/uc?export=download&id=${driveMatch[1]}`,
+      defaultName: 'Danh_sach_Google_Drive',
+      hintPdf: false,
+    };
+  }
+  const parsed = new URL(trimmed);
+  const name = decodeURIComponent(parsed.pathname.split('/').filter(Boolean).pop() || 'Danh_sach_tu_link');
+  return { url: trimmed, defaultName: name, hintPdf: name.toLowerCase().endsWith('.pdf') };
+}
+
+export async function fetchAndParseRosterUrl(rawUrl: string): Promise<ParsedImportRaw> {
+  const trimmed = rawUrl.trim();
+  if (!/^https?:\/\//i.test(trimmed)) {
+    throw new Error('Đường dẫn cần bắt đầu bằng https:// hoặc http://');
+  }
+
+  let response: Response | null = null;
+  let filename = '';
+  let formatHint: string | null = null;
+
+  // Prefer Vercel serverless proxy (solves CORS for Google Sheets, Google Drive, and external links)
+  try {
+    const proxyRes = await fetch(`/api/fetch-roster?url=${encodeURIComponent(trimmed)}`);
+    if (proxyRes.status !== 404) {
+      if (!proxyRes.ok) {
+        let msg = `Không thể tải dữ liệu (lỗi ${proxyRes.status}).`;
+        try {
+          const j = (await proxyRes.json()) as { error?: string };
+          if (j?.error) msg = j.error;
+        } catch {
+          // keep default message
+        }
+        throw new Error(msg);
+      }
+      response = proxyRes;
+      formatHint = proxyRes.headers.get('X-Roster-Format');
+      const hdrName = proxyRes.headers.get('X-Roster-Filename');
+      if (hdrName) {
+        try {
+          filename = decodeURIComponent(hdrName);
+        } catch {
+          filename = hdrName;
+        }
+      }
+    }
+  } catch (err) {
+    if (err instanceof Error && !err.message.includes('Failed to fetch')) {
+      throw err;
+    }
+  }
+
+  // Fallback for local vite dev (when /api/fetch-roster is unavailable)
+  const norm = normalizeDirectUrl(trimmed);
+  if (!filename) filename = norm.defaultName;
+  if (!response) {
+    try {
+      const directRes = await fetch(norm.url);
+      if (!directRes.ok) throw new Error(`Không thể tải file trực tiếp (lỗi ${directRes.status}).`);
+      response = directRes;
+    } catch {
+      throw new Error(
+        'Trình duyệt bị chặn CORS khi tải trực tiếp đường dẫn này. Khi chạy trên Vercel, hệ thống sẽ tự tải qua máy chủ trung gian.',
+      );
+    }
+  }
+
+  const buf = await response.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  const isPdfMagic =
+    bytes.length >= 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
+  const ct = (response.headers.get('content-type') || '').toLowerCase();
+  const isPdf = isPdfMagic || formatHint === 'pdf' || ct.includes('application/pdf') || norm.hintPdf;
+
+  if (isPdf) {
+    return parseParishPdf(buf, filename);
+  }
+  const text = new TextDecoder('utf-8').decode(bytes);
+  if (/^\s*<!doctype\s+html|^\s*<html/i.test(text)) {
+    throw new Error(
+      'Đường dẫn trả về trang web/đăng nhập. Hãy bật chia sẻ công khai ("Bất kỳ ai có đường liên kết đều xem được") trên Google Sheets / Google Drive.',
+    );
+  }
+  return parseParishCsv(text, filename);
+}
+
 export function downloadStandardTemplateCsv(): void {
   const headers = [
     'STT',

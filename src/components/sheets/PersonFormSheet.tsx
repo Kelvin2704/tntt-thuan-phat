@@ -180,27 +180,27 @@ export const PersonFormSheet: React.FC<PersonFormSheetProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="btn-ghost w-full py-3 text-sm font-semibold cursor-pointer"
+            className="btn-ghost w-full py-3 text-[15px] font-semibold cursor-pointer"
           >
             Hủy
           </button>
           <button
             type="submit"
             form="person-react-form"
-            className="btn-primary w-full py-3 text-sm font-semibold cursor-pointer"
+            className="btn-primary w-full py-3 text-[15px] font-semibold cursor-pointer"
           >
             {existing ? 'Lưu thay đổi' : 'Tạo hồ sơ'}
           </button>
         </div>
       }
     >
-      <form id="person-react-form" onSubmit={handleSubmit} className="space-y-4 text-xs pb-2">
+      <form id="person-react-form" onSubmit={handleSubmit} className="space-y-4 text-sm pb-4">
         {/* Segmented Control */}
         <div className="grid grid-cols-2 p-1 rounded-full p-subtle">
           <button
             type="button"
             onClick={() => setIsStaff(false)}
-            className={`py-2 rounded-full font-semibold transition cursor-pointer ${
+            className={`py-2.5 rounded-full text-[15px] font-semibold transition cursor-pointer ${
               !isStaff ? 'p-surface p-shadow' : 'p-muted'
             }`}
           >
@@ -209,7 +209,7 @@ export const PersonFormSheet: React.FC<PersonFormSheetProps> = ({
           <button
             type="button"
             onClick={() => setIsStaff(true)}
-            className={`py-2 rounded-full font-semibold transition cursor-pointer ${
+            className={`py-2.5 rounded-full text-[15px] font-semibold transition cursor-pointer ${
               isStaff ? 'p-surface p-shadow' : 'p-muted'
             }`}
           >
@@ -219,37 +219,37 @@ export const PersonFormSheet: React.FC<PersonFormSheetProps> = ({
 
         {/* Section 1: Basic Info */}
         <div className="rounded-[18px] p-4 space-y-3" style={{ border: '1px solid var(--p-border)' }}>
-          <div className="text-xs font-bold uppercase tracking-wider p-muted">1. Thông tin cơ bản</div>
+          <div className="text-[13px] font-bold uppercase tracking-wider p-muted">1. Thông tin cơ bản</div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block p-muted mb-1">Tên Thánh</label>
+              <label className="block p-muted mb-1.5">Tên Thánh</label>
               <input value={saintName} onChange={(e) => setSaintName(e.target.value)} placeholder="Maria, Giuse..." className="p-input" />
             </div>
             <div>
-              <label className="block p-muted mb-1">Giới tính</label>
+              <label className="block p-muted mb-1.5">Giới tính</label>
               <select value={gender} onChange={(e) => setGender(e.target.value as 'Nam' | 'Nữ')} className="p-input">
                 <option value="Nam">Nam</option>
                 <option value="Nữ">Nữ</option>
               </select>
             </div>
             <div>
-              <label className="block p-muted mb-1">Họ &amp; tên đệm *</label>
+              <label className="block p-muted mb-1.5">Họ &amp; tên đệm *</label>
               <input required value={lastMiddleName} onChange={(e) => setLastMiddleName(e.target.value)} placeholder="Nguyễn Minh" className="p-input" />
             </div>
             <div>
-              <label className="block p-muted mb-1">Tên riêng *</label>
+              <label className="block p-muted mb-1.5">Tên riêng *</label>
               <input required value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="An" className="p-input" />
             </div>
             <div>
-              <label className="block p-muted mb-1">Ngày sinh</label>
+              <label className="block p-muted mb-1.5">Ngày sinh</label>
               <input value={dob} onChange={(e) => setDob(e.target.value)} placeholder="18/04/2012" className="p-input" />
             </div>
             <div>
-              <label className="block p-muted mb-1">Nơi sinh</label>
+              <label className="block p-muted mb-1.5">Nơi sinh</label>
               <input value={birthPlace} onChange={(e) => setBirthPlace(e.target.value)} placeholder="TP.HCM" className="p-input" />
             </div>
             <div className="col-span-2">
-              <label className="block p-muted mb-1">Địa chỉ</label>
+              <label className="block p-muted mb-1.5">Địa chỉ</label>
               <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Số nhà, đường, phường, quận..." className="p-input" />
             </div>
           </div>
@@ -258,10 +258,10 @@ export const PersonFormSheet: React.FC<PersonFormSheetProps> = ({
         {/* Section 2: Staff OR Student */}
         {isStaff ? (
           <div className="rounded-[18px] p-4 space-y-3" style={{ border: '1px solid var(--p-border)' }}>
-            <div className="text-xs font-bold uppercase tracking-wider p-muted">2. Vai trò &amp; Thời gian hoạt động</div>
+            <div className="text-[13px] font-bold uppercase tracking-wider p-muted">2. Vai trò &amp; Thời gian hoạt động</div>
             <div className="grid grid-cols-2 gap-3">
               <div className="col-span-2">
-                <label className="block p-muted mb-1">Phân cấp nhân sự</label>
+                <label className="block p-muted mb-1.5">Phân cấp nhân sự</label>
                 <select value={personType} onChange={(e) => setPersonType(e.target.value as PersonType)} className="p-input">
                   {STAFF_TYPE_LIST.map((k) => (
                     <option key={k} value={k}>
@@ -271,15 +271,15 @@ export const PersonFormSheet: React.FC<PersonFormSheetProps> = ({
                 </select>
               </div>
               <div className="col-span-2">
-                <label className="block p-muted mb-1">Chức vụ / Lớp phụ trách</label>
+                <label className="block p-muted mb-1.5">Chức vụ / Lớp phụ trách</label>
                 <input value={roleTitle} onChange={(e) => setRoleTitle(e.target.value)} placeholder="VD: GLV Phụ trách Nghĩa Sĩ 2A" className="p-input" />
               </div>
               <div>
-                <label className="block p-muted mb-1">Hoạt động từ</label>
+                <label className="block p-muted mb-1.5">Hoạt động từ</label>
                 <input value={activeFrom} onChange={(e) => setActiveFrom(e.target.value)} placeholder="09/2022" className="p-input" />
               </div>
               <div>
-                <label className="block p-muted mb-1">Đến</label>
+                <label className="block p-muted mb-1.5">Đến</label>
                 <input
                   value={isCurrentActive ? '' : activeTo}
                   disabled={isCurrentActive}
@@ -289,17 +289,17 @@ export const PersonFormSheet: React.FC<PersonFormSheetProps> = ({
                 />
               </div>
               <div className="col-span-2">
-                <label className="inline-flex items-center gap-2 cursor-pointer select-none">
-                  <input type="checkbox" checked={isCurrentActive} onChange={(e) => setIsCurrentActive(e.target.checked)} />
+                <label className="inline-flex items-center gap-2.5 text-[15px] cursor-pointer select-none">
+                  <input type="checkbox" className="w-4 h-4" checked={isCurrentActive} onChange={(e) => setIsCurrentActive(e.target.checked)} />
                   <span>Đang hoạt động đến hiện tại</span>
                 </label>
               </div>
               <div>
-                <label className="block p-muted mb-1">Số điện thoại</label>
+                <label className="block p-muted mb-1.5">Số điện thoại</label>
                 <input value={staffPhone} onChange={(e) => setStaffPhone(e.target.value)} placeholder="090xxxxxxx" className="p-input font-mono" />
               </div>
               <div>
-                <label className="block p-muted mb-1">Email</label>
+                <label className="block p-muted mb-1.5">Email</label>
                 <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ten@gxthuanphat.org" className="p-input" />
               </div>
             </div>
@@ -307,10 +307,10 @@ export const PersonFormSheet: React.FC<PersonFormSheetProps> = ({
         ) : (
           <div className="space-y-4">
             <div className="rounded-[18px] p-4 space-y-3" style={{ border: '1px solid var(--p-border)' }}>
-              <div className="text-xs font-bold uppercase tracking-wider p-muted">2. Ngành &amp; Lớp giáo lý</div>
+              <div className="text-[13px] font-bold uppercase tracking-wider p-muted">2. Ngành &amp; Lớp giáo lý</div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block p-muted mb-1">Lớp hiện tại</label>
+                  <label className="block p-muted mb-1.5">Lớp hiện tại</label>
                   <select value={classId} onChange={(e) => setClassId(e.target.value)} className="p-input">
                     <option value="">Chưa xếp lớp</option>
                     {classes.map((c) => (
@@ -321,29 +321,29 @@ export const PersonFormSheet: React.FC<PersonFormSheetProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block p-muted mb-1">Lớp cũ (năm trước)</label>
+                  <label className="block p-muted mb-1.5">Lớp cũ (năm trước)</label>
                   <input value={previousClass} onChange={(e) => setPreviousClass(e.target.value)} placeholder="Nghĩa Sĩ 1A" className="p-input" />
                 </div>
               </div>
             </div>
 
             <div className="rounded-[18px] p-4 space-y-3" style={{ border: '1px solid var(--p-border)' }}>
-              <div className="text-xs font-bold uppercase tracking-wider p-muted">3. Gia đình &amp; Phụ huynh</div>
+              <div className="text-[13px] font-bold uppercase tracking-wider p-muted">3. Gia đình &amp; Phụ huynh</div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block p-muted mb-1">Họ tên Cha</label>
+                  <label className="block p-muted mb-1.5">Họ tên Cha</label>
                   <input value={father} onChange={(e) => setFather(e.target.value)} className="p-input" />
                 </div>
                 <div>
-                  <label className="block p-muted mb-1">Họ tên Mẹ</label>
+                  <label className="block p-muted mb-1.5">Họ tên Mẹ</label>
                   <input value={mother} onChange={(e) => setMother(e.target.value)} className="p-input" />
                 </div>
                 <div>
-                  <label className="block p-muted mb-1">SĐT Phụ huynh 1</label>
+                  <label className="block p-muted mb-1.5">SĐT Phụ huynh 1</label>
                   <input value={phone1} onChange={(e) => setPhone1(e.target.value)} placeholder="090xxxxxxx" className="p-input font-mono" />
                 </div>
                 <div>
-                  <label className="block p-muted mb-1">SĐT Phụ huynh 2</label>
+                  <label className="block p-muted mb-1.5">SĐT Phụ huynh 2</label>
                   <input value={phone2} onChange={(e) => setPhone2(e.target.value)} placeholder="Tùy chọn" className="p-input font-mono" />
                 </div>
               </div>
@@ -353,32 +353,32 @@ export const PersonFormSheet: React.FC<PersonFormSheetProps> = ({
 
         {/* Sacraments */}
         <div className="rounded-[18px] p-4 space-y-3" style={{ border: '1px solid var(--p-border)' }}>
-          <div className="text-xs font-bold uppercase tracking-wider p-muted">
+          <div className="text-[13px] font-bold uppercase tracking-wider p-muted">
             {isStaff ? '3. Hành trình Bí tích' : '4. Hành trình Bí tích'}
           </div>
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block p-muted mb-1">Ngày Rửa Tội</label>
+              <label className="block p-muted mb-1.5">Ngày Rửa Tội</label>
               <input value={bapDate} onChange={(e) => setBapDate(e.target.value)} placeholder="DD/MM/YYYY" className="p-input" />
             </div>
             <div>
-              <label className="block p-muted mb-1">Nơi Rửa Tội</label>
+              <label className="block p-muted mb-1.5">Nơi Rửa Tội</label>
               <input value={bapParish} onChange={(e) => setBapParish(e.target.value)} placeholder="GX Thuận Phát" className="p-input" />
             </div>
             <div>
-              <label className="block p-muted mb-1">Ngày Rước Lễ</label>
+              <label className="block p-muted mb-1.5">Ngày Rước Lễ</label>
               <input value={fcDate} onChange={(e) => setFcDate(e.target.value)} placeholder="11/06/2023" className="p-input" />
             </div>
             <div>
-              <label className="block p-muted mb-1">Nơi Rước Lễ</label>
+              <label className="block p-muted mb-1.5">Nơi Rước Lễ</label>
               <input value={fcParish} onChange={(e) => setFcParish(e.target.value)} placeholder="GX Thuận Phát" className="p-input" />
             </div>
             <div>
-              <label className="block p-muted mb-1">Ngày Thêm Sức</label>
+              <label className="block p-muted mb-1.5">Ngày Thêm Sức</label>
               <input value={cfDate} onChange={(e) => setCfDate(e.target.value)} placeholder="06/07/2025" className="p-input" />
             </div>
             <div>
-              <label className="block p-muted mb-1">Nơi Thêm Sức</label>
+              <label className="block p-muted mb-1.5">Nơi Thêm Sức</label>
               <input value={cfParish} onChange={(e) => setCfParish(e.target.value)} placeholder="GX Thuận Phát" className="p-input" />
             </div>
           </div>
@@ -386,7 +386,7 @@ export const PersonFormSheet: React.FC<PersonFormSheetProps> = ({
 
         {/* Notes */}
         <div className="rounded-[18px] p-4 space-y-2" style={{ border: '1px solid var(--p-border)' }}>
-          <div className="text-xs font-bold uppercase tracking-wider p-muted">
+          <div className="text-[13px] font-bold uppercase tracking-wider p-muted">
             {isStaff ? '4. Ghi chú mục vụ' : '5. Ghi chú mục vụ'}
           </div>
           <textarea

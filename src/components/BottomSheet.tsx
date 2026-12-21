@@ -21,13 +21,19 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [scrollable, setScrollable] = useState(false);
 
+  // Lock background page scroll & support Escape close
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [open, onClose]);
 
   useEffect(() => {
@@ -45,36 +51,41 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4"
+      className="bs-overlay bg-black/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className={`bs-container w-full sm:max-w-lg p-surface rounded-t-[24px] sm:rounded-[24px] p-shadow overflow-hidden sheet-enter ${
+        className={`bs-container w-full sm:max-w-lg sm:max-h-[86dvh] p-surface rounded-t-[24px] sm:rounded-[24px] p-shadow overflow-hidden sheet-enter ${
           scrollable ? 'is-scrollable' : ''
         }`}
       >
-        <div className="bs-header px-4 pt-4 pb-3 flex items-center justify-between gap-2">
+        {/* Subtle iOS Sheet Grabber Handle (mobile only) */}
+        <div className="sm:hidden pt-2.5 pb-0.5 flex justify-center shrink-0">
+          <div className="w-10 h-1 rounded-full opacity-25" style={{ backgroundColor: 'var(--p-fg)' }} />
+        </div>
+
+        <div className="bs-header px-4 pt-3 pb-3 flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <h3 className="text-base font-bold truncate">{title}</h3>
-            {subtitle && <p className="text-xs p-muted truncate mt-0.5">{subtitle}</p>}
+            <h3 className="text-lg font-bold truncate leading-snug">{title}</h3>
+            {subtitle && <p className="text-sm p-muted truncate mt-0.5">{subtitle}</p>}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="btn-ghost w-8 h-8 flex items-center justify-center shrink-0 cursor-pointer"
+            className="btn-ghost w-9 h-9 flex items-center justify-center shrink-0 cursor-pointer"
             aria-label="Đóng"
           >
-            <X size={16} />
+            <X size={18} />
           </button>
         </div>
 
-        <div ref={scrollRef} className="bs-scroll px-4 py-3">
+        <div ref={scrollRef} className="bs-scroll px-4 py-3.5">
           {children}
         </div>
 
-        {footer && <div className="bs-footer px-4 pt-3 pb-5 sm:pb-4">{footer}</div>}
+        {footer && <div className="bs-footer px-4 pt-3 sm:pb-4">{footer}</div>}
       </div>
     </div>
   );

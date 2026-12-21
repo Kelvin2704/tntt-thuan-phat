@@ -1,11 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { DownloadSimple, FilePdf, Sparkle, UploadSimple } from '@phosphor-icons/react';
+import {
+  DownloadSimple,
+  FilePdf,
+  LinkSimple,
+  Sparkle,
+  UploadSimple,
+} from '@phosphor-icons/react';
 import { BottomSheet } from '../BottomSheet';
 import { DIVISIONS, GRADES, STUDENT_DIV_CODES } from '../../data/constants';
 import type { EnrichedImportData, ParishClass, Person, StudentDivisionCode } from '../../types/parish';
 import {
   downloadStandardTemplateCsv,
   enrichImportWithUserIds,
+  fetchAndParseRosterUrl,
   getSampleImportRaw,
   parseParishCsv,
   parseParishPdf,
@@ -38,6 +45,9 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
   onConfirmImport,
   onToast,
 }) => {
+  const [sourceMode, setSourceMode] = useState<'file' | 'url'>('file');
+  const [urlInput, setUrlInput] = useState('');
+  const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [preview, setPreview] = useState<EnrichedImportData | null>(null);
   const [targetClassId, setTargetClassId] = useState('NEW');
@@ -51,6 +61,8 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
     if (!open) {
       setPreview(null);
       setStatus(null);
+      setLoading(false);
+      setUrlInput('');
     }
   }, [open]);
 
@@ -63,16 +75,19 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
     setShort(enriched.short);
     setRoom(enriched.room);
     setStatus(null);
+    setLoading(false);
   };
 
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
+    setLoading(true);
     setStatus(`Đang phân tích file "${file.name}"...`);
     try {
       const parsed = file.name.toLowerCase().endsWith('.csv')
         ? parseParishCsv(await file.text(), file.name)
         : await parseParishPdf(await file.arrayBuffer(), file.name);
       if (!parsed.students.length) {
+        setLoading(false);
         setStatus(
           'Không tìm thấy dòng danh sách thiếu nhi hợp lệ trong file này. Hãy tải Template Mẫu chuẩn (.csv) hoặc dùng file PDF bảng chữ nhé.',
         );
@@ -80,8 +95,32 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
       }
       applyPreview(enrichImportWithUserIds(parsed, classes, people));
     } catch (err) {
+      setLoading(false);
       const msg = err instanceof Error ? err.message : 'định dạng chưa hỗ trợ';
       setStatus(`Không thể đọc file (${msg}). Hãy tải Template Mẫu chuẩn (.csv) để nhập chính xác 100%.`);
+    }
+  };
+
+  const handleUrlSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = urlInput.trim();
+    if (!cleaned || loading) return;
+    setLoading(true);
+    setStatus('Đang tải và phân tích danh sách từ đường dẫn...');
+    try {
+      const parsed = await fetchAndParseRosterUrl(cleaned);
+      if (!parsed.students.length) {
+        setLoading(false);
+        setStatus(
+          'Tải thành công nhưng không nhận diện được cột danh sách thiếu nhi. Hãy kiểm tra định dạng bảng theo Template chuẩn 19 cột nhé.',
+        );
+        return;
+      }
+      applyPreview(enrichImportWithUserIds(parsed, classes, people));
+    } catch (err) {
+      setLoading(false);
+      const msg = err instanceof Error ? err.message : 'Không thể tải dữ liệu từ đường dẫn.';
+      setStatus(msg);
     }
   };
 
@@ -99,71 +138,144 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
       <BottomSheet
         open={open}
         onClose={onClose}
-        title="Nhập danh sách từ PDF / Template"
-        subtitle="Tự trích xuất thông tin & gán User ID bất biến"
+        title="Nhập danh sách lớp học"
+        subtitle="Từ file PDF/CSV hoặc dán đường dẫn Google Sheets / Drive"
         footer={
           <div className="space-y-2">
-            <button
-              type="button"
-              onClick={handleLoadSample}
-              className="btn-primary w-full py-3 text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Sparkle size={16} weight="bold" /> Thử nhập mẫu (Thêm Sức 1C · 12 em)
-            </button>
+            {sourceMode === 'url' ? (
+              <button
+                type="submit"
+                form="import-url-form"
+                disabled={loading || !urlInput.trim()}
+                className={`btn-primary w-full py-3 text-[15px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer ${
+                  loading || !urlInput.trim() ? 'opacity-50' : ''
+                }`}
+              >
+                <LinkSimple size={18} weight="bold" />
+                <span>{loading ? 'Đang tải danh sách...' : 'Tải danh sách từ đường dẫn'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleLoadSample}
+                className="btn-primary w-full py-3 text-[15px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Sparkle size={18} weight="bold" /> Thử nhập mẫu (Thêm Sức 1C · 12 em)
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
-              className="btn-ghost w-full py-2.5 text-sm font-semibold cursor-pointer"
+              className="btn-ghost w-full py-2.5 text-[15px] font-semibold cursor-pointer"
             >
               Đóng
             </button>
           </div>
         }
       >
-        <div className="space-y-4 text-xs pb-1">
-          {/* Upload Dropzone */}
-          <label
-            className="block rounded-[20px] p-5 text-center space-y-2.5 cursor-pointer transition hover:opacity-90"
-            style={{ border: '1.5px dashed var(--p-border)', background: 'var(--p-subtle)' }}
-          >
-            <input
-              type="file"
-              accept=".pdf,.csv,application/pdf,text/csv"
-              className="hidden"
-              onChange={(e) => handleFile(e.target.files?.[0])}
-            />
-            <div className="flex justify-center" style={{ color: 'var(--p-brand-text)' }}>
-              <UploadSimple size={28} />
-            </div>
-            <div className="text-sm font-bold">Chọn file PDF hoặc CSV từ máy</div>
-            <div className="p-muted leading-relaxed">
-              Hỗ trợ đọc trực tiếp danh sách PDF bảng chữ của Giáo xứ hoặc file Template CSV chuẩn 19 cột (xử lý 100% trên trình duyệt).
-            </div>
-          </label>
+        <div className="space-y-4 text-sm pb-2">
+          {/* Segmented Control: File Upload vs URL Link */}
+          <div className="grid grid-cols-2 p-1 rounded-full p-subtle">
+            <button
+              type="button"
+              onClick={() => {
+                setSourceMode('file');
+                setStatus(null);
+              }}
+              className={`py-2.5 rounded-full text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                sourceMode === 'file' ? 'p-surface p-shadow' : 'p-muted'
+              }`}
+            >
+              <UploadSimple size={16} />
+              <span>Tải file lên</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSourceMode('url');
+                setStatus(null);
+              }}
+              className={`py-2.5 rounded-full text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                sourceMode === 'url' ? 'p-surface p-shadow' : 'p-muted'
+              }`}
+            >
+              <LinkSimple size={16} />
+              <span>Bằng đường dẫn</span>
+            </button>
+          </div>
+
+          {sourceMode === 'file' ? (
+            <label
+              className="block rounded-[20px] p-5 text-center space-y-2.5 cursor-pointer transition hover:opacity-90"
+              style={{ border: '1.5px dashed var(--p-border)', background: 'var(--p-subtle)' }}
+            >
+              <input
+                type="file"
+                accept=".pdf,.csv,application/pdf,text/csv"
+                className="hidden"
+                onChange={(e) => handleFile(e.target.files?.[0])}
+              />
+              <div className="flex justify-center" style={{ color: 'var(--p-brand-text)' }}>
+                <UploadSimple size={30} />
+              </div>
+              <div className="text-base font-bold">Chọn file PDF hoặc CSV từ máy</div>
+              <div className="p-muted leading-relaxed">
+                Hỗ trợ đọc trực tiếp danh sách PDF bảng chữ của Giáo xứ hoặc file Template CSV chuẩn 19 cột.
+              </div>
+            </label>
+          ) : (
+            <form id="import-url-form" onSubmit={handleUrlSubmit} className="space-y-3">
+              <div className="rounded-[20px] p-4 space-y-3" style={{ border: '1px solid var(--p-border)' }}>
+                <label className="block font-semibold text-[15px]">Dán đường dẫn danh sách lớp</label>
+                <input
+                  type="url"
+                  required
+                  value={urlInput}
+                  onChange={(e) => setUrlInput(e.target.value)}
+                  placeholder="https://docs.google.com/spreadsheets/d/..."
+                  className="p-input"
+                />
+                <ul className="space-y-1 text-[13.5px] p-muted leading-relaxed list-disc pl-4">
+                  <li>
+                    <strong>Google Sheets:</strong> Tự động chuyển sang xuất CSV theo đúng sheet đang chọn.
+                  </li>
+                  <li>
+                    <strong>Google Drive (PDF/CSV):</strong> Bật chia sẻ <em>“Bất kỳ ai có đường liên kết đều xem được”</em>.
+                  </li>
+                  <li>
+                    <strong>Link trực tiếp:</strong> Hỗ trợ mọi đường dẫn <code>.pdf</code> hoặc <code>.csv</code> công khai.
+                  </li>
+                </ul>
+              </div>
+            </form>
+          )}
 
           {status && (
-            <div className="rounded-2xl p-3 text-xs leading-relaxed" style={{ background: 'var(--p-brand-soft)', color: 'var(--p-brand-text)' }}>
+            <div
+              className="rounded-2xl p-3.5 text-sm leading-relaxed"
+              style={{ background: 'var(--p-brand-soft)', color: 'var(--p-brand-text)' }}
+            >
               {status}
             </div>
           )}
 
           {/* Standard 19-Column Template Download */}
-          <div className="rounded-[18px] p-3.5 space-y-2.5" style={{ border: '1px solid var(--p-border)' }}>
+          <div className="rounded-[18px] p-4 space-y-2.5" style={{ border: '1px solid var(--p-border)' }}>
             <div className="flex items-start gap-2.5">
-              <FilePdf size={18} className="shrink-0 mt-0.5" style={{ color: 'var(--p-brand-text)' }} />
+              <FilePdf size={20} className="shrink-0 mt-0.5" style={{ color: 'var(--p-brand-text)' }} />
               <div className="space-y-1">
-                <div className="font-bold text-sm">Template chuẩn 19 cột (Khuyên dùng)</div>
+                <div className="font-bold text-[15px]">Template chuẩn 19 cột (Khuyên dùng)</div>
                 <p className="p-muted leading-relaxed">
-                  Tách riêng từng cột <em>Cha, Mẹ, SĐT, Địa chỉ, Bí tích</em> để các anh chị GLV nhập liệu đồng bộ, tránh lỗi lệch cột như file PDF cũ.
+                  Tách riêng từng cột <em>Cha, Mẹ, SĐT, Địa chỉ, Bí tích</em> để các anh chị GLV nhập liệu đồng bộ trên Excel hoặc Google Sheets.
                 </p>
               </div>
             </div>
             <button
               type="button"
               onClick={handleDownloadTemplate}
-              className="btn-secondary w-full py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              className="btn-secondary w-full py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <DownloadSimple size={15} /> Tải Template Mẫu (.csv / Excel)
+              <DownloadSimple size={16} /> Tải Template Mẫu (.csv / Excel)
             </button>
           </div>
         </div>
@@ -186,7 +298,7 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
           <button
             type="button"
             onClick={() => setPreview(null)}
-            className="btn-ghost w-full py-3 text-sm font-semibold cursor-pointer"
+            className="btn-ghost w-full py-3 text-[15px] font-semibold cursor-pointer"
           >
             Chọn lại
           </button>
@@ -195,14 +307,14 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
             onClick={() =>
               onConfirmImport(preview, { targetClassId, className, division, gradeId, short, room })
             }
-            className="btn-primary w-full py-3 text-sm font-semibold cursor-pointer"
+            className="btn-primary w-full py-3 text-[15px] font-semibold cursor-pointer"
           >
             Nhập lớp ({preview.studentPreview.length} em)
           </button>
         </div>
       }
     >
-      <div className="space-y-3.5 text-xs pb-1">
+      <div className="space-y-4 text-sm pb-3">
         <div className="flex flex-wrap gap-1.5">
           <span className="st-pill st-info">{preview.studentPreview.length} thiếu nhi</span>
           {newCount > 0 && <span className="st-pill st-success">+{newCount} tạo mới &amp; cấp User ID</span>}
@@ -210,10 +322,10 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
         </div>
 
         {/* Target Class */}
-        <div className="rounded-[18px] p-3.5 space-y-2.5" style={{ border: '1px solid var(--p-border)' }}>
-          <div className="font-bold uppercase tracking-wider p-muted text-[11px]">1. Thông tin lớp nhận diện</div>
+        <div className="rounded-[18px] p-4 space-y-3" style={{ border: '1px solid var(--p-border)' }}>
+          <div className="font-bold uppercase tracking-wider p-muted text-[13px]">1. Thông tin lớp nhận diện</div>
           <div>
-            <label className="block p-muted mb-1">Đưa vào lớp</label>
+            <label className="block p-muted mb-1.5">Đưa vào lớp</label>
             <select value={targetClassId} onChange={(e) => setTargetClassId(e.target.value)} className="p-input">
               <option value="NEW">+ Tạo lớp mới: {className}</option>
               {classes.map((c) => (
@@ -225,13 +337,13 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
           </div>
 
           {targetClassId === 'NEW' && (
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-3">
               <div className="col-span-2">
-                <label className="block p-muted mb-1">Tên lớp *</label>
+                <label className="block p-muted mb-1.5">Tên lớp *</label>
                 <input value={className} onChange={(e) => setClassName(e.target.value)} className="p-input" />
               </div>
               <div>
-                <label className="block p-muted mb-1">Ngành</label>
+                <label className="block p-muted mb-1.5">Ngành</label>
                 <select
                   value={division}
                   onChange={(e) => {
@@ -250,7 +362,7 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block p-muted mb-1">Khối</label>
+                <label className="block p-muted mb-1.5">Khối</label>
                 <select value={gradeId} onChange={(e) => setGradeId(e.target.value)} className="p-input">
                   {divGrades.map((g) => (
                     <option key={g.id} value={g.id}>
@@ -260,11 +372,11 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block p-muted mb-1">Ký hiệu</label>
+                <label className="block p-muted mb-1.5">Ký hiệu</label>
                 <input value={short} maxLength={4} onChange={(e) => setShort(e.target.value)} className="p-input" />
               </div>
               <div>
-                <label className="block p-muted mb-1">Phòng học</label>
+                <label className="block p-muted mb-1.5">Phòng học</label>
                 <input value={room} onChange={(e) => setRoom(e.target.value)} className="p-input" />
               </div>
             </div>
@@ -273,18 +385,18 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
 
         {/* Detected Staff */}
         {preview.staffPreview.length > 0 && (
-          <div className="rounded-[18px] p-3.5 space-y-2" style={{ border: '1px solid var(--p-border)' }}>
-            <div className="font-bold uppercase tracking-wider p-muted text-[11px]">
+          <div className="rounded-[18px] p-4 space-y-2" style={{ border: '1px solid var(--p-border)' }}>
+            <div className="font-bold uppercase tracking-wider p-muted text-[13px]">
               2. Phụ trách / GLV nhận diện ({preview.staffPreview.length})
             </div>
             <div className="p-divider">
               {preview.staffPreview.map((st, idx) => (
-                <div key={idx} className="py-2 flex items-center justify-between gap-2">
+                <div key={idx} className="py-2.5 flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="font-semibold">
+                    <div className="font-semibold text-[15px]">
                       {[st.saintName, st.lastMiddleName, st.firstName].filter(Boolean).join(' ')}
                     </div>
-                    <div className="font-mono text-[11px] p-muted">{st.assignedUserId}</div>
+                    <div className="font-mono text-xs p-muted">{st.assignedUserId}</div>
                   </div>
                   <span className={`st-pill ${st.isNew ? 'st-success' : 'st-info'} shrink-0`}>
                     {st.isNew ? 'Cấp ID mới' : 'Khớp sẵn có'}
@@ -296,22 +408,22 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
         )}
 
         {/* Extracted Students */}
-        <div className="rounded-[18px] p-3.5 space-y-2" style={{ border: '1px solid var(--p-border)' }}>
-          <div className="font-bold uppercase tracking-wider p-muted text-[11px]">
+        <div className="rounded-[18px] p-4 space-y-2" style={{ border: '1px solid var(--p-border)' }}>
+          <div className="font-bold uppercase tracking-wider p-muted text-[13px]">
             3. Thiếu nhi trích xuất ({preview.studentPreview.length} em)
           </div>
           <div className="p-divider">
             {preview.studentPreview.map((s, idx) => (
-              <div key={idx} className="py-2 flex items-center justify-between gap-2">
-                <div className="flex items-start gap-2 min-w-0 flex-1">
-                  <span className="font-mono text-[11px] p-muted w-5 text-right shrink-0">
+              <div key={idx} className="py-2.5 flex items-center justify-between gap-2">
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  <span className="font-mono text-xs p-muted w-6 text-right shrink-0 pt-0.5">
                     {String(idx + 1).padStart(2, '0')}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="text-[11px] p-muted">
+                    <div className="text-xs p-muted">
                       {s.saintName || '—'} · <span className="font-mono">{s.assignedUserId}</span>
                     </div>
-                    <div className="font-semibold break-words">
+                    <div className="font-semibold text-[15px] break-words">
                       {[s.lastMiddleName, s.firstName].filter(Boolean).join(' ')}
                     </div>
                   </div>

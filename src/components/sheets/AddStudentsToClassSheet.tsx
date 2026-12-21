@@ -69,7 +69,7 @@ export const AddStudentsToClassSheet: React.FC<AddStudentsToClassSheetProps> = (
           <button
             type="button"
             onClick={onClose}
-            className="btn-ghost w-full py-3 text-sm font-semibold cursor-pointer"
+            className="btn-ghost w-full py-3 text-[15px] font-semibold cursor-pointer"
           >
             Hủy
           </button>
@@ -77,7 +77,7 @@ export const AddStudentsToClassSheet: React.FC<AddStudentsToClassSheetProps> = (
             type="button"
             disabled={selectedIds.length === 0}
             onClick={() => onConfirmAdd(cls.id, selectedIds)}
-            className={`btn-primary w-full py-3 text-sm font-semibold cursor-pointer ${
+            className={`btn-primary w-full py-3 text-[15px] font-semibold cursor-pointer ${
               selectedIds.length === 0 ? 'opacity-45' : ''
             }`}
           >
@@ -86,15 +86,15 @@ export const AddStudentsToClassSheet: React.FC<AddStudentsToClassSheetProps> = (
         </div>
       }
     >
-      <div className="space-y-3 text-xs pb-1">
+      <div className="space-y-3 text-sm pb-2">
         <div className="grid grid-cols-2 p-1 rounded-full p-subtle">
-          <button type="button" className="py-2 rounded-full font-semibold p-surface p-shadow cursor-pointer">
+          <button type="button" className="py-2.5 rounded-full text-[15px] font-semibold p-surface p-shadow cursor-pointer">
             Chọn từ danh sách
           </button>
           <button
             type="button"
             onClick={() => onCreateNewStudent(cls.id)}
-            className="py-2 rounded-full font-semibold p-muted cursor-pointer"
+            className="py-2.5 rounded-full text-[15px] font-semibold p-muted cursor-pointer"
           >
             Tạo thiếu nhi mới
           </button>
@@ -102,7 +102,7 @@ export const AddStudentsToClassSheet: React.FC<AddStudentsToClassSheetProps> = (
 
         <div className="relative">
           <MagnifyingGlass
-            size={15}
+            size={17}
             className="p-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
           />
           <input
@@ -110,13 +110,13 @@ export const AddStudentsToClassSheet: React.FC<AddStudentsToClassSheetProps> = (
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Tìm thiếu nhi đã tạo..."
-            className="p-input pl-9 rounded-full"
+            className="p-input pl-10 rounded-full"
           />
         </div>
 
         <div className="p-divider">
           {shown.length === 0 ? (
-            <div className="py-8 text-center p-muted">Không còn thiếu nhi nào khác ngoài lớp này.</div>
+            <div className="py-8 text-center p-muted text-[15px]">Không còn thiếu nhi nào khác ngoài lớp này.</div>
           ) : (
             shown.map((p) => {
               const checked = selectedIds.includes(p.id);
@@ -138,9 +138,9 @@ export const AddStudentsToClassSheet: React.FC<AddStudentsToClassSheetProps> = (
                       <Check size={13} weight="bold" />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="text-[11px] p-muted leading-tight">{p.saintName || ''}</div>
-                      <div className="text-sm font-semibold leading-snug break-words">{getFullName(p)}</div>
-                      <div className="text-xs p-muted">{curCls ? `Đang ở ${curCls.name}` : 'Chưa xếp lớp'}</div>
+                      <div className="text-[13px] p-muted leading-tight">{p.saintName || ''}</div>
+                      <div className="text-base font-semibold leading-snug break-words">{getFullName(p)}</div>
+                      <div className="text-sm p-muted">{curCls ? `Đang ở ${curCls.name}` : 'Chưa xếp lớp'}</div>
                     </div>
                   </div>
                 </div>
@@ -148,7 +148,7 @@ export const AddStudentsToClassSheet: React.FC<AddStudentsToClassSheetProps> = (
             })
           )}
           {rest > 0 && (
-            <div className="py-3 text-center text-[11px] p-muted">
+            <div className="py-3 text-center text-xs p-muted">
               Còn {rest} thiếu nhi khác · Gõ tên hoặc tên lớp để tìm nhanh
             </div>
           )}

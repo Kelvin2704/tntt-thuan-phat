@@ -60,23 +60,23 @@ export const FilterSheet: React.FC<FilterSheetProps> = ({
       title="Lọc & Sắp xếp"
       footer={
         <div className="grid grid-cols-2 gap-2.5">
-          <button type="button" onClick={onReset} className="btn-ghost w-full py-3 text-sm font-semibold cursor-pointer">
+          <button type="button" onClick={onReset} className="btn-ghost w-full py-3 text-[15px] font-semibold cursor-pointer">
             Đặt lại
           </button>
-          <button type="button" onClick={onClose} className="btn-primary w-full py-3 text-sm font-semibold cursor-pointer">
+          <button type="button" onClick={onClose} className="btn-primary w-full py-3 text-[15px] font-semibold cursor-pointer">
             Áp dụng
           </button>
         </div>
       }
     >
-      <div className={`div-${selectedDiv} space-y-4 text-xs pb-1`}>
+      <div className={`div-${selectedDiv} space-y-4 text-sm pb-2`}>
         <div className="space-y-2">
           <div className="font-semibold p-muted">Sắp xếp theo</div>
           <div className="grid grid-cols-2 p-1 rounded-full p-subtle">
             <button
               type="button"
               onClick={() => onChangeSort('NAME_ASC')}
-              className={`py-2 rounded-full font-semibold cursor-pointer ${
+              className={`py-2.5 rounded-full text-[15px] font-semibold cursor-pointer ${
                 sort === 'NAME_ASC' ? 'p-surface p-shadow' : 'p-muted'
               }`}
             >
@@ -85,7 +85,7 @@ export const FilterSheet: React.FC<FilterSheetProps> = ({
             <button
               type="button"
               onClick={() => onChangeSort('COMPLETENESS_ASC')}
-              className={`py-2 rounded-full font-semibold cursor-pointer ${
+              className={`py-2.5 rounded-full text-[15px] font-semibold cursor-pointer ${
                 sort === 'COMPLETENESS_ASC' ? 'p-surface p-shadow' : 'p-muted'
               }`}
             >
@@ -167,14 +167,14 @@ export const QrSheet: React.FC<QrSheetProps> = ({ person, onClose, onCopy }) => 
             <button
               type="button"
               onClick={() => onCopy(person.userId, `Đã sao chép ${person.userId}`)}
-              className="btn-ghost w-full py-3 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              className="btn-ghost w-full py-3 text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <Copy size={16} /> Sao chép mã
+              <Copy size={17} /> Sao chép mã
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="btn-primary w-full py-3 text-sm font-semibold cursor-pointer"
+              className="btn-primary w-full py-3 text-[15px] font-semibold cursor-pointer"
             >
               Xong
             </button>
@@ -185,8 +185,8 @@ export const QrSheet: React.FC<QrSheetProps> = ({ person, onClose, onCopy }) => 
       {person && (
         <div className="flex flex-col items-center text-center space-y-3 py-2">
           <div>
-            <div className="text-xs p-muted">{person.saintName || ''}</div>
-            <div className="text-base font-bold">{getFullName(person)}</div>
+            <div className="text-sm p-muted">{person.saintName || ''}</div>
+            <div className="text-lg font-bold">{getFullName(person)}</div>
           </div>
           <div
             className="w-48 h-48 p-2.5 rounded-[20px] bg-white p-shadow"
@@ -194,7 +194,7 @@ export const QrSheet: React.FC<QrSheetProps> = ({ person, onClose, onCopy }) => 
           >
             <QrCodeSvg value={person.userId} />
           </div>
-          <div className="font-mono text-xs font-bold tracking-wider">{person.userId}</div>
+          <div className="font-mono text-sm font-bold tracking-wider">{person.userId}</div>
         </div>
       )}
     </BottomSheet>
@@ -225,9 +225,9 @@ export const ExportClassSheet: React.FC<ExportClassSheetProps> = ({ cls, student
                 onClose();
                 onToast(`Đã tải danh sách lớp ${cls.name} (.csv)!`);
               }}
-              className="btn-primary w-full py-3 text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+              className="btn-primary w-full py-3 text-[15px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
             >
-              <FileCsv size={17} /> Tải file Excel / CSV
+              <FileCsv size={18} /> Tải file Excel / CSV
             </button>
             <button
               type="button"
@@ -235,16 +235,16 @@ export const ExportClassSheet: React.FC<ExportClassSheetProps> = ({ cls, student
                 onClose();
                 window.print();
               }}
-              className="btn-secondary w-full py-3 text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+              className="btn-secondary w-full py-3 text-[15px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
             >
-              <Printer size={17} /> In / Lưu PDF
+              <Printer size={18} /> In / Lưu PDF
             </button>
           </div>
         )
       }
     >
       {cls && (
-        <p className="text-sm p-muted leading-relaxed">
+        <p className="text-[15px] p-muted leading-relaxed">
           Xuất danh sách <strong>{students.length} thiếu nhi</strong> lớp <strong>{cls.name}</strong> (năm học 2026–2027) để lưu trữ hoặc in ấn.
         </p>
       )}
@@ -306,22 +306,22 @@ export const ShareClassSheet: React.FC<ShareClassSheetProps> = ({ cls, students,
               onCopy(summaryText, 'Đã sao chép danh sách lớp!');
               onClose();
             }}
-            className="btn-ghost w-full py-3 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            className="btn-ghost w-full py-3 text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <Copy size={16} /> Sao chép
+            <Copy size={17} /> Sao chép
           </button>
           <button
             type="button"
             onClick={handleNativeShare}
-            className="btn-primary w-full py-3 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            className="btn-primary w-full py-3 text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <ShareNetwork size={16} /> Chia sẻ
+            <ShareNetwork size={17} /> Chia sẻ
           </button>
         </div>
       }
     >
       <pre
-        className="text-xs p-3 rounded-2xl whitespace-pre-wrap font-sans leading-relaxed max-h-56 overflow-y-auto"
+        className="text-sm p-3.5 rounded-2xl whitespace-pre-wrap font-sans leading-relaxed max-h-60 overflow-y-auto"
         style={{ background: 'var(--p-subtle)' }}
       >
         {summaryText}
@@ -363,9 +363,9 @@ export const DataControlSheet: React.FC<DataControlSheetProps> = ({
               onClose();
               onLoadDemo();
             }}
-            className="btn-primary w-full py-3 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            className="btn-primary w-full py-3 text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <Sparkle size={16} weight="bold" /> Nạp lại dữ liệu mẫu (23 lớp)
+            <Sparkle size={17} weight="bold" /> Nạp lại dữ liệu mẫu (23 lớp)
           </button>
           <button
             type="button"
@@ -373,15 +373,15 @@ export const DataControlSheet: React.FC<DataControlSheetProps> = ({
               onClose();
               onClearAll();
             }}
-            className="btn-destructive-ghost w-full py-3 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            className="btn-destructive-ghost w-full py-3 text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
             style={{ background: 'rgba(220,38,38,0.08)', color: '#DC2626' }}
           >
-            <Trash size={16} /> Xóa sạch dữ liệu (về trống)
+            <Trash size={17} /> Xóa sạch dữ liệu (về trống)
           </button>
         </div>
       }
     >
-      <p className="text-sm p-muted leading-relaxed">
+      <p className="text-[15px] p-muted leading-relaxed">
         Hiện đang lưu cục bộ trên trình duyệt: <strong>{classCount} lớp</strong> ·{' '}
         <strong>{studentCount} thiếu nhi</strong> · <strong>{staffCount} Cha/Sơ/Thầy/GLV</strong>.
       </p>
@@ -421,9 +421,9 @@ export const InfoSheet: React.FC<InfoSheetProps> = ({
                   onClose();
                   onLoadDemo();
                 }}
-                className="btn-primary w-full py-3 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="btn-primary w-full py-3 text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <Sparkle size={16} weight="bold" /> Nạp dữ liệu mẫu (Demo)
+                <Sparkle size={17} weight="bold" /> Nạp dữ liệu mẫu (Demo)
               </button>
             ) : (
               <button
@@ -432,16 +432,16 @@ export const InfoSheet: React.FC<InfoSheetProps> = ({
                   onClose();
                   onClearAll();
                 }}
-                className="btn-destructive-ghost w-full py-3 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="btn-destructive-ghost w-full py-3 text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 style={{ background: 'rgba(220,38,38,0.08)', color: '#DC2626' }}
               >
-                <Trash size={16} /> Xóa sạch dữ liệu
+                <Trash size={17} /> Xóa sạch dữ liệu
               </button>
             )}
             <button
               type="button"
               onClick={onClose}
-              className="btn-ghost w-full py-2.5 text-sm font-semibold cursor-pointer"
+              className="btn-ghost w-full py-2.5 text-[15px] font-semibold cursor-pointer"
             >
               Đóng
             </button>
@@ -450,7 +450,7 @@ export const InfoSheet: React.FC<InfoSheetProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="btn-primary w-full py-3 text-sm font-semibold cursor-pointer"
+            className="btn-primary w-full py-3 text-[15px] font-semibold cursor-pointer"
           >
             Đã hiểu
           </button>
@@ -460,14 +460,14 @@ export const InfoSheet: React.FC<InfoSheetProps> = ({
       <div className="space-y-3">
         {infoKey === 'about' && (
           <div className="flex items-center gap-3 pb-1">
-            <BrandLogo size={52} />
+            <BrandLogo size={54} />
             <div>
-              <div className="text-sm font-bold">Đoàn Thiếu Nhi Thánh Thể Thuận Phát</div>
-              <div className="text-xs p-muted">Liên Đoàn Anrê Phú Yên · TGP Sài Gòn</div>
+              <div className="text-base font-bold">Đoàn Thiếu Nhi Thánh Thể Thuận Phát</div>
+              <div className="text-sm p-muted">Liên Đoàn Anrê Phú Yên · TGP Sài Gòn</div>
             </div>
           </div>
         )}
-        <p className="text-sm p-muted leading-relaxed">{item?.body}</p>
+        <p className="text-[15px] p-muted leading-relaxed">{item?.body}</p>
       </div>
     </BottomSheet>
   );

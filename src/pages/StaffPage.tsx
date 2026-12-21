@@ -64,13 +64,13 @@ export const StaffPage: React.FC<StaffPageProps> = ({
     <div className="page-enter flex-1 flex flex-col">
       <div className="px-4 pb-3.5 space-y-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight">Cha · Sơ · Thầy · GLV</h1>
-          <p className="text-xs p-muted">Nhân sự Ban Giáo Lý &amp; thời gian phục vụ</p>
+          <h1 className="text-2xl font-bold tracking-tight">Cha · Sơ · Thầy · GLV</h1>
+          <p className="text-sm p-muted">Nhân sự Ban Giáo Lý &amp; thời gian phục vụ</p>
         </div>
 
         <div className="relative">
           <MagnifyingGlass
-            size={16}
+            size={18}
             className="p-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
           />
           <input
@@ -78,7 +78,7 @@ export const StaffPage: React.FC<StaffPageProps> = ({
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Tìm Cha, Sơ, Thầy, Huynh Trưởng..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-full p-surface p-shadow text-sm outline-none"
+            className="w-full pl-10 pr-4 py-2.5 rounded-full p-surface p-shadow text-base outline-none"
             style={{ color: 'var(--p-fg)' }}
           />
         </div>
@@ -116,7 +116,7 @@ export const StaffPage: React.FC<StaffPageProps> = ({
         </div>
 
         <div
-          className="px-4 py-2 flex items-center justify-between text-xs font-semibold"
+          className="px-4 py-2.5 flex items-center justify-between text-sm font-semibold"
           style={{ backgroundColor: 'var(--d-pri)', color: 'var(--d-on-pri)' }}
         >
           <span>{activeGrp.label} · Ban Giáo Lý</span>
@@ -127,29 +127,29 @@ export const StaffPage: React.FC<StaffPageProps> = ({
           {filtered.length === 0 ? (
             isEmpty ? (
               <div className="py-12 px-4 text-center space-y-3">
-                <div className="text-sm font-semibold">Chưa có dữ liệu nhân sự</div>
-                <p className="text-xs p-muted">
+                <div className="text-base font-semibold">Chưa có dữ liệu nhân sự</div>
+                <p className="text-sm p-muted">
                   Bắt đầu thêm mới hồ sơ hoặc nạp nhanh dữ liệu mẫu (14 Cha · Sơ · Thầy · GLV) để trải nghiệm demo.
                 </p>
                 <div className="flex items-center justify-center gap-2 pt-1">
                   <button
                     type="button"
                     onClick={onLoadDemo}
-                    className="btn-primary px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="btn-primary px-4 py-2.5 text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Sparkle size={14} weight="bold" /> Nạp dữ liệu mẫu
+                    <Sparkle size={16} weight="bold" /> Nạp dữ liệu mẫu
                   </button>
                   <button
                     type="button"
                     onClick={onOpenCreatePerson}
-                    className="btn-secondary px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="btn-secondary px-4 py-2.5 text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Plus size={14} /> Thêm thủ công
+                    <Plus size={16} /> Thêm thủ công
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="py-12 px-4 text-center text-sm p-muted">Không có nhân sự phù hợp.</div>
+              <div className="py-12 px-4 text-center text-[15px] p-muted">Không có nhân sự phù hợp.</div>
             )
           ) : (
             <div className="p-divider">
@@ -159,28 +159,28 @@ export const StaffPage: React.FC<StaffPageProps> = ({
                   <div
                     key={p.id}
                     onClick={() => onOpenProfile(p.id)}
-                    className={`div-${p.division} list-row px-4 py-3 flex items-center justify-between gap-2.5 cursor-pointer`}
+                    className={`div-${p.division} list-row px-4 py-3.5 flex items-center justify-between gap-2.5 cursor-pointer`}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                      <span className="w-5 text-right font-mono text-xs p-muted tabular-nums shrink-0">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <span className="w-6 text-right font-mono text-sm p-muted tabular-nums shrink-0">
                         {String(idx + 1).padStart(2, '0')}
                       </span>
-                      <div className="w-9 h-9 rounded-full d-avatar flex items-center justify-center font-bold text-xs shrink-0">
+                      <div className="w-10 h-10 rounded-full d-avatar flex items-center justify-center font-bold text-sm shrink-0">
                         {getInitials(p)}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="text-[11px] p-muted leading-tight">
+                        <div className="text-[13px] p-muted leading-tight">
                           {p.saintName || PERSON_TYPES[p.personType].label}
                         </div>
-                        <div className="text-sm font-semibold leading-snug mt-0.5 break-words">{getFullName(p)}</div>
-                        <div className="text-xs p-muted mt-0.5 truncate">{sub}</div>
+                        <div className="text-base font-semibold leading-snug mt-0.5 break-words">{getFullName(p)}</div>
+                        <div className="text-sm p-muted mt-0.5 truncate">{sub}</div>
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <span className={`st-pill ${p.isCurrentActive ? 'st-success' : 'st-info'}`}>
                         {p.isCurrentActive ? 'Đang phục vụ' : `Đến ${p.activeTo || '—'}`}
                       </span>
-                      <CaretRight size={15} className="p-muted" />
+                      <CaretRight size={17} className="p-muted" />
                     </div>
                   </div>
                 );

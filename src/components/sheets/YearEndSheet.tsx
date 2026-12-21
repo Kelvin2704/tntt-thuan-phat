@@ -92,7 +92,7 @@ export const YearEndSheet: React.FC<YearEndSheetProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="btn-ghost w-full py-3 text-sm font-semibold cursor-pointer"
+            className="btn-ghost w-full py-3 text-[15px] font-semibold cursor-pointer"
           >
             Hủy
           </button>
@@ -100,7 +100,7 @@ export const YearEndSheet: React.FC<YearEndSheetProps> = ({
             type="submit"
             form="year-end-react-form"
             disabled={selectedIds.length === 0}
-            className={`btn-primary w-full py-3 text-sm font-semibold cursor-pointer ${
+            className={`btn-primary w-full py-3 text-[15px] font-semibold cursor-pointer ${
               selectedIds.length === 0 ? 'opacity-45' : ''
             }`}
           >
@@ -109,14 +109,14 @@ export const YearEndSheet: React.FC<YearEndSheetProps> = ({
         </div>
       }
     >
-      <form id="year-end-react-form" onSubmit={handleSubmit} className="space-y-3.5 text-xs pb-1">
-        <div className="space-y-1.5">
+      <form id="year-end-react-form" onSubmit={handleSubmit} className="space-y-4 text-sm pb-3">
+        <div className="space-y-2">
           <div className="font-semibold p-muted">1. Trạng thái cuối năm (2026–2027)</div>
           <div className="grid grid-cols-2 p-1 rounded-full p-subtle">
             <button
               type="button"
               onClick={() => handleOutcomeSwitch('PROMOTED')}
-              className={`py-2 rounded-full font-semibold transition cursor-pointer ${
+              className={`py-2.5 rounded-full text-[15px] font-semibold transition cursor-pointer ${
                 outcome === 'PROMOTED' ? 'p-surface p-shadow' : 'p-muted'
               }`}
               style={outcome === 'PROMOTED' ? { color: 'var(--p-success)' } : undefined}
@@ -126,7 +126,7 @@ export const YearEndSheet: React.FC<YearEndSheetProps> = ({
             <button
               type="button"
               onClick={() => handleOutcomeSwitch('RETAINED')}
-              className={`py-2 rounded-full font-semibold transition cursor-pointer ${
+              className={`py-2.5 rounded-full text-[15px] font-semibold transition cursor-pointer ${
                 outcome === 'RETAINED' ? 'p-surface p-shadow' : 'p-muted'
               }`}
               style={outcome === 'RETAINED' ? { color: 'var(--p-warning)' } : undefined}
@@ -137,7 +137,7 @@ export const YearEndSheet: React.FC<YearEndSheetProps> = ({
         </div>
 
         <div>
-          <label className="block font-semibold p-muted mb-1">2. Ghi nhận lớp cho năm học mới (2027–2028)</label>
+          <label className="block font-semibold p-muted mb-1.5">2. Ghi nhận lớp cho năm học mới (2027–2028)</label>
           <select value={nextClassId} onChange={(e) => setNextClassId(e.target.value)} className="p-input">
             {classes.map((c) => (
               <option key={c.id} value={c.id}>
@@ -156,7 +156,7 @@ export const YearEndSheet: React.FC<YearEndSheetProps> = ({
                 key={r}
                 type="button"
                 onClick={() => setReason(r)}
-                className="btn-ghost px-2.5 py-1 text-[11px] font-medium cursor-pointer"
+                className="btn-ghost px-3 py-1.5 text-[13px] font-medium cursor-pointer"
                 style={{ background: 'var(--p-subtle)' }}
               >
                 {r}
@@ -174,14 +174,14 @@ export const YearEndSheet: React.FC<YearEndSheetProps> = ({
         </div>
 
         <label
-          className="flex items-start gap-2.5 p-3 rounded-2xl cursor-pointer select-none"
+          className="flex items-start gap-2.5 p-3.5 rounded-2xl text-[14.5px] cursor-pointer select-none"
           style={{ background: 'var(--p-subtle)' }}
         >
           <input
             type="checkbox"
             checked={applyMoveNow}
             onChange={(e) => setApplyMoveNow(e.target.checked)}
-            className="mt-0.5"
+            className="mt-1 w-4 h-4 shrink-0"
           />
           <span className="leading-relaxed">
             <strong>Chuyển ngay sang lớp năm mới</strong> và tự động lưu lớp hiện tại + lý do vào <em>Lịch sử lớp học</em> của từng em.
@@ -189,7 +189,7 @@ export const YearEndSheet: React.FC<YearEndSheetProps> = ({
         </label>
 
         {!singleP && (
-          <div className="rounded-[18px] p-3 space-y-2" style={{ border: '1px solid var(--p-border)' }}>
+          <div className="rounded-[18px] p-3.5 space-y-2" style={{ border: '1px solid var(--p-border)' }}>
             <div className="flex items-center justify-between gap-2">
               <span className="font-bold p-muted">
                 4. Áp dụng cho thiếu nhi ({selectedIds.length}/{classStudents.length})
@@ -198,20 +198,20 @@ export const YearEndSheet: React.FC<YearEndSheetProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedIds(classStudents.map((s) => s.id))}
-                  className="btn-ghost px-2 py-1 text-[11px] font-semibold cursor-pointer"
+                  className="btn-ghost px-2.5 py-1 text-xs font-semibold cursor-pointer"
                 >
                   Chọn hết
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedIds([])}
-                  className="btn-ghost px-2 py-1 text-[11px] font-semibold p-muted cursor-pointer"
+                  className="btn-ghost px-2.5 py-1 text-xs font-semibold p-muted cursor-pointer"
                 >
                   Bỏ chọn
                 </button>
               </div>
             </div>
-            <div className="p-divider max-h-48 overflow-y-auto">
+            <div className="p-divider max-h-52 overflow-y-auto">
               {classStudents.map((p) => {
                 const checked = selectedIds.includes(p.id);
                 const dec = p.yearEndDecision;
@@ -232,8 +232,8 @@ export const YearEndSheet: React.FC<YearEndSheetProps> = ({
                         <Check size={13} weight="bold" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <div className="text-[11px] p-muted leading-tight">{p.saintName || ''}</div>
-                        <div className="text-xs font-semibold break-words">{getFullName(p)}</div>
+                        <div className="text-xs p-muted leading-tight">{p.saintName || ''}</div>
+                        <div className="text-[15px] font-semibold break-words">{getFullName(p)}</div>
                       </div>
                     </div>
                     {dec && (
