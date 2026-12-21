@@ -1,0 +1,178 @@
+export type StudentDivisionCode =
+  | 'CHIEN_CON'
+  | 'AU_NHI'
+  | 'THIEU_NHI'
+  | 'NGHIA_SI'
+  | 'HIEP_SI';
+
+export type DivisionCode = 'ALL' | StudentDivisionCode | 'HUYNH_TRUONG' | 'CLERGY';
+
+export type PersonType =
+  | 'PRIEST'
+  | 'RELIGIOUS_SISTER'
+  | 'SEMINARIAN'
+  | 'EXECUTIVE_LEADER'
+  | 'CATECHIST'
+  | 'STUDENT';
+
+export type StaffTabKey = 'ALL' | 'PRIEST' | 'RELIGIOUS_SISTER' | 'SEMINARIAN' | 'CATECHIST_ALL';
+
+export type AppTab = 'home' | 'classes' | 'students' | 'staff';
+
+export type StudentSort = 'NAME_ASC' | 'COMPLETENESS_ASC';
+
+export type YearEndOutcome = 'PROMOTED' | 'RETAINED';
+
+export interface DivisionMeta {
+  code: DivisionCode;
+  abbr: string;
+  shortName: string;
+  colorLabel: string;
+  desc: string;
+}
+
+export interface GradeMeta {
+  id: string;
+  division: StudentDivisionCode;
+  name: string;
+  birthYear: number;
+  prevLabel: string;
+}
+
+export interface ParishClass {
+  id: string;
+  gradeId: string;
+  division: StudentDivisionCode;
+  name: string;
+  short: string;
+  room: string;
+  targetCount?: number;
+}
+
+export interface SacramentRecord {
+  date: string;
+  parish: string;
+}
+
+export interface Sacraments {
+  baptism: SacramentRecord;
+  firstCommunion: SacramentRecord;
+  confirmation: SacramentRecord;
+}
+
+export interface Guardians {
+  father: string;
+  mother: string;
+  phones: string[];
+}
+
+export interface YearEndDecision {
+  year: string;
+  outcome: YearEndOutcome;
+  nextClassId: string;
+  nextClassName: string;
+  reason: string;
+  decidedAt: string;
+}
+
+export interface ClassHistoryEntry {
+  year: string;
+  className: string;
+  outcome: YearEndOutcome;
+  reason: string;
+  nextClassName?: string;
+}
+
+export interface Person {
+  id: string;
+  userId: string;
+  memberCode: string;
+  personType: PersonType;
+  division: DivisionCode;
+  classId: string | null;
+  previousClass?: string;
+  saintName: string;
+  lastMiddleName: string;
+  firstName: string;
+  gender: 'Nam' | 'Nữ';
+  dob: string;
+  birthPlace: string;
+  address: string;
+  phone?: string;
+  email?: string;
+  roleTitle?: string;
+  assignedClasses?: string[];
+  activeFrom?: string;
+  activeTo?: string;
+  isCurrentActive?: boolean;
+  guardians?: Guardians | null;
+  sacraments: Sacraments;
+  status: string;
+  notes: string;
+  yearEndDecision?: YearEndDecision;
+  classHistory?: ClassHistoryEntry[];
+}
+
+export interface ProfileCheck {
+  key: string;
+  label: string;
+  ok: boolean;
+  invalidPhone?: string | null;
+}
+
+export interface ProfileAnalysis {
+  pct: number;
+  missing: ProfileCheck[];
+  hasMissingPhone: boolean;
+  invalidPhone: string | null;
+}
+
+export interface RawImportedStudent {
+  explicitUserId?: string;
+  saintName: string;
+  lastMiddleName: string;
+  firstName: string;
+  gender: 'Nam' | 'Nữ';
+  dob: string;
+  birthPlace: string;
+  sacraments: Sacraments;
+  guardians: Guardians;
+  address: string;
+  previousClass: string;
+}
+
+export interface StaffImportPreview {
+  raw: string;
+  personType: PersonType;
+  saintName: string;
+  lastMiddleName: string;
+  firstName: string;
+  matchedUserId: string | null;
+  assignedUserId: string;
+  isNew: boolean;
+}
+
+export interface StudentImportPreview extends RawImportedStudent {
+  matchedUserId: string | null;
+  assignedUserId: string;
+  isNew: boolean;
+}
+
+export interface ParsedImportRaw {
+  sourceFile: string;
+  className: string;
+  division: StudentDivisionCode;
+  gradeId: string;
+  short: string;
+  room: string;
+  staffRaw: string[];
+  students: RawImportedStudent[];
+}
+
+export interface EnrichedImportData extends ParsedImportRaw {
+  targetClassId: string;
+  staffPreview: StaffImportPreview[];
+  studentPreview: StudentImportPreview[];
+}
+
+export type InfoKey = 'about' | 'completeness' | 'tenure' | 'privacyPhone' | 'attendancePreview';

@@ -1,0 +1,255 @@
+import React, { useEffect, useState } from 'react';
+import { Check } from '@phosphor-icons/react';
+import { BottomSheet } from '../BottomSheet';
+import { DIVISIONS, PERSON_TYPES } from '../../data/constants';
+import type { ParishClass, Person, YearEndOutcome } from '../../types/parish';
+import { getDisplayWithSaint, getFullName, suggestNextClassId } from '../../utils/formatters';
+
+interface YearEndSheetProps {
+  open: boolean;
+  onClose: () => void;
+  classId: string | null;
+  singlePersonId: string | null;
+  classes: ParishClass[];
+  people: Person[];
+  onSubmit: (payload: {
+    selectedIds: string[];
+    outcome: YearEndOutcome;
+    nextClassId: string;
+    reason: string;
+    applyMoveNow: boolean;
+  }) => void;
+}
+
+export const YearEndSheet: React.FC<YearEndSheetProps> = ({
+  open,
+  onClose,
+  classId,
+  singlePersonId,
+  classes,
+  people,
+  onSubmit,
+}) => {
+  const singleP = singlePersonId ? people.find((p) => p.id === singlePersonId) ?? null : null;
+  const effectiveClassId = classId || singleP?.classId || null;
+  const cls = classes.find((c) => c.id === effectiveClassId) ?? null;
+
+  const classStudents = cls
+    ? people
+        .filter((p) => !PERSON_TYPES[p.personType].isStaff && p.classId === cls.id)
+        .sort((a, b) => a.firstName.localeCompare(b.firstName, 'vi'))
+    : [];
+
+  const [outcome, setOutcome] = useState<YearEndOutcome>('PROMOTED');
+  const [nextClassId, setNextClassId] = useState('');
+  const [reason, setReason] = useState('');
+  const [applyMoveNow, setApplyMoveNow] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    const initOutcome: YearEndOutcome = singleP?.yearEndDecision?.outcome || 'PROMOTED';
+    setOutcome(initOutcome);
+    setNextClassId(singleP?.yearEndDecision?.nextClassId || suggestNextClassId(classes, effectiveClassId, initOutcome));
+    setReason(singleP?.yearEndDecision?.reason || '');
+    setApplyMoveNow(false);
+    setSelectedIds(singleP ? [singleP.id] : classStudents.map((s) => s.id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, classId, singlePersonId]);
+
+  const handleOutcomeSwitch = (nextOutcome: YearEndOutcome) => {
+    setOutcome(nextOutcome);
+    setNextClassId(suggestNextClassId(classes, effectiveClassId, nextOutcome));
+  };
+
+  const quickReasons =
+    outcome === 'PROMOTED'
+      ? ['Hoàn thành chương trình & chuyên cần tốt', 'Đạt bài kiểm tra cuối năm', 'Đặc cách lên lớp theo độ tuổi']
+      : ['Vắng nhiều buổi học / Thánh lễ', 'Chưa đạt bài kiểm tra giáo lý', 'Gia đình xin học lại để vững kiến thức'];
+
+  const toggleStudent = (id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reason.trim() || selectedIds.length === 0) return;
+    onSubmit({ selectedIds, outcome, nextClassId, reason: reason.trim(), applyMoveNow });
+  };
+
+  return (
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      title={singleP ? 'Xét lên lớp / Ở lại' : `Xét cuối năm · ${cls?.name || ''}`}
+      subtitle={
+        singleP
+          ? `${getDisplayWithSaint(singleP)} (${singleP.userId})`
+          : 'Áp dụng chung cho nhiều em hoặc từng em'
+      }
+      footer={
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="btn-ghost w-full py-3 text-sm font-semibold cursor-pointer"
+          >
+            Hủy
+          </button>
+          <button
+            type="submit"
+            form="year-end-react-form"
+            disabled={selectedIds.length === 0}
+            className={`btn-primary w-full py-3 text-sm font-semibold cursor-pointer ${
+              selectedIds.length === 0 ? 'opacity-45' : ''
+            }`}
+          >
+            Lưu ({selectedIds.length} em)
+          </button>
+        </div>
+      }
+    >
+      <form id="year-end-react-form" onSubmit={handleSubmit} className="space-y-3.5 text-xs pb-1">
+        <div className="space-y-1.5">
+          <div className="font-semibold p-muted">1. Trạng thái cuối năm (2026–2027)</div>
+          <div className="grid grid-cols-2 p-1 rounded-full p-subtle">
+            <button
+              type="button"
+              onClick={() => handleOutcomeSwitch('PROMOTED')}
+              className={`py-2 rounded-full font-semibold transition cursor-pointer ${
+                outcome === 'PROMOTED' ? 'p-surface p-shadow' : 'p-muted'
+              }`}
+              style={outcome === 'PROMOTED' ? { color: 'var(--p-success)' } : undefined}
+            >
+              Lên lớp
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOutcomeSwitch('RETAINED')}
+              className={`py-2 rounded-full font-semibold transition cursor-pointer ${
+                outcome === 'RETAINED' ? 'p-surface p-shadow' : 'p-muted'
+              }`}
+              style={outcome === 'RETAINED' ? { color: 'var(--p-warning)' } : undefined}
+            >
+              Ở lại
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label className="block font-semibold p-muted mb-1">2. Ghi nhận lớp cho năm học mới (2027–2028)</label>
+          <select value={nextClassId} onChange={(e) => setNextClassId(e.target.value)} className="p-input">
+            {classes.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} ({DIVISIONS[c.division].shortName})
+              </option>
+            ))}
+            <option value="GRADUATED">Hoàn tất Hiệp Sĩ / Lên Dự Trưởng</option>
+          </select>
+        </div>
+
+        <div className="space-y-2">
+          <label className="block font-semibold p-muted">3. Lý do xét trạng thái *</label>
+          <div className="flex flex-wrap gap-1.5">
+            {quickReasons.map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setReason(r)}
+                className="btn-ghost px-2.5 py-1 text-[11px] font-medium cursor-pointer"
+                style={{ background: 'var(--p-subtle)' }}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+          <textarea
+            required
+            rows={2}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Nhập lý do lên lớp hoặc ở lại..."
+            className="p-input"
+          />
+        </div>
+
+        <label
+          className="flex items-start gap-2.5 p-3 rounded-2xl cursor-pointer select-none"
+          style={{ background: 'var(--p-subtle)' }}
+        >
+          <input
+            type="checkbox"
+            checked={applyMoveNow}
+            onChange={(e) => setApplyMoveNow(e.target.checked)}
+            className="mt-0.5"
+          />
+          <span className="leading-relaxed">
+            <strong>Chuyển ngay sang lớp năm mới</strong> và tự động lưu lớp hiện tại + lý do vào <em>Lịch sử lớp học</em> của từng em.
+          </span>
+        </label>
+
+        {!singleP && (
+          <div className="rounded-[18px] p-3 space-y-2" style={{ border: '1px solid var(--p-border)' }}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold p-muted">
+                4. Áp dụng cho thiếu nhi ({selectedIds.length}/{classStudents.length})
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds(classStudents.map((s) => s.id))}
+                  className="btn-ghost px-2 py-1 text-[11px] font-semibold cursor-pointer"
+                >
+                  Chọn hết
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds([])}
+                  className="btn-ghost px-2 py-1 text-[11px] font-semibold p-muted cursor-pointer"
+                >
+                  Bỏ chọn
+                </button>
+              </div>
+            </div>
+            <div className="p-divider max-h-48 overflow-y-auto">
+              {classStudents.map((p) => {
+                const checked = selectedIds.includes(p.id);
+                const dec = p.yearEndDecision;
+                return (
+                  <div
+                    key={p.id}
+                    onClick={() => toggleStudent(p.id)}
+                    className="list-row py-2.5 flex items-center justify-between gap-2 cursor-pointer select-none"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <span
+                        className="w-5 h-5 rounded-md flex items-center justify-center shrink-0 transition"
+                        style={{
+                          background: checked ? 'var(--p-brand)' : 'var(--p-subtle)',
+                          color: checked ? 'var(--p-on-brand)' : 'transparent',
+                        }}
+                      >
+                        <Check size={13} weight="bold" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[11px] p-muted leading-tight">{p.saintName || ''}</div>
+                        <div className="text-xs font-semibold break-words">{getFullName(p)}</div>
+                      </div>
+                    </div>
+                    {dec && (
+                      <span
+                        className={`st-pill ${dec.outcome === 'PROMOTED' ? 'st-success' : 'st-warning'} shrink-0`}
+                      >
+                        {dec.outcome === 'PROMOTED' ? 'Lên lớp' : 'Ở lại'}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </form>
+    </BottomSheet>
+  );
+};

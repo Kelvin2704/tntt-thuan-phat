@@ -1,0 +1,351 @@
+@import "tailwindcss";
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* "Thiên Chúa là Tình Yêu" (Deus Caritas Est) Color System — Warm Sanctuary Ivory, Sacred Rose-Crimson & Candlelight Gold */
+#app-shell {
+  font-family: 'Google Sans', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --p-canvas: #FAF5F0;
+  --p-surface: #FFFFFF;
+  --p-subtle: #F4ECE6;
+  --p-fg: #261B1D;
+  --p-muted: #756266;
+  --p-border: rgba(74, 42, 48, 0.11);
+  --p-divider: rgba(74, 42, 48, 0.09);
+  --p-brand: #B83A4B;
+  --p-brand-hover: #9E2E3E;
+  --p-on-brand: #FFFFFF;
+  --p-brand-soft: rgba(184, 58, 75, 0.11);
+  --p-brand-text: #A53040;
+  --p-gold: #C28A2A;
+  --p-dock-bg: #2B1A1E;
+  --p-dock-active-bg: #FFFDFB;
+  --p-dock-active-fg: #261B1D;
+  --p-shadow: 0 8px 26px -10px rgba(74, 34, 42, 0.10), 0 2px 6px -2px rgba(74, 34, 42, 0.05);
+  --p-success: #15803D;
+  --p-warning: #B45309;
+  --p-error: #C81E1E;
+  background-color: var(--p-canvas);
+  background-image:
+    radial-gradient(120% 50% at 14% 0%, rgba(184, 58, 75, 0.10) 0%, rgba(194, 138, 42, 0.06) 46%, transparent 78%),
+    radial-gradient(95% 45% at 90% 5%, rgba(217, 155, 67, 0.12) 0%, transparent 65%);
+  color: var(--p-fg);
+  min-height: 100vh;
+}
+
+#app-shell.theme-dark {
+  --p-canvas: #140F11;
+  --p-surface: #1F171A;
+  --p-subtle: #2A2024;
+  --p-fg: #FAF5F0;
+  --p-muted: #B8A4A8;
+  --p-border: rgba(250, 245, 240, 0.11);
+  --p-divider: rgba(250, 245, 240, 0.09);
+  --p-brand: #D65365;
+  --p-brand-hover: #C24355;
+  --p-on-brand: #FFFFFF;
+  --p-brand-soft: rgba(214, 83, 101, 0.20);
+  --p-brand-text: #F29CA7;
+  --p-gold: #E4B258;
+  --p-dock-bg: #2A1D21;
+  --p-dock-active-bg: #FAF5F0;
+  --p-dock-active-fg: #1F171A;
+  --p-shadow: 0 12px 32px -10px rgba(0, 0, 0, 0.58), 0 2px 8px -2px rgba(0, 0, 0, 0.36);
+  --p-success: #4ADE80;
+  --p-warning: #FBBF24;
+  --p-error: #FCA5A5;
+  background-color: var(--p-canvas);
+  background-image:
+    radial-gradient(120% 48% at 14% 0%, rgba(214, 83, 101, 0.14) 0%, rgba(228, 178, 88, 0.05) 48%, transparent 76%),
+    radial-gradient(90% 42% at 90% 6%, rgba(228, 178, 88, 0.10) 0%, transparent 62%);
+}
+
+.p-surface { background-color: var(--p-surface); }
+.p-subtle  { background-color: var(--p-subtle); }
+.p-muted   { color: var(--p-muted); }
+.p-shadow  { box-shadow: var(--p-shadow); }
+.p-divider > * + * { border-top: 1px solid var(--p-divider); }
+
+/* TNTT Division Colors */
+.div-ALL          { --d-pri: #B83A4B; --d-on-pri: #FFFFFF; --d-soft: #F5E5E7; --d-fg: #8E2534; --d-badge-bg: #FFFFFF; --d-badge-fg: #8E2534; }
+.div-CHIEN_CON    { --d-pri: #DB2777; --d-on-pri: #FFFFFF; --d-soft: #FCE7F3; --d-fg: #9D174D; --d-badge-bg: #FFFFFF; --d-badge-fg: #9D174D; }
+.div-AU_NHI       { --d-pri: #16A34A; --d-on-pri: #FFFFFF; --d-soft: #DCFCE7; --d-fg: #166534; --d-badge-bg: #FFFFFF; --d-badge-fg: #166534; }
+.div-THIEU_NHI    { --d-pri: #2563EB; --d-on-pri: #FFFFFF; --d-soft: #DBEAFE; --d-fg: #1E40AF; --d-badge-bg: #FFFFFF; --d-badge-fg: #1E40AF; }
+.div-NGHIA_SI     { --d-pri: #EAB308; --d-on-pri: #1F171A; --d-soft: #FEF3C7; --d-fg: #854D0E; --d-badge-bg: #261B1D; --d-badge-fg: #FFFFFF; }
+.div-HIEP_SI      { --d-pri: #78350F; --d-on-pri: #FFFFFF; --d-soft: #F3E4D4; --d-fg: #6B300E; --d-badge-bg: #FFFFFF; --d-badge-fg: #6B300E; }
+.div-HUYNH_TRUONG { --d-pri: #DC2626; --d-on-pri: #FFFFFF; --d-soft: #FEE2E2; --d-fg: #991B1B; --d-badge-bg: #FFFFFF; --d-badge-fg: #991B1B; }
+.div-CLERGY       { --d-pri: #2B1A1E; --d-on-pri: #FFFFFF; --d-soft: #E9E2E0; --d-fg: #261B1D; --d-badge-bg: #FFFFFF; --d-badge-fg: #261B1D; }
+
+#app-shell.theme-dark .div-ALL          { --d-pri: #D65365; --d-on-pri: #FFFFFF; --d-soft: rgba(214, 83, 101, 0.22); --d-fg: #F5A3AE; --d-badge-bg: #1F171A; --d-badge-fg: #FAF5F0; }
+#app-shell.theme-dark .div-CHIEN_CON    { --d-soft: rgba(219, 39, 119, 0.24); --d-fg: #F9A8D4; }
+#app-shell.theme-dark .div-AU_NHI       { --d-soft: rgba(22, 163, 74, 0.22);  --d-fg: #86EFAC; }
+#app-shell.theme-dark .div-THIEU_NHI    { --d-soft: rgba(37, 99, 235, 0.24);  --d-fg: #93C5FD; }
+#app-shell.theme-dark .div-NGHIA_SI     { --d-soft: rgba(234, 179, 8, 0.22);  --d-fg: #FDE047; }
+#app-shell.theme-dark .div-HIEP_SI      { --d-soft: rgba(146, 64, 14, 0.28);  --d-fg: #FCD34D; }
+#app-shell.theme-dark .div-HUYNH_TRUONG { --d-soft: rgba(220, 38, 38, 0.24);  --d-fg: #FCA5A5; }
+#app-shell.theme-dark .div-CLERGY       { --d-pri: #3D2D31; --d-on-pri: #FAF5F0; --d-soft: rgba(250, 245, 240, 0.12); --d-fg: #E7DCDE; --d-badge-bg: #FAF5F0; --d-badge-fg: #1F171A; }
+
+.d-avatar { background-color: var(--d-soft); color: var(--d-fg); }
+.d-pill   { background-color: var(--d-soft); color: var(--d-fg); }
+
+/* Folder / File-Divider Tabs */
+.folder-tab {
+  position: relative;
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
+  padding: 10px 14px 11px;
+  font-size: 13px;
+  font-weight: 600;
+  background-color: var(--d-soft);
+  color: var(--d-fg);
+  transition: background-color 200ms ease, color 200ms ease;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-right: 4px;
+}
+.folder-tab.is-active {
+  background-color: var(--d-pri);
+  color: var(--d-on-pri);
+  z-index: 3;
+  padding-bottom: 12px;
+}
+.tab-badge {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 3px 7px;
+  border-radius: 9999px;
+  font-variant-numeric: tabular-nums;
+  background-color: var(--p-surface);
+  color: var(--p-fg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.folder-tab.is-active .tab-badge {
+  background-color: var(--d-badge-bg);
+  color: var(--d-badge-fg);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+.tab-fillet {
+  position: absolute;
+  bottom: 0;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+.tab-fillet-left  { left: -14px; }
+.tab-fillet-right { right: -14px; }
+
+/* Single-Row Compact Division-Tinted Filter Strip */
+.drill-bar {
+  background-color: color-mix(in srgb, var(--d-pri) 5%, var(--p-surface));
+  border-bottom: 1px solid var(--p-divider);
+}
+.drill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+  border: none;
+  background-color: transparent;
+  color: var(--p-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.drill-chip:hover:not(.is-active) {
+  background-color: color-mix(in srgb, var(--d-pri) 9%, transparent);
+  color: var(--d-fg);
+}
+.drill-chip.is-active {
+  background-color: var(--d-soft);
+  color: var(--d-fg);
+  border: none;
+}
+.drill-badge {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 9999px;
+  font-variant-numeric: tabular-nums;
+  background-color: var(--p-subtle);
+  color: var(--p-fg);
+}
+.drill-chip.is-active .drill-badge {
+  background-color: var(--d-pri);
+  color: var(--d-on-pri);
+}
+
+/* Borderless Soft Division-Tinted Class Group Header */
+.class-hdr {
+  background-color: color-mix(in srgb, var(--d-pri) 8%, var(--p-surface));
+  color: var(--d-fg);
+  border: none;
+  transition: background-color 160ms ease;
+}
+.class-hdr:hover {
+  background-color: color-mix(in srgb, var(--d-pri) 14%, var(--p-surface));
+}
+
+/* Borderless Semantic Status Badges */
+.st-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  border: none;
+}
+.st-success { background-color: #DCFCE7; color: #15803D; }
+.st-warning { background-color: #FFEDD5; color: #C2410C; }
+.st-error   { background-color: #FEE2E2; color: #B91C1C; }
+.st-info    { background-color: #DBEAFE; color: #1D4ED8; }
+
+#app-shell.theme-dark .st-success { background-color: rgba(22, 163, 74, 0.24); color: #86EFAC; }
+#app-shell.theme-dark .st-warning { background-color: rgba(234, 88, 12, 0.26); color: #FDBA74; }
+#app-shell.theme-dark .st-error   { background-color: rgba(220, 38, 38, 0.26); color: #FCA5A5; }
+#app-shell.theme-dark .st-info    { background-color: rgba(37, 99, 235, 0.26); color: #93C5FD; }
+
+/* Ghost-First Button System */
+.btn-ghost {
+  background: transparent;
+  color: var(--p-fg);
+  border-radius: 9999px;
+  transition: background-color 180ms ease, transform 140ms ease;
+}
+.btn-ghost:hover { background-color: rgba(113, 113, 122, 0.14); }
+.btn-ghost:active { transform: scale(0.97); }
+
+.btn-secondary {
+  background-color: var(--p-subtle);
+  color: var(--p-fg);
+  border-radius: 9999px;
+  transition: background-color 180ms ease, transform 140ms ease;
+}
+.btn-secondary:hover { filter: brightness(0.96); }
+.btn-secondary:active { transform: scale(0.97); }
+
+.btn-primary {
+  background-color: var(--p-brand);
+  color: var(--p-on-brand);
+  border-radius: 9999px;
+  transition: background-color 180ms ease, transform 140ms ease;
+}
+.btn-primary:hover { background-color: var(--p-brand-hover); }
+.btn-primary:active { transform: scale(0.97); }
+
+.btn-destructive-ghost {
+  background: transparent;
+  color: var(--p-muted);
+  border-radius: 9999px;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+.btn-destructive-ghost:hover,
+.btn-destructive-ghost:focus-visible {
+  background-color: rgba(220, 38, 38, 0.14);
+  color: #DC2626;
+}
+#app-shell.theme-dark .btn-destructive-ghost:hover {
+  background-color: rgba(239, 68, 68, 0.22);
+  color: #FCA5A5;
+}
+
+.list-row { transition: background-color 150ms ease; }
+.list-row:hover { background-color: var(--p-subtle); }
+
+/* Calm Bottom-Up Page Transition (380ms) */
+@keyframes pageFadeUp {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.page-enter { animation: pageFadeUp 380ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* Bottom Sheet Slide + Adaptive Sticky Header/Footer */
+@keyframes sheetSlideUp {
+  from { opacity: 0; transform: translateY(24px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.sheet-enter { animation: sheetSlideUp 340ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+.bs-container { display: flex; flex-direction: column; max-height: 90vh; }
+.bs-scroll { overflow-y: auto; flex: 1 1 auto; overscroll-behavior: contain; }
+.bs-container.is-scrollable .bs-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background-color: var(--p-surface);
+  border-bottom: 1px solid var(--p-divider);
+}
+.bs-container.is-scrollable .bs-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  background-color: var(--p-surface);
+  border-top: 1px solid var(--p-divider);
+}
+
+/* Floating Split-Pill Navigation + Detached Circular FAB */
+.floating-nav-wrap {
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease;
+}
+.floating-nav-wrap.nav-hidden {
+  transform: translateY(120%);
+  opacity: 0;
+  pointer-events: none;
+}
+.nav-dock {
+  background-color: var(--p-dock-bg);
+  color: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 12px 30px -6px rgba(0, 0, 0, 0.28);
+}
+.nav-item-active {
+  background-color: var(--p-dock-active-bg);
+  color: var(--p-dock-active-fg);
+}
+.fab-btn {
+  background-color: var(--p-brand);
+  color: var(--p-on-brand);
+  box-shadow: 0 10px 24px -6px rgba(184, 58, 75, 0.45);
+  transition: transform 180ms ease, background-color 180ms ease;
+}
+.fab-btn:hover { background-color: var(--p-brand-hover); transform: scale(1.04); }
+.fab-btn:active { transform: scale(0.95); }
+
+/* Form inputs */
+.p-input {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: transparent;
+  border: 1px solid var(--p-border);
+  color: var(--p-fg);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 160ms ease;
+}
+.p-input:focus { border-color: var(--p-brand); }
+select.p-input option { background-color: var(--p-surface); color: var(--p-fg); }
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
