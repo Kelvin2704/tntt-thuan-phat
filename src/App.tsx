@@ -27,6 +27,7 @@ import { ClassFormSheet } from './components/sheets/ClassFormSheet';
 import { ImportSheet } from './components/sheets/ImportSheet';
 import { PersonFormSheet } from './components/sheets/PersonFormSheet';
 import { QrBatchExportSheet } from './components/sheets/QrBatchExportSheet';
+import { QrScannerSheet } from './components/sheets/QrScannerSheet';
 import {
   HolidayEventFormSheet,
   HolidayTypeFormSheet,
@@ -64,6 +65,7 @@ import {
   AccountPage,
   AccountProfileSubpage,
 } from './pages/AccountPage';
+import { AttendanceSessionPage } from './pages/AttendanceSessionPage';
 import { ClassDetailPage } from './pages/ClassDetailPage';
 import { ClassesPage } from './pages/ClassesPage';
 import { HolidayConfigPage } from './pages/HolidayConfigPage';
@@ -75,6 +77,8 @@ import { StaffPage } from './pages/StaffPage';
 import { StudentsPage } from './pages/StudentsPage';
 import type {
   AppTab,
+  AttendanceRecord,
+  AttendanceStatus,
   ClassScheduleSession,
   DivisionCode,
   EnrichedImportData,
@@ -83,6 +87,7 @@ import type {
   InfoKey,
   ParishClass,
   Person,
+  ProfileTabKey,
   StaffTabKey,
   StudentDivisionCode,
   StudentSort,
@@ -90,9 +95,11 @@ import type {
   UserAccountProfile,
   YearEndOutcome,
 } from './types/parish';
+import { createDemoAttendanceRecords } from './utils/attendanceUtils';
 import { generateNextUserId, getFullName } from './utils/formatters';
 import { downloadSingleQrCardPng } from './utils/qrCardExporter';
 import {
+  loadStoredAttendance,
   loadStoredClasses,
   loadStoredDarkTheme,
   loadStoredHolidayTypes,
@@ -100,6 +107,7 @@ import {
   loadStoredLocalAccount,
   loadStoredPeople,
   loadStoredSchedules,
+  saveStoredAttendance,
   saveStoredClasses,
   saveStoredDarkTheme,
   saveStoredHolidayTypes,
@@ -125,6 +133,7 @@ export function App() {
     return stored.length > 0 ? stored : DEFAULT_HOLIDAY_TYPES;
   });
   const [holidays, setHolidays] = useState<HolidayEvent[]>(() => loadStoredHolidays());
+  const [attendance, setAttendance] = useState<AttendanceRecord[]>(() => loadStoredAttendance());
   const [dark, setDark] = useState<boolean>(() => loadStoredDarkTheme());
 
   // Google Cloud Auth & Account state
@@ -144,8 +153,8 @@ export function App() {
   const autoPushTimerRef = useRef<number | null>(null);
 
   // Latest workspace snapshot ref for clean initial cloud hydration
-  const workspaceRef = useRef({ classes, people, schedules, holidayTypes, holidays });
-  workspaceRef.current = { classes, people, schedules, holidayTypes, holidays };
+  const workspaceRef = useRef({ classes, people, schedules, holidayTypes, holidays, attendance });
+  workspaceRef.current = { classes, people, schedules, holidayTypes, holidays, attendance };
 
   // Navigation stack
   const [activeTab, setActiveTab] = useState<AppTab>('home');
@@ -190,6 +199,12 @@ export function App() {
     open: boolean;
     existing: HolidayEvent | null;
   }>({ open: false, existing: null });
+
+  const [scannerState, setScannerState] = useState<{
+    open: boolean;
+    sessionId: string | null;
+    classId: string | null;
+  }>({ open: false, sessionId: null, classId: null });
 
   const [importOpen, setImportOpen] = useState(false);
   const [yearEndState, setYearEndState] = useState<{
@@ -243,6 +258,10 @@ export function App() {
   }, [holidays]);
 
   useEffect(() => {
+    saveStoredAttendance(attendance);
+  }, [attendance]);
+
+  useEffect(() => {
     saveStoredLocalAccount(localAccount);
   }, [localAccount]);
 
@@ -284,7 +303,8 @@ export function App() {
           cloudData.classes.length > 0 ||
           cloudData.people.length > 0 ||
           cloudData.schedules.length > 0 ||
-          cloudData.holidays.length > 0;
+          cloudData.holidays.length > 0 ||
+          cloudData.attendance.length > 0;
 
         if (cloudHasData) {
           skipNextAutoPushRef.current = true;
@@ -293,6 +313,7 @@ export function App() {
           setSchedules(cloudData.schedules);
           if (cloudData.holidayTypes.length > 0) setHolidayTypes(cloudData.holidayTypes);
           setHolidays(cloudData.holidays);
+          setAttendance(cloudData.attendance);
           setLastSyncedLabel(`Đã tải từ Cloud · ${formatNowTime()}`);
         } else {
           const localSnap = workspaceRef.current;
@@ -300,7 +321,8 @@ export function App() {
             localSnap.classes.length > 0 ||
             localSnap.people.length > 0 ||
             localSnap.schedules.length > 0 ||
-            localSnap.holidays.length > 0;
+            localSnap.holidays.length > 0 ||
+            localSnap.attendance.length > 0;
           if (localHasData) {
             await pushCloudWorkspace(fbUser.uid, localSnap);
             setLastSyncedLabel(`Đã sao lưu lên Cloud · ${formatNowTime()}`);
@@ -340,7 +362,14 @@ export function App() {
     autoPushTimerRef.current = window.setTimeout(async () => {
       setCloudSyncing(true);
       try {
-        await pushCloudWorkspace(uid, { classes, people, schedules, holidayTypes, holidays });
+        await pushCloudWorkspace(uid, {
+          classes,
+          people,
+          schedules,
+          holidayTypes,
+          holidays,
+          attendance,
+        });
         setLastSyncedLabel(`Đã đồng bộ · ${formatNowTime()}`);
       } catch (err) {
         console.error(err);
@@ -352,7 +381,7 @@ export function App() {
     return () => {
       if (autoPushTimerRef.current) window.clearTimeout(autoPushTimerRef.current);
     };
-  }, [userAccount?.uid, classes, people, schedules, holidayTypes, holidays]);
+  }, [userAccount?.uid, classes, people, schedules, holidayTypes, holidays, attendance]);
 
   const handleSignInGoogle = async () => {
     setAuthLoading(true);
@@ -388,6 +417,7 @@ export function App() {
         schedules,
         holidayTypes,
         holidays,
+        attendance,
       });
       setLastSyncedLabel(`Đã lưu lên Cloud · ${formatNowTime()}`);
       showToast('Đã đẩy toàn bộ dữ liệu lên Google Cloud Firestore!');
@@ -409,6 +439,7 @@ export function App() {
       setSchedules(cloudData.schedules);
       if (cloudData.holidayTypes.length > 0) setHolidayTypes(cloudData.holidayTypes);
       setHolidays(cloudData.holidays);
+      setAttendance(cloudData.attendance);
       setLastSyncedLabel(`Đã tải từ Cloud · ${formatNowTime()}`);
       showToast(
         `Đã tải từ Cloud: ${cloudData.classes.length} lớp · ${cloudData.people.length} hồ sơ.`,
@@ -464,16 +495,23 @@ export function App() {
     showToast(msg);
   };
 
-  // Demo Data / Clean Reset
+  // Demo Data / Clean Reset (includes synchronized demo attendance!)
   const handleLoadDemo = () => {
     const nextClasses = DEFAULT_CLASSES.map((c) => ({ ...c }));
     const nextPeople = createDemoPeople(nextClasses);
     const demoCal = createDemoSchedulesAndHolidays();
+    const demoAtt = createDemoAttendanceRecords(
+      demoCal.schedules,
+      nextPeople,
+      demoCal.holidays,
+      demoCal.holidayTypes,
+    );
     setClasses(nextClasses);
     setPeople(nextPeople);
     setHolidayTypes(demoCal.holidayTypes);
     setHolidays(demoCal.holidays);
     setSchedules(demoCal.schedules);
+    setAttendance(demoAtt);
     setViewStack([]);
     setStudentDiv('NGHIA_SI');
     const sCount = nextPeople.filter((p) => !PERSON_TYPES[p.personType].isStaff).length;
@@ -487,6 +525,7 @@ export function App() {
     setPeople([]);
     setSchedules([]);
     setHolidays([]);
+    setAttendance([]);
     setHolidayTypes(DEFAULT_HOLIDAY_TYPES);
     setViewStack([]);
     setClassesDiv('ALL');
@@ -506,6 +545,99 @@ export function App() {
       }
     }
     showToast('Đã xóa sạch toàn bộ dữ liệu.');
+  };
+
+  // Attendance mutations (synchronized across Schedule, Class Detail, and Profile!)
+  const handleSetAttendanceStatus = useCallback(
+    (sessionId: string, person: Person, status: AttendanceStatus | null) => {
+      const recId = `${sessionId}__${person.id}`;
+      setAttendance((prev) => {
+        if (!status) return prev.filter((r) => r.id !== recId);
+        const nowTime = formatNowTime();
+        const existing = prev.find((r) => r.id === recId);
+        const nextRec: AttendanceRecord = {
+          id: recId,
+          sessionId,
+          personId: person.id,
+          classId: person.classId,
+          status,
+          method: existing?.method === 'QR' && status === 'PRESENT' ? 'QR' : 'MANUAL',
+          checkedAt: status === 'PRESENT' ? existing?.checkedAt || nowTime : '',
+          note: existing?.note || '',
+        };
+        if (existing) return prev.map((r) => (r.id === recId ? nextRec : r));
+        return [nextRec, ...prev];
+      });
+    },
+    [],
+  );
+
+  const handleRecordQrScan = useCallback(
+    (sessionId: string, targetClassId: string | null, person: Person) => {
+      const recId = `${sessionId}__${person.id}`;
+      const existing = attendance.find((r) => r.id === recId);
+      const checkedAt = formatNowTime();
+      const wrongClass =
+        targetClassId && person.classId !== targetClassId
+          ? classes.find((c) => c.id === person.classId)?.name || 'Chưa xếp lớp'
+          : undefined;
+
+      if (existing && existing.status === 'PRESENT') {
+        return {
+          alreadyChecked: true,
+          wrongClass,
+          checkedAt: existing.checkedAt || checkedAt,
+        };
+      }
+
+      const nextRec: AttendanceRecord = {
+        id: recId,
+        sessionId,
+        personId: person.id,
+        classId: person.classId,
+        status: 'PRESENT',
+        method: 'QR',
+        checkedAt,
+        note: '',
+      };
+      setAttendance((prev) => {
+        const exists = prev.some((r) => r.id === recId);
+        return exists ? prev.map((r) => (r.id === recId ? nextRec : r)) : [nextRec, ...prev];
+      });
+      return { alreadyChecked: false, wrongClass, checkedAt };
+    },
+    [attendance, classes],
+  );
+
+  const handleMarkAllPresent = (sessionId: string, list: Person[]) => {
+    const nowTime = formatNowTime();
+    setAttendance((prev) => {
+      const map = new Map(prev.map((r) => [r.id, r]));
+      list.forEach((p) => {
+        const recId = `${sessionId}__${p.id}`;
+        const existing = map.get(recId);
+        if (!existing || existing.status !== 'PRESENT') {
+          map.set(recId, {
+            id: recId,
+            sessionId,
+            personId: p.id,
+            classId: p.classId,
+            status: 'PRESENT',
+            method: existing?.method || 'MANUAL',
+            checkedAt: existing?.checkedAt || nowTime,
+            note: existing?.note || '',
+          });
+        }
+      });
+      return Array.from(map.values());
+    });
+    showToast(`Đã đánh dấu Có mặt cho ${list.length} thiếu nhi!`);
+  };
+
+  const handleClearSessionAttendance = (sessionId: string, list: Person[]) => {
+    const targetIds = new Set(list.map((p) => `${sessionId}__${p.id}`));
+    setAttendance((prev) => prev.filter((r) => !targetIds.has(r.id)));
+    showToast('Đã đặt lại điểm danh của buổi này.');
   };
 
   // Navigation stack helpers
@@ -533,7 +665,12 @@ export function App() {
   }, []);
 
   const openClassDetail = (cid: string) => pushSubView({ type: 'classDetail', classId: cid });
-  const openProfile = (pid: string) => pushSubView({ type: 'profile', personId: pid });
+  const openProfile = (pid: string, initialTab?: ProfileTabKey) =>
+    pushSubView({ type: 'profile', personId: pid, initialTab });
+  const openAttendanceSession = (sessionId: string, classId: string | null = null) =>
+    pushSubView({ type: 'attendanceSession', sessionId, classId });
+  const openScannerForSession = (sessionId: string, classId: string | null = null) =>
+    setScannerState({ open: true, sessionId, classId });
   const openStaff = () => pushSubView({ type: 'staff' });
   const openHolidays = () => pushSubView({ type: 'holidays' });
   const openSettings = () => pushSubView({ type: 'settings' });
@@ -545,6 +682,7 @@ export function App() {
     sessionFormState.open ||
     holidayTypeFormState.open ||
     holidayEventFormState.open ||
+    scannerState.open ||
     importOpen ||
     yearEndState.open ||
     Boolean(addStudentsClassId) ||
@@ -1204,6 +1342,47 @@ export function App() {
     });
   };
 
+  const openAttendanceSessionMoreMenu = (
+    session: ClassScheduleSession,
+    _activeClassId: string | null,
+    list: Person[],
+  ) => {
+    setMoreMenuState({
+      open: true,
+      title: session.title,
+      items: [
+        {
+          label: `Đánh dấu tất cả Có mặt (${list.length})`,
+          icon: <Sparkle size={20} />,
+          onClick: () => handleMarkAllPresent(session.id, list),
+        },
+        {
+          label: 'Sửa thông tin buổi học',
+          icon: <PencilSimple size={20} />,
+          onClick: () => setSessionFormState({ open: true, existing: session }),
+        },
+        {
+          label: 'Đặt lại điểm danh buổi này',
+          icon: <Trash size={20} />,
+          destructive: true,
+          onClick: () => handleClearSessionAttendance(session.id, list),
+        },
+      ],
+    });
+  };
+
+  const activeAttendanceSession =
+    currentSubView?.type === 'attendanceSession'
+      ? schedules.find((s) => s.id === currentSubView.sessionId) ?? null
+      : null;
+
+  const scannerSession = scannerState.sessionId
+    ? schedules.find((s) => s.id === scannerState.sessionId) ?? null
+    : null;
+  const scannerClass = scannerState.classId
+    ? classes.find((c) => c.id === scannerState.classId) ?? null
+    : null;
+
   const allStudentList = people.filter((p) => !PERSON_TYPES[p.personType].isStaff);
   const exportCls = exportClassId ? classes.find((c) => c.id === exportClassId) ?? null : null;
   const qrBatchCls =
@@ -1261,10 +1440,15 @@ export function App() {
           {/* Subviews (edge swipe-right back enabled, bottom navigation hidden) */}
           {currentSubView?.type === 'profile' && activeProfile ? (
             <ProfilePage
-              key={activeProfile.id}
+              key={`${activeProfile.id}-${currentSubView.initialTab || 'overview'}`}
               person={activeProfile}
+              initialTab={currentSubView.initialTab}
               classes={classes}
               people={people}
+              schedules={schedules}
+              holidays={holidays}
+              holidayTypes={holidayTypes}
+              attendance={attendance}
               onBack={popSubView}
               onEdit={() =>
                 setPersonFormState({
@@ -1284,20 +1468,48 @@ export function App() {
                 })
               }
               onOpenClassDetail={openClassDetail}
+              onOpenAttendanceSession={openAttendanceSession}
               onOpenProfile={openProfile}
               onOpenInfo={setInfoKey}
               onCopy={handleCopy}
+            />
+          ) : currentSubView?.type === 'attendanceSession' && activeAttendanceSession ? (
+            <AttendanceSessionPage
+              key={`${activeAttendanceSession.id}-${currentSubView.classId || 'ALL'}`}
+              session={activeAttendanceSession}
+              lockedClassId={currentSubView.classId}
+              classes={classes}
+              people={people}
+              holidays={holidays}
+              holidayTypes={holidayTypes}
+              attendance={attendance}
+              onBack={popSubView}
+              onOpenScanner={(cid) => openScannerForSession(activeAttendanceSession.id, cid)}
+              onSetStatus={handleSetAttendanceStatus}
+              onOpenMoreMenu={(cid, list) =>
+                openAttendanceSessionMoreMenu(activeAttendanceSession, cid, list)
+              }
+              onOpenProfile={openProfile}
+              onToast={showToast}
             />
           ) : currentSubView?.type === 'classDetail' && activeClass ? (
             <ClassDetailPage
               key={activeClass.id}
               cls={activeClass}
+              initialTab={currentSubView.initialTab}
               people={people}
+              schedules={schedules}
+              holidays={holidays}
+              holidayTypes={holidayTypes}
+              attendance={attendance}
               search={classSearch}
               onSearchChange={setClassSearch}
               onBack={popSubView}
               onAddStudent={() => setAddStudentsClassId(activeClass.id)}
+              onAddSession={() => setSessionFormState({ open: true, existing: null })}
               onExportClass={() => setExportClassId(activeClass.id)}
+              onOpenAttendanceSession={(sid, cid) => openAttendanceSession(sid, cid)}
+              onOpenScannerForSession={(sid, cid) => openScannerForSession(sid, cid)}
               onOpenMoreMenu={() => openClassDetailMoreMenu(activeClass)}
               onOpenProfile={openProfile}
             />
@@ -1456,9 +1668,12 @@ export function App() {
               schedules={schedules}
               holidayTypes={holidayTypes}
               holidays={holidays}
+              attendance={attendance}
               onOpenHolidays={openHolidays}
               onAddSession={() => setSessionFormState({ open: true, existing: null })}
               onEditSession={(s) => setSessionFormState({ open: true, existing: s })}
+              onOpenAttendanceSession={(sid) => openAttendanceSession(sid, null)}
+              onOpenScannerForSession={(sid) => openScannerForSession(sid, null)}
               onQuickGenerateSundays={handleQuickGenerateSundays}
             />
           )}
@@ -1485,6 +1700,21 @@ export function App() {
       />
 
       {/* Interactive Bottom Sheets */}
+      <QrScannerSheet
+        open={scannerState.open}
+        onClose={() => setScannerState({ open: false, sessionId: null, classId: null })}
+        session={scannerSession}
+        targetClass={scannerClass}
+        classes={classes}
+        people={people}
+        attendance={attendance}
+        onRecordScan={(person) =>
+          scannerSession
+            ? handleRecordQrScan(scannerSession.id, scannerState.classId, person)
+            : { alreadyChecked: false, checkedAt: formatNowTime() }
+        }
+      />
+
       <PersonFormSheet
         open={personFormState.open}
         onClose={() => setPersonFormState((s) => ({ ...s, open: false }))}

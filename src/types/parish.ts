@@ -19,10 +19,14 @@ export type StaffTabKey = 'ALL' | 'PRIEST' | 'RELIGIOUS_SISTER' | 'SEMINARIAN' |
 
 export type AppTab = 'home' | 'classes' | 'students' | 'schedule';
 
+export type ProfileTabKey = 'overview' | 'attendance' | 'sacraments';
+export type ClassDetailTabKey = 'students' | 'attendance' | 'info';
+
 export type SubView =
   | null
-  | { type: 'classDetail'; classId: string }
-  | { type: 'profile'; personId: string }
+  | { type: 'classDetail'; classId: string; initialTab?: ClassDetailTabKey }
+  | { type: 'profile'; personId: string; initialTab?: ProfileTabKey }
+  | { type: 'attendanceSession'; sessionId: string; classId?: string | null }
   | { type: 'staff' }
   | { type: 'holidays' }
   | { type: 'settings' }
@@ -39,6 +43,21 @@ export type SessionType = 'CATECHISM' | 'SUNDAY_MASS' | 'WEEKDAY_MASS' | 'EVENT'
 export type ScheduleScope = 'ALL' | 'CLASSES';
 
 export type HolidayColor = 'rose' | 'amber' | 'blue' | 'green' | 'purple' | 'slate';
+
+export type AttendanceStatus = 'PRESENT' | 'EXCUSED' | 'ABSENT';
+
+export type AttendanceMethod = 'QR' | 'MANUAL';
+
+export interface AttendanceRecord {
+  id: string; // `${sessionId}__${personId}`
+  sessionId: string;
+  personId: string;
+  classId: string | null;
+  status: AttendanceStatus;
+  method: AttendanceMethod;
+  checkedAt: string; // HH:MM
+  note?: string;
+}
 
 export interface DivisionMeta {
   code: DivisionCode;

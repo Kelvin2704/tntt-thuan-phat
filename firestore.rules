@@ -7,6 +7,7 @@ rules_version = '2';
 // - Collection parish_schedules (ID: {ownerId}_{sessionId}): ownerId (string == auth.uid, immutable), sessionId (string <= 64), title (string <= 160), date (string YYYY-MM-DD), startTime (string <= 10), endTime (string <= 10), sessionType (string enum), scope (string enum), classIds (list <= 50), note (optional string <= 500), updatedAt (timestamp)
 // - Collection parish_holiday_types (ID: {ownerId}_{typeId}): ownerId (string == auth.uid, immutable), typeId (string <= 64), name (string <= 100), color (string <= 24), skipAttendance (bool), description (optional string <= 300), updatedAt (timestamp)
 // - Collection parish_holidays (ID: {ownerId}_{holidayId}): ownerId (string == auth.uid, immutable), holidayId (string <= 64), title (string <= 160), typeId (string <= 64), startDate (string YYYY-MM-DD), endDate (string YYYY-MM-DD), scope (string enum), classIds (list <= 50), skipAttendance (bool), note (optional string <= 500), updatedAt (timestamp)
+// - Collection parish_attendance (ID: {ownerId}_{sessionId}): ownerId (string == auth.uid, immutable), sessionId (string <= 64), recordsJson (string <= 350000), recordCount (int 0..1500), updatedAt (timestamp)
 //
 // Access Matrix:
 // - All collections are strictly owner-scoped (isOwner(userId) or resource.data.ownerId == request.auth.uid) for get, list, create, update, and delete. No unauthenticated access and no cross-user PII exposure.
@@ -167,11 +168,29 @@ service cloud.firestore {
       allow delete: if isDocOwner();
     }
 
+    function isValidAttendanceBucket(data) {
+      return data.keys().hasAll(['ownerId', 'sessionId', 'recordsJson', 'recordCount', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'sessionId', 'recordsJson', 'recordCount', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.sessionId is string && data.sessionId.size() >= 1 && data.sessionId.size() <= 64
+        && data.recordsJson is string && data.recordsJson.size() <= 350000
+        && data.recordCount is int && data.recordCount >= 0 && data.recordCount <= 1500
+        && data.updatedAt is timestamp;
+    }
+
     match /parish_holidays/{docId} {
       allow get: if isDocOwner() || isOwnDocPrefix(docId);
       allow list: if isDocOwner();
       allow create: if isAuthenticated() && isValidHoliday(request.resource.data) && docId == request.auth.uid + '_' + request.resource.data.holidayId;
       allow update: if isDocOwner() && isValidHoliday(request.resource.data) && areImmutableFieldsUnchanged(['ownerId', 'holidayId']);
+      allow delete: if isDocOwner();
+    }
+
+    match /parish_attendance/{docId} {
+      allow get: if isDocOwner() || isOwnDocPrefix(docId);
+      allow list: if isDocOwner();
+      allow create: if isAuthenticated() && isValidAttendanceBucket(request.resource.data) && docId == request.auth.uid + '_' + request.resource.data.sessionId;
+      allow update: if isDocOwner() && isValidAttendanceBucket(request.resource.data) && areImmutableFieldsUnchanged(['ownerId', 'sessionId']);
       allow delete: if isDocOwner();
     }
 

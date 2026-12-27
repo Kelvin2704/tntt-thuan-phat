@@ -1,4 +1,5 @@
 import type {
+  AttendanceRecord,
   ClassScheduleSession,
   HolidayEvent,
   HolidayType,
@@ -12,6 +13,7 @@ const STORAGE_CLASSES_KEY = 'tntt_tp_classes_v1';
 const STORAGE_SCHEDULES_KEY = 'tntt_tp_schedules_v1';
 const STORAGE_HOLIDAY_TYPES_KEY = 'tntt_tp_holiday_types_v1';
 const STORAGE_HOLIDAYS_KEY = 'tntt_tp_holidays_v1';
+const STORAGE_ATTENDANCE_KEY = 'tntt_tp_attendance_v1';
 const STORAGE_ACCOUNT_KEY = 'tntt_tp_account_local_v1';
 const STORAGE_THEME_KEY = 'tntt_tp_theme_v1';
 
@@ -69,6 +71,13 @@ export function loadStoredHolidays(): HolidayEvent[] {
 }
 export function saveStoredHolidays(holidays: HolidayEvent[]): void {
   writeJson(STORAGE_HOLIDAYS_KEY, holidays);
+}
+
+export function loadStoredAttendance(): AttendanceRecord[] {
+  return readJsonArray<AttendanceRecord>(STORAGE_ATTENDANCE_KEY);
+}
+export function saveStoredAttendance(records: AttendanceRecord[]): void {
+  writeJson(STORAGE_ATTENDANCE_KEY, records);
 }
 
 export function loadStoredLocalAccount(): Partial<UserAccountProfile> {

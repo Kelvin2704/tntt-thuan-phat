@@ -6,6 +6,7 @@ import {
   Clock,
   PencilSimple,
   Plus,
+  QrCode,
   Sparkle,
 } from '@phosphor-icons/react';
 import {
@@ -15,6 +16,7 @@ import {
   formatViDate,
 } from '../data/scheduleDefaults';
 import type {
+  AttendanceRecord,
   ClassScheduleSession,
   HolidayEvent,
   HolidayType,
@@ -27,9 +29,12 @@ interface SchedulePageProps {
   schedules: ClassScheduleSession[];
   holidayTypes: HolidayType[];
   holidays: HolidayEvent[];
+  attendance: AttendanceRecord[];
   onOpenHolidays: () => void;
   onAddSession: () => void;
   onEditSession: (session: ClassScheduleSession) => void;
+  onOpenAttendanceSession: (sessionId: string) => void;
+  onOpenScannerForSession: (sessionId: string) => void;
   onQuickGenerateSundays: () => void;
 }
 
@@ -38,6 +43,7 @@ const FILTER_OPTIONS: Array<{ id: 'ALL' | SessionType; label: string }> = [
   { id: 'CATECHISM', label: 'Giáo lý' },
   { id: 'SUNDAY_MASS', label: 'Lễ CN' },
   { id: 'WEEKDAY_MASS', label: 'Lễ tuần' },
+  { id: 'EVENT', label: 'Sinh hoạt' },
 ];
 
 export const SchedulePage: React.FC<SchedulePageProps> = ({
@@ -45,9 +51,12 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
   schedules,
   holidayTypes,
   holidays,
+  attendance,
   onOpenHolidays,
   onAddSession,
   onEditSession,
+  onOpenAttendanceSession,
+  onOpenScannerForSession,
   onQuickGenerateSundays,
 }) => {
   const [filterType, setFilterType] = useState<'ALL' | SessionType>('ALL');
@@ -112,37 +121,40 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
               <CalendarSlash size={18} />
             </span>
             <div className="min-w-0">
-              <div className="text-sm font-bold clamp-1">Cấu hình loại ngày nghỉ &amp; lịch nghỉ</div>
+              <div className="text-sm font-bold clamp-1">Cấu hình ngày nghỉ &amp; miễn điểm danh</div>
               <div className="text-xs p-muted clamp-1">
-                {holidayTypes.length} loại ngày nghỉ · Tự động bỏ điểm danh khi trùng ngày nghỉ
+                {holidayTypes.length} loại ngày nghỉ · Tự động bỏ điểm danh khi trùng lịch nghỉ
               </div>
             </div>
           </div>
           <CaretRight size={16} className="p-muted shrink-0" />
         </button>
 
-        {/* 4-column high-contrast filter chips */}
-        <div className="grid grid-cols-4 gap-1.5">
-          {FILTER_OPTIONS.map((opt) => {
-            const active = filterType === opt.id;
+        {/* Session Type Filter Chips */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          {FILTER_OPTIONS.map((f) => {
+            const active = filterType === f.id;
             return (
               <button
-                key={opt.id}
+                key={f.id}
                 type="button"
-                onClick={() => setFilterType(opt.id)}
-                className={`div-ALL filter-grid-chip ${active ? 'is-active' : ''}`}
+                onClick={() => setFilterType(f.id)}
+                className={`drill-chip shrink-0 ${active ? 'is-active' : ''}`}
               >
-                <span className="clamp-1">{opt.label}</span>
+                <span className="clamp-1">{f.label}</span>
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Edge-to-Edge Zero-Radius Schedule List */}
+      {/* Edge-to-Edge Zero-Radius Schedule List (Tap session -> AttendanceSessionPage; QR button -> instant scan!) */}
       <div className="flex-1 p-surface" style={{ borderTop: '1px solid var(--p-divider)' }}>
-        <div className="px-4 py-2.5 flex items-center justify-between text-xs font-bold p-muted" style={{ borderBottom: '1px solid var(--p-divider)' }}>
-          <span>Lịch học &amp; Thánh lễ</span>
+        <div
+          className="px-4 py-2.5 flex items-center justify-between text-xs font-bold p-muted"
+          style={{ borderBottom: '1px solid var(--p-divider)' }}
+        >
+          <span>Lịch học &amp; Điểm danh</span>
           <span className="tabular-nums">{sorted.length} buổi</span>
         </div>
 
@@ -150,7 +162,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
           <div className="py-12 px-4 text-center space-y-3">
             <div className="text-base font-semibold">Chưa có buổi học nào</div>
             <p className="text-sm p-muted max-w-xs mx-auto clamp-2">
-              Tạo lịch học Chúa Nhật, Thánh lễ trong tuần hoặc sinh hoạt cho các lớp.
+              Tạo lịch học Chúa Nhật, Thánh lễ Thứ Năm hoặc sinh hoạt để quét mã QR điểm danh.
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1 max-w-xs mx-auto">
               <button
@@ -175,13 +187,18 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
               const typeMeta = SESSION_TYPE_META[s.sessionType];
               const match = findMatchingHolidayForSession(s, holidays, holidayTypes);
               const isWaived = Boolean(match?.skipsAttendance);
-              const holColor = match?.holidayType ? HOLIDAY_COLOR_META[match.holidayType.color] : HOLIDAY_COLOR_META.amber;
+              const holColor = match?.holidayType
+                ? HOLIDAY_COLOR_META[match.holidayType.color]
+                : HOLIDAY_COLOR_META.amber;
+              const presentCount = attendance.filter(
+                (r) => r.sessionId === s.id && r.status === 'PRESENT',
+              ).length;
 
               return (
                 <div
                   key={s.id}
-                  onClick={() => onEditSession(s)}
-                  className="list-row px-4 py-3.5 flex items-start justify-between gap-3 cursor-pointer"
+                  onClick={() => onOpenAttendanceSession(s.id)}
+                  className="list-row px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer"
                 >
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -193,10 +210,12 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
                         >
                           Ngày nghỉ · Không điểm danh
                         </span>
-                      ) : (
-                        <span className="st-pill st-success inline-flex items-center gap-1">
-                          <CalendarCheck size={12} weight="bold" /> Điểm danh
+                      ) : presentCount > 0 ? (
+                        <span className="st-pill st-success inline-flex items-center gap-1 tabular-nums">
+                          <CalendarCheck size={12} weight="bold" /> {presentCount} có mặt
                         </span>
+                      ) : (
+                        <span className="st-pill p-subtle p-muted">Chưa điểm danh</span>
                       )}
                     </div>
 
@@ -223,9 +242,34 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
                     </div>
                   </div>
 
-                  <span className="btn-ghost w-8 h-8 flex items-center justify-center p-muted shrink-0 mt-1">
-                    <PencilSimple size={15} />
-                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {!isWaived && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenScannerForSession(s.id);
+                        }}
+                        className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
+                        title="Quét QR điểm danh"
+                        aria-label="Quét QR điểm danh"
+                      >
+                        <QrCode size={18} weight="bold" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onEditSession(s);
+                      }}
+                      className="btn-ghost w-8 h-8 flex items-center justify-center p-muted cursor-pointer"
+                      title="Sửa buổi học"
+                      aria-label="Sửa buổi học"
+                    >
+                      <PencilSimple size={16} />
+                    </button>
+                  </div>
                 </div>
               );
             })}

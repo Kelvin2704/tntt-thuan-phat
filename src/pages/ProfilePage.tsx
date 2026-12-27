@@ -1,8 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  CalendarCheck,
+  CalendarSlash,
   CaretLeft,
+  CaretRight,
   ChatCircle,
   Check,
+  Clock,
   Copy,
   DotsThree,
   Eye,
@@ -16,7 +20,28 @@ import {
 } from '@phosphor-icons/react';
 import { AssignedStaffSection } from '../components/AssignedStaffSection';
 import { DIVISIONS, PERSON_TYPES } from '../data/constants';
-import type { InfoKey, ParishClass, Person, SacramentRecord } from '../types/parish';
+import {
+  HOLIDAY_COLOR_META,
+  SESSION_TYPE_META,
+  findMatchingHolidayForSession,
+  formatViDate,
+} from '../data/scheduleDefaults';
+import type {
+  AttendanceRecord,
+  ClassScheduleSession,
+  HolidayEvent,
+  HolidayType,
+  InfoKey,
+  ParishClass,
+  Person,
+  ProfileTabKey,
+  SacramentRecord,
+  SessionType,
+} from '../types/parish';
+import {
+  ATTENDANCE_STATUS_META,
+  doesSessionApplyToClass,
+} from '../utils/attendanceUtils';
 import {
   analyzeProfile,
   calcAge,
@@ -38,35 +63,67 @@ function getTextInitials(name?: string): string {
 
 interface ProfilePageProps {
   person: Person;
+  initialTab?: ProfileTabKey;
   classes: ParishClass[];
   people: Person[];
+  schedules: ClassScheduleSession[];
+  holidays: HolidayEvent[];
+  holidayTypes: HolidayType[];
+  attendance: AttendanceRecord[];
   onBack: () => void;
   onEdit: () => void;
   onOpenQr: () => void;
   onOpenMoreMenu: () => void;
   onOpenYearEnd: () => void;
   onOpenClassDetail: (classId: string) => void;
-  onOpenProfile: (personId: string) => void;
+  onOpenAttendanceSession: (sessionId: string, classId: string | null) => void;
+  onOpenProfile: (personId: string, initialTab?: ProfileTabKey) => void;
   onOpenInfo: (key: InfoKey) => void;
   onCopy: (text: string, msg: string) => void;
 }
 
+const SESSION_FILTERS: Array<{ id: 'ALL' | SessionType; label: string }> = [
+  { id: 'ALL', label: 'Tất cả' },
+  { id: 'CATECHISM', label: 'Giáo lý' },
+  { id: 'SUNDAY_MASS', label: 'Lễ CN' },
+  { id: 'WEEKDAY_MASS', label: 'Lễ tuần' },
+  { id: 'EVENT', label: 'Sinh hoạt' },
+];
+
 export const ProfilePage: React.FC<ProfilePageProps> = ({
   person: p,
+  initialTab = 'overview',
   classes,
   people,
+  schedules,
+  holidays,
+  holidayTypes,
+  attendance,
   onBack,
   onEdit,
   onOpenQr,
   onOpenMoreMenu,
   onOpenYearEnd,
   onOpenClassDetail,
+  onOpenAttendanceSession,
   onOpenProfile,
   onOpenInfo,
   onCopy,
 }) => {
+  const [activeTab, setActiveTab] = useState<ProfileTabKey>(initialTab);
+  const [attFilter, setAttFilter] = useState<'ALL' | SessionType>('ALL');
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   const [scrolled, setScrolled] = useState(false);
+
+  const div = DIVISIONS[p.division];
+  const isStaff = PERSON_TYPES[p.personType].isStaff;
+  const cls = classes.find((c) => c.id === p.classId);
+  const a = analyzeProfile(p);
+  const age = calcAge(p.dob);
+
+  useEffect(() => {
+    setActiveTab(isStaff && initialTab === 'attendance' ? 'overview' : initialTab);
+  }, [p.id, initialTab, isStaff]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 72);
@@ -74,27 +131,70 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
-  const div = DIVISIONS[p.division];
-  const isStaff = PERSON_TYPES[p.personType].isStaff;
-  const cls = classes.find((c) => c.id === p.classId);
-  const a = analyzeProfile(p);
-  const age = calcAge(p.dob);
-
-  const siblings = isStaff
-    ? []
-    : people.filter((o) => {
-        if (o.id === p.id || PERSON_TYPES[o.personType].isStaff) return false;
-        const phones = (p.guardians?.phones || []).filter(Boolean);
-        return phones.length > 0 && (o.guardians?.phones || []).some((ph) => phones.includes(ph));
-      });
 
   const classStaff =
     !isStaff && p.classId
-      ? people.filter((st) => PERSON_TYPES[st.personType].isStaff && (st.assignedClasses || []).includes(p.classId!))
+      ? people.filter(
+          (st) => PERSON_TYPES[st.personType].isStaff && (st.assignedClasses || []).includes(p.classId!),
+        )
+      : [];
+
+  const siblings =
+    !isStaff && p.guardians?.phones?.length
+      ? people.filter(
+          (o) =>
+            o.id !== p.id &&
+            !PERSON_TYPES[o.personType].isStaff &&
+            o.guardians?.phones?.some((ph) => p.guardians?.phones?.includes(ph)),
+        )
       : [];
 
   const primaryPhone = isStaff ? p.phone || '' : p.guardians?.phones?.[0] || '';
   const pctBadgeClass = a.pct === 100 ? 'st-success' : a.hasMissingPhone || a.invalidPhone ? 'st-warning' : 'st-info';
+
+  // Synchronized attendance timeline for this person across all sessions (Catechism, Sunday Mass, Weekday Mass, Events)
+  const personAttendanceEntries = useMemo(() => {
+    const recBySession = new Map<string, AttendanceRecord>();
+    attendance.forEach((r) => {
+      if (r.personId === p.id) recBySession.set(r.sessionId, r);
+    });
+
+    const relevantSessions = schedules.filter((s) => {
+      if (recBySession.has(s.id)) return true;
+      if (p.classId) return doesSessionApplyToClass(s, p.classId);
+      return s.scope === 'ALL';
+    });
+
+    return relevantSessions
+      .sort((x, y) => y.date.localeCompare(x.date) || y.startTime.localeCompare(x.startTime))
+      .map((session) => ({
+        session,
+        record: recBySession.get(session.id) || null,
+        holidayMatch: findMatchingHolidayForSession(session, holidays, holidayTypes),
+      }));
+  }, [attendance, p.id, p.classId, schedules, holidays, holidayTypes]);
+
+  const attStats = useMemo(() => {
+    let present = 0;
+    let excused = 0;
+    let absent = 0;
+    personAttendanceEntries.forEach(({ record }) => {
+      if (record?.status === 'PRESENT') present++;
+      else if (record?.status === 'EXCUSED') excused++;
+      else if (record?.status === 'ABSENT') absent++;
+    });
+    const recorded = present + excused + absent;
+    const rate = recorded > 0 ? Math.round((present / recorded) * 100) : 0;
+    return { present, excused, absent, recorded, rate };
+  }, [personAttendanceEntries]);
+
+  const visibleAttEntries = useMemo(
+    () =>
+      personAttendanceEntries.filter(
+        ({ session }) => attFilter === 'ALL' || session.sessionType === attFilter,
+      ),
+    [personAttendanceEntries, attFilter],
+  );
 
   const renderPhoneChip = (rawPh: string, idx: number) => {
     const key = `${p.id}-${idx}`;
@@ -150,6 +250,17 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     );
   };
 
+  const tabs: Array<{ id: ProfileTabKey; label: string }> = isStaff
+    ? [
+        { id: 'overview', label: 'Tổng quan' },
+        { id: 'sacraments', label: 'Phục vụ & Bí tích' },
+      ]
+    : [
+        { id: 'overview', label: 'Tổng quan' },
+        { id: 'attendance', label: `Điểm danh (${attStats.recorded})` },
+        { id: 'sacraments', label: 'Bí tích & Lớp' },
+      ];
+
   return (
     <div className={`div-${p.division} page-enter flex-1 flex flex-col pb-12`}>
       {/* Scroll-Morphing Header: Top = "Chi tiết hồ sơ" | Scrolled = Avatar + Saint Name + Full Name */}
@@ -172,7 +283,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           </button>
 
           <div className="relative h-9 flex-1 min-w-0 overflow-hidden">
-            {/* Top-of-page title (no duplication with Hero card below) */}
             <div
               className={`absolute inset-0 flex items-center transition-all duration-300 ${
                 scrolled ? '-translate-y-2 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
@@ -181,7 +291,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               <span className="text-lg font-bold tracking-tight clamp-1">Chi tiết hồ sơ</span>
             </div>
 
-            {/* Scrolled compact User Avatar + Saint Name + Full Name */}
             <div
               className={`absolute inset-0 flex items-center gap-2 transition-all duration-300 ${
                 scrolled ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0 pointer-events-none'
@@ -235,7 +344,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       </header>
 
       <div className="px-4 pt-4 space-y-4">
-        {/* Section 1: Hero Profile Card */}
+        {/* Compact Hero Profile Card */}
         <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3.5">
           <div className="flex items-center gap-3.5">
             <div
@@ -256,45 +365,34 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             </div>
           </div>
 
-          {primaryPhone ? (
-            <div className="grid grid-cols-2 gap-2 pt-2.5" style={{ borderTop: '1px solid var(--p-divider)' }}>
+          {primaryPhone && isValidPhone(primaryPhone) && (
+            <div className="grid grid-cols-2 gap-2 pt-2" style={{ borderTop: '1px solid var(--p-divider)' }}>
               <a
-                href={`tel:${primaryPhone}`}
-                className="btn-ghost py-2 text-sm font-semibold flex items-center justify-center gap-1.5"
-                style={{ color: 'var(--p-success)' }}
+                href={`tel:${primaryPhone.replace(/\D/g, '')}`}
+                className="btn-secondary py-2 px-3 text-sm font-semibold inline-flex items-center justify-center gap-1.5"
               >
-                <Phone size={17} /> {isStaff ? 'Gọi điện' : 'Gọi phụ huynh'}
+                <Phone size={16} /> Gọi điện
               </a>
-              <button
-                type="button"
-                onClick={() => onCopy(primaryPhone, 'Đã sao chép SĐT để nhắn Zalo')}
-                className="btn-ghost py-2 text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+              <a
+                href={`sms:${primaryPhone.replace(/\D/g, '')}`}
+                className="btn-ghost py-2 px-3 text-sm font-semibold inline-flex items-center justify-center gap-1.5"
+                style={{ border: '1px solid var(--p-border)' }}
               >
-                <ChatCircle size={17} /> Nhắn Zalo
-              </button>
-            </div>
-          ) : (
-            <div className="pt-2.5" style={{ borderTop: '1px solid var(--p-divider)' }}>
-              <button
-                type="button"
-                onClick={onEdit}
-                className="w-full st-pill st-warning justify-center py-2 cursor-pointer"
-              >
-                + Bổ sung SĐT phụ huynh
-              </button>
+                <ChatCircle size={16} /> Nhắn tin
+              </a>
             </div>
           )}
 
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 pt-2" style={{ borderTop: '1px solid var(--p-divider)' }}>
             <div className="flex items-center justify-between text-xs">
-              <span className="p-muted inline-flex items-center gap-1">
+              <span className="p-muted inline-flex items-center gap-1 font-medium">
                 Độ hoàn thiện hồ sơ
                 <button
                   type="button"
                   onClick={() => onOpenInfo('completeness')}
                   className="btn-ghost w-5 h-5 inline-flex items-center justify-center cursor-pointer"
                 >
-                  <Info size={15} />
+                  <Info size={14} />
                 </button>
               </span>
               <span className={`st-pill ${pctBadgeClass}`}>{a.pct}%</span>
@@ -311,305 +409,437 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           </div>
         </section>
 
-        {/* Section 2: Personal Identity (User ID placed neatly here as secondary user info!) */}
-        <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3 text-sm">
-          <h2 className="text-[15px] font-bold">Thông tin cá nhân</h2>
-          <div className="grid grid-cols-2 gap-y-3 gap-x-4">
-            <div className="min-w-0">
-              <div className="text-xs p-muted">Họ &amp; tên</div>
-              <div className="font-semibold mt-0.5 clamp-2">{getFullName(p)}</div>
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs p-muted">Mã định danh (User ID)</div>
-              <button
-                type="button"
-                onClick={() => onCopy(p.userId, `Đã sao chép ${p.userId}`)}
-                className="mt-0.5 inline-flex items-center gap-1 font-mono text-xs font-semibold p-muted hover:underline cursor-pointer"
-              >
-                <span className="clamp-1">{p.userId}</span>
-                <Copy size={13} className="shrink-0" />
-              </button>
-            </div>
-            <div>
-              <div className="text-xs p-muted">Giới tính</div>
-              <div className="font-medium mt-0.5">{p.gender || '—'}</div>
-            </div>
-            <div>
-              <div className="text-xs p-muted">Ngày sinh</div>
-              <div className="font-medium mt-0.5">
-                {p.dob ? `${p.dob}${age ? ` (${age}t)` : ''}` : <span className="st-pill st-warning">Chưa có</span>}
-              </div>
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs p-muted">Nơi sinh</div>
-              <div className="font-medium mt-0.5 clamp-1">{p.birthPlace || '—'}</div>
-            </div>
-            <div className="col-span-2 min-w-0">
-              <div className="text-xs p-muted">Địa chỉ</div>
-              <div className="font-medium mt-0.5 clamp-2">
-                {p.address || <span className="st-pill st-warning">Chưa cập nhật</span>}
-              </div>
-            </div>
-          </div>
-        </section>
+        {/* Clean Section Tabs (Eliminates long vertical scrolling!) */}
+        <div className={`grid ${tabs.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} p-1 rounded-full p-subtle`}>
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActiveTab(t.id)}
+              className={`py-2 px-2 rounded-full text-xs font-semibold transition cursor-pointer clamp-1 ${
+                activeTab === t.id ? 'p-surface p-shadow' : 'p-muted'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
 
-        {/* Section 3: Staff Tenure OR Student Family */}
-        {isStaff ? (
-          <section className="p-surface rounded-[22px] p-4 p-shadow space-y-2 text-sm">
-            <div className="flex items-center justify-between">
-              <h2 className="text-[15px] font-bold">Phục vụ &amp; Thời gian hoạt động</h2>
-              <button
-                type="button"
-                onClick={() => onOpenInfo('tenure')}
-                className="btn-ghost w-7 h-7 inline-flex items-center justify-center p-muted cursor-pointer"
-              >
-                <Info size={16} />
-              </button>
-            </div>
-            <div className="p-divider">
-              <div className="py-2.5 flex items-center justify-between gap-3">
-                <span className="text-xs p-muted shrink-0">Thời gian hoạt động</span>
-                <span className="font-semibold tabular-nums clamp-1">{formatActivePeriod(p)}</span>
+        {/* TAB 1: OVERVIEW (Identity + Family / Tenure + Notes) */}
+        {activeTab === 'overview' && (
+          <div className="space-y-4">
+            <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3 text-sm">
+              <h2 className="text-[15px] font-bold">Thông tin cá nhân</h2>
+              <div className="grid grid-cols-2 gap-y-3 gap-x-4">
+                <div className="min-w-0">
+                  <div className="text-xs p-muted">Họ &amp; tên</div>
+                  <div className="font-semibold mt-0.5 clamp-2">{getFullName(p)}</div>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs p-muted">Mã định danh (User ID)</div>
+                  <button
+                    type="button"
+                    onClick={() => onCopy(p.userId, `Đã sao chép ${p.userId}`)}
+                    className="mt-0.5 inline-flex items-center gap-1 font-mono text-xs font-semibold p-muted hover:underline cursor-pointer"
+                  >
+                    <span className="clamp-1">{p.userId}</span>
+                    <Copy size={13} className="shrink-0" />
+                  </button>
+                </div>
+                <div>
+                  <div className="text-xs p-muted">Giới tính</div>
+                  <div className="font-medium mt-0.5">{p.gender || '—'}</div>
+                </div>
+                <div>
+                  <div className="text-xs p-muted">Ngày sinh</div>
+                  <div className="font-medium mt-0.5">
+                    {p.dob ? `${p.dob}${age ? ` (${age}t)` : ''}` : <span className="st-pill st-warning">Chưa có</span>}
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs p-muted">Nơi sinh</div>
+                  <div className="font-medium mt-0.5 clamp-1">{p.birthPlace || '—'}</div>
+                </div>
+                <div className="col-span-2 min-w-0">
+                  <div className="text-xs p-muted">Địa chỉ</div>
+                  <div className="font-medium mt-0.5 clamp-2">
+                    {p.address || <span className="st-pill st-warning">Chưa cập nhật</span>}
+                  </div>
+                </div>
               </div>
-              <div className="py-2.5 flex items-center justify-between gap-3">
-                <span className="text-xs p-muted shrink-0">Nhiệm vụ</span>
-                <span className="font-medium text-right clamp-2">{p.roleTitle || '—'}</span>
-              </div>
-              <div className="py-2.5 flex items-center justify-between gap-3">
-                <span className="text-xs p-muted inline-flex items-center gap-1 shrink-0">
-                  Điện thoại
+            </section>
+
+            {isStaff ? (
+              <section className="p-surface rounded-[22px] p-4 p-shadow space-y-2 text-sm">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-[15px] font-bold">Phục vụ &amp; Liên hệ</h2>
+                  <button
+                    type="button"
+                    onClick={() => onOpenInfo('tenure')}
+                    className="btn-ghost w-7 h-7 inline-flex items-center justify-center p-muted cursor-pointer"
+                  >
+                    <Info size={16} />
+                  </button>
+                </div>
+                <div className="p-divider">
+                  <div className="py-2.5 flex items-center justify-between gap-3">
+                    <span className="text-xs p-muted shrink-0">Thời gian hoạt động</span>
+                    <span className="font-semibold tabular-nums clamp-1">{formatActivePeriod(p)}</span>
+                  </div>
+                  <div className="py-2.5 flex items-center justify-between gap-3">
+                    <span className="text-xs p-muted shrink-0">Nhiệm vụ</span>
+                    <span className="font-medium text-right clamp-2">{p.roleTitle || '—'}</span>
+                  </div>
+                  <div className="py-2.5 flex items-center justify-between gap-3">
+                    <span className="text-xs p-muted inline-flex items-center gap-1 shrink-0">
+                      Điện thoại
+                      <button
+                        type="button"
+                        onClick={() => onOpenInfo('privacyPhone')}
+                        className="btn-ghost w-5 h-5 inline-flex items-center justify-center cursor-pointer"
+                      >
+                        <Info size={14} />
+                      </button>
+                    </span>
+                    <div>{p.phone ? renderPhoneChip(p.phone, 0) : '—'}</div>
+                  </div>
+                  <div className="py-2.5 flex items-center justify-between gap-3">
+                    <span className="text-xs p-muted shrink-0">Email</span>
+                    <span className="font-medium clamp-1">{p.email || '—'}</span>
+                  </div>
+                </div>
+              </section>
+            ) : (
+              <section className="p-surface rounded-[22px] p-4 p-shadow space-y-2 text-sm">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-[15px] font-bold">Gia đình &amp; Phụ huynh</h2>
                   <button
                     type="button"
                     onClick={() => onOpenInfo('privacyPhone')}
-                    className="btn-ghost w-5 h-5 inline-flex items-center justify-center cursor-pointer"
+                    className="btn-ghost w-7 h-7 inline-flex items-center justify-center p-muted cursor-pointer"
                   >
-                    <Info size={14} />
+                    <Info size={16} />
                   </button>
-                </span>
-                <div>{p.phone ? renderPhoneChip(p.phone, 0) : '—'}</div>
-              </div>
-              <div className="py-2.5 flex items-center justify-between gap-3">
-                <span className="text-xs p-muted shrink-0">Email</span>
-                <span className="font-medium clamp-1">{p.email || '—'}</span>
-              </div>
-            </div>
-          </section>
-        ) : (
-          <section className="p-surface rounded-[22px] p-4 p-shadow space-y-2 text-sm">
-            <div className="flex items-center justify-between">
-              <h2 className="text-[15px] font-bold">Gia đình &amp; Phụ huynh</h2>
-              <button
-                type="button"
-                onClick={() => onOpenInfo('privacyPhone')}
-                className="btn-ghost w-7 h-7 inline-flex items-center justify-center p-muted cursor-pointer"
-              >
-                <Info size={16} />
-              </button>
-            </div>
-            {p.guardians?.father || p.guardians?.mother || p.guardians?.phones?.length ? (
-              <div className="p-divider">
-                <div className="py-2.5 flex items-center justify-between gap-3">
-                  <span className="text-xs p-muted shrink-0">Cha</span>
-                  {p.guardians?.father ? (
-                    <div className="flex items-center gap-2 min-w-0 justify-end">
-                      <span
-                        className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0"
-                        style={{ background: 'var(--p-subtle)', color: 'var(--p-fg)' }}
-                      >
-                        {getTextInitials(p.guardians.father)}
-                      </span>
-                      <span className="font-semibold text-right clamp-1">{p.guardians.father}</span>
-                    </div>
-                  ) : (
-                    <span className="font-semibold">—</span>
-                  )}
                 </div>
-                <div className="py-2.5 flex items-center justify-between gap-3">
-                  <span className="text-xs p-muted shrink-0">Mẹ</span>
-                  {p.guardians?.mother ? (
-                    <div className="flex items-center gap-2 min-w-0 justify-end">
-                      <span
-                        className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0"
-                        style={{ background: 'var(--p-subtle)', color: 'var(--p-fg)' }}
-                      >
-                        {getTextInitials(p.guardians.mother)}
-                      </span>
-                      <span className="font-semibold text-right clamp-1">{p.guardians.mother}</span>
+                {p.guardians?.father || p.guardians?.mother || p.guardians?.phones?.length ? (
+                  <div className="p-divider">
+                    <div className="py-2.5 flex items-center justify-between gap-3">
+                      <span className="text-xs p-muted shrink-0">Cha</span>
+                      {p.guardians?.father ? (
+                        <div className="flex items-center gap-2 min-w-0 justify-end">
+                          <span
+                            className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0"
+                            style={{ background: 'var(--p-subtle)', color: 'var(--p-fg)' }}
+                          >
+                            {getTextInitials(p.guardians.father)}
+                          </span>
+                          <span className="font-semibold text-right clamp-1">{p.guardians.father}</span>
+                        </div>
+                      ) : (
+                        <span className="font-semibold">—</span>
+                      )}
                     </div>
-                  ) : (
-                    <span className="font-semibold">—</span>
-                  )}
-                </div>
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-xs p-muted shrink-0 pt-1">Điện thoại</span>
-                  <div className="flex flex-col items-end gap-1">
-                    {(p.guardians?.phones || []).map((phStr, i) => renderPhoneChip(phStr, i))}
+                    <div className="py-2.5 flex items-center justify-between gap-3">
+                      <span className="text-xs p-muted shrink-0">Mẹ</span>
+                      {p.guardians?.mother ? (
+                        <div className="flex items-center gap-2 min-w-0 justify-end">
+                          <span
+                            className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0"
+                            style={{ background: 'var(--p-subtle)', color: 'var(--p-fg)' }}
+                          >
+                            {getTextInitials(p.guardians.mother)}
+                          </span>
+                          <span className="font-semibold text-right clamp-1">{p.guardians.mother}</span>
+                        </div>
+                      ) : (
+                        <span className="font-semibold">—</span>
+                      )}
+                    </div>
+                    <div className="py-2.5 flex items-start justify-between gap-3">
+                      <span className="text-xs p-muted shrink-0 pt-1">Điện thoại</span>
+                      <div className="flex flex-col items-end gap-1">
+                        {(p.guardians?.phones || []).map((phStr, i) => renderPhoneChip(phStr, i))}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
-            ) : (
-              <div className="py-2">
-                <span className="st-pill st-warning">Chưa có thông tin phụ huynh</span>
-              </div>
+                ) : (
+                  <div className="py-2">
+                    <span className="st-pill st-warning">Chưa có thông tin phụ huynh</span>
+                  </div>
+                )}
+
+                {siblings.length > 0 && (
+                  <div className="pt-3 space-y-2" style={{ borderTop: '1px solid var(--p-divider)' }}>
+                    <div className="text-xs p-muted">Anh / Chị / Em cùng sinh hoạt</div>
+                    <div className="flex flex-wrap gap-2">
+                      {siblings.map((sb) => (
+                        <button
+                          key={sb.id}
+                          type="button"
+                          onClick={() => onOpenProfile(sb.id)}
+                          className={`div-${sb.division} btn-ghost pl-1.5 pr-3 py-1 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer max-w-full`}
+                          style={{ border: '1px solid var(--p-border)' }}
+                        >
+                          <span className="w-6 h-6 rounded-full d-avatar flex items-center justify-center font-bold text-[10px] shrink-0">
+                            {getInitials(sb)}
+                          </span>
+                          <span className="clamp-1">
+                            {getDisplayWithSaint(sb)} · {classes.find((c) => c.id === sb.classId)?.name || ''}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </section>
             )}
 
-            {siblings.length > 0 && (
-              <div className="pt-3 space-y-2" style={{ borderTop: '1px solid var(--p-divider)' }}>
-                <div className="text-xs p-muted">Anh / Chị / Em cùng sinh hoạt</div>
-                <div className="flex flex-wrap gap-2">
-                  {siblings.map((sb) => (
-                    <button
-                      key={sb.id}
-                      type="button"
-                      onClick={() => onOpenProfile(sb.id)}
-                      className={`div-${sb.division} btn-ghost pl-1.5 pr-3 py-1 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer max-w-full`}
-                      style={{ border: '1px solid var(--p-border)' }}
-                    >
-                      <span className="w-6 h-6 rounded-full d-avatar flex items-center justify-center font-bold text-[10px] shrink-0">
-                        {getInitials(sb)}
-                      </span>
-                      <span className="clamp-1">
-                        {getDisplayWithSaint(sb)} · {classes.find((c) => c.id === sb.classId)?.name || ''}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </section>
+            <section className="p-surface rounded-[22px] p-4 p-shadow space-y-2 text-sm">
+              <h2 className="text-[15px] font-bold">Ghi chú mục vụ</h2>
+              <p className="text-sm p-muted leading-relaxed clamp-2">{p.notes || 'Chưa có ghi chú.'}</p>
+            </section>
+          </div>
         )}
 
-        {/* Section 4: Sacraments */}
-        <section className="p-surface rounded-[22px] p-4 p-shadow">
-          <h2 className="text-[15px] font-bold mb-1">Hành trình Bí tích</h2>
-          <div className="p-divider">
-            {renderSacrament('Bí tích Rửa Tội', p.sacraments?.baptism)}
-            {renderSacrament('Rước Lễ Lần Đầu', p.sacraments?.firstCommunion)}
-            {renderSacrament('Bí tích Thêm Sức', p.sacraments?.confirmation)}
-          </div>
-        </section>
-
-        {/* Section 5: Class History & Year-End Promotion / Assigned Classes */}
-        <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3 text-sm">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[15px] font-bold clamp-1">{isStaff ? 'Lớp đang phụ trách' : 'Lịch sử lớp học'}</h2>
-            {!isStaff && (
-              <button
-                type="button"
-                onClick={onOpenYearEnd}
-                className="btn-ghost px-2.5 py-1 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
-                style={{ color: 'var(--p-brand-text)' }}
-              >
-                <GraduationCap size={16} />
-                <span>{p.yearEndDecision ? 'Sửa xét lớp' : 'Xét cuối năm'}</span>
-              </button>
-            )}
-          </div>
-
-          {isStaff ? (
-            <div className="flex flex-wrap gap-2 pt-1">
-              {(p.assignedClasses || []).includes('ALL') ? (
-                <span className="text-sm font-medium">Toàn bộ các lớp trong Xứ Đoàn</span>
-              ) : (p.assignedClasses || []).length > 0 ? (
-                (p.assignedClasses || []).map((cid) => {
-                  const c = classes.find((x) => x.id === cid);
-                  return c ? (
-                    <button
-                      key={cid}
-                      type="button"
-                      onClick={() => onOpenClassDetail(cid)}
-                      className={`div-${c.division} d-pill px-3 py-1 rounded-full text-xs font-semibold cursor-pointer`}
-                    >
-                      {c.name} →
-                    </button>
-                  ) : null;
-                })
-              ) : (
-                <span className="text-xs p-muted">Chưa phân công lớp cụ thể.</span>
-              )}
-            </div>
-          ) : (
-            <>
-              {p.yearEndDecision && (
-                <div className="rounded-2xl p-3 space-y-1" style={{ background: 'var(--p-subtle)' }}>
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`st-pill ${
-                        p.yearEndDecision.outcome === 'PROMOTED' ? 'st-success' : 'st-warning'
-                      }`}
-                    >
-                      {p.yearEndDecision.outcome === 'PROMOTED' ? 'Lên lớp' : 'Ở lại'} · 2027–2028
-                    </span>
-                    <span className="text-xs p-muted">{p.yearEndDecision.decidedAt}</span>
-                  </div>
-                  <div className="text-sm font-semibold clamp-1">Lớp năm mới: {p.yearEndDecision.nextClassName}</div>
-                  {p.yearEndDecision.reason && (
-                    <div className="text-xs p-muted leading-relaxed clamp-2">Lý do: {p.yearEndDecision.reason}</div>
+        {/* TAB 2: SYNCHRONIZED ATTENDANCE HISTORY (Catechism, Sunday Mass, Weekday Mass, Events) */}
+        {activeTab === 'attendance' && !isStaff && (
+          <div className="space-y-3.5">
+            {/* Summary KPI Card */}
+            <section className="p-surface rounded-[22px] p-4 p-shadow grid grid-cols-3 text-center">
+              <div className="py-0.5">
+                <div className="text-lg font-bold tabular-nums" style={{ color: 'var(--p-success)' }}>
+                  {attStats.present}
+                  {attStats.recorded > 0 && (
+                    <span className="text-xs font-semibold ml-1">({attStats.rate}%)</span>
                   )}
                 </div>
-              )}
-
-              <div className="p-divider">
-                <div
-                  onClick={() => cls && onOpenClassDetail(cls.id)}
-                  className={`py-2.5 flex items-center justify-between gap-2 ${cls ? 'cursor-pointer' : ''}`}
-                >
-                  <span className="font-semibold clamp-1">
-                    2026–2027 · {cls?.name || 'Chưa xếp lớp'}
-                  </span>
-                  <span className="st-pill st-success shrink-0">Hiện tại</span>
+                <div className="text-xs p-muted clamp-1">Có mặt</div>
+              </div>
+              <div
+                className="py-0.5"
+                style={{ borderLeft: '1px solid var(--p-divider)', borderRight: '1px solid var(--p-divider)' }}
+              >
+                <div className="text-lg font-bold tabular-nums" style={{ color: '#2563EB' }}>
+                  {attStats.excused}
                 </div>
+                <div className="text-xs p-muted clamp-1">Có phép</div>
+              </div>
+              <div className="py-0.5">
+                <div className="text-lg font-bold tabular-nums" style={{ color: 'var(--p-warning)' }}>
+                  {attStats.absent}
+                </div>
+                <div className="text-xs p-muted clamp-1">Vắng</div>
+              </div>
+            </section>
 
-                {(p.classHistory || []).map((h, i) => (
-                  <div key={`${h.year}-${i}`} className="py-2.5 space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium clamp-1">
-                        {h.year} · {h.className}
-                      </span>
-                      <span
-                        className={`st-pill ${h.outcome === 'PROMOTED' ? 'st-success' : 'st-warning'} shrink-0`}
+            {/* Category Filter Chips */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {SESSION_FILTERS.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setAttFilter(f.id)}
+                  className={`drill-chip shrink-0 ${attFilter === f.id ? 'is-active' : ''}`}
+                >
+                  <span>{f.label}</span>
+                </button>
+              ))}
+            </div>
+
+            {/* Synchronized Per-Day Attendance List */}
+            <section className="p-surface rounded-[22px] overflow-hidden p-shadow">
+              <div
+                className="px-4 py-2.5 flex items-center justify-between text-xs font-bold p-muted"
+                style={{ borderBottom: '1px solid var(--p-divider)' }}
+              >
+                <span>Lịch sử điểm danh theo buổi</span>
+                <span className="tabular-nums">{visibleAttEntries.length} buổi</span>
+              </div>
+
+              {visibleAttEntries.length === 0 ? (
+                <div className="py-10 px-4 text-center text-sm p-muted">
+                  Chưa có dữ liệu điểm danh ở hạng mục này.
+                </div>
+              ) : (
+                <div className="p-divider">
+                  {visibleAttEntries.map(({ session, record, holidayMatch }) => {
+                    const typeMeta = SESSION_TYPE_META[session.sessionType];
+                    const isWaived = Boolean(holidayMatch?.skipsAttendance);
+                    const holColor = holidayMatch?.holidayType
+                      ? HOLIDAY_COLOR_META[holidayMatch.holidayType.color]
+                      : HOLIDAY_COLOR_META.amber;
+                    const recMeta = record ? ATTENDANCE_STATUS_META[record.status] : null;
+
+                    return (
+                      <div
+                        key={session.id}
+                        onClick={() => onOpenAttendanceSession(session.id, p.classId)}
+                        className="list-row px-4 py-3 flex items-center justify-between gap-3 cursor-pointer"
                       >
-                        {h.outcome === 'PROMOTED' ? 'Lên lớp' : 'Ở lại'}
-                      </span>
-                    </div>
-                    {h.reason && <div className="text-xs p-muted clamp-2">Lý do: {h.reason}</div>}
-                  </div>
-                ))}
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className={`st-pill ${typeMeta.badgeClass}`}>{typeMeta.label}</span>
+                          </div>
+                          <div className="text-[15px] font-semibold leading-snug clamp-1">
+                            {session.title}
+                          </div>
+                          <div className="flex items-center gap-2 text-xs p-muted">
+                            <span className="font-semibold" style={{ color: 'var(--p-fg)' }}>
+                              {formatViDate(session.date)}
+                            </span>
+                            <span className="inline-flex items-center gap-1 tabular-nums">
+                              <Clock size={12} /> {session.startTime}
+                            </span>
+                            {record && (
+                              <span className="clamp-1">
+                                · {record.method === 'QR' ? 'Quét QR' : 'Thủ công'}
+                                {record.checkedAt ? ` (${record.checkedAt})` : ''}
+                              </span>
+                            )}
+                          </div>
+                        </div>
 
-                {p.previousClass && (
-                  <div className="py-2.5 flex items-center justify-between text-xs p-muted">
-                    <span className="clamp-1">2025–2026 · {p.previousClass}</span>
-                    <span className="shrink-0">Lớp cũ</span>
-                  </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {isWaived ? (
+                            <span
+                              className="st-pill inline-flex items-center gap-1"
+                              style={{ backgroundColor: holColor.bg, color: holColor.fg }}
+                            >
+                              <CalendarSlash size={12} /> Nghỉ
+                            </span>
+                          ) : recMeta ? (
+                            <span className={`st-pill ${recMeta.badgeClass} inline-flex items-center gap-1`}>
+                              {record?.status === 'PRESENT' && <CalendarCheck size={12} weight="bold" />}
+                              {recMeta.shortLabel}
+                            </span>
+                          ) : (
+                            <span className="st-pill p-subtle p-muted">Chưa ĐD</span>
+                          )}
+                          <CaretRight size={15} className="p-muted" />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* TAB 3: SACRAMENTS & CLASS HISTORY / ASSIGNED CLASSES */}
+        {activeTab === 'sacraments' && (
+          <div className="space-y-4">
+            <section className="p-surface rounded-[22px] p-4 p-shadow">
+              <h2 className="text-[15px] font-bold mb-1">Hành trình Bí tích</h2>
+              <div className="p-divider">
+                {renderSacrament('Bí tích Rửa Tội', p.sacraments?.baptism)}
+                {renderSacrament('Rước Lễ Lần Đầu', p.sacraments?.firstCommunion)}
+                {renderSacrament('Bí tích Thêm Sức', p.sacraments?.confirmation)}
+              </div>
+            </section>
+
+            <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[15px] font-bold clamp-1">{isStaff ? 'Lớp đang phụ trách' : 'Lịch sử lớp học'}</h2>
+                {!isStaff && (
+                  <button
+                    type="button"
+                    onClick={onOpenYearEnd}
+                    className="btn-ghost px-2.5 py-1 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    style={{ color: 'var(--p-brand-text)' }}
+                  >
+                    <GraduationCap size={16} />
+                    <span>{p.yearEndDecision ? 'Sửa xét lớp' : 'Xét cuối năm'}</span>
+                  </button>
                 )}
               </div>
 
-              {classStaff.length > 0 && (
-                <AssignedStaffSection staff={classStaff} onOpenProfile={onOpenProfile} />
-              )}
-            </>
-          )}
-        </section>
+              {isStaff ? (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {(p.assignedClasses || []).includes('ALL') ? (
+                    <span className="text-sm font-medium">Toàn bộ các lớp trong Xứ Đoàn</span>
+                  ) : (p.assignedClasses || []).length > 0 ? (
+                    (p.assignedClasses || []).map((cid) => {
+                      const c = classes.find((x) => x.id === cid);
+                      return c ? (
+                        <button
+                          key={cid}
+                          type="button"
+                          onClick={() => onOpenClassDetail(cid)}
+                          className={`div-${c.division} d-pill px-3 py-1 rounded-full text-xs font-semibold cursor-pointer`}
+                        >
+                          {c.name} →
+                        </button>
+                      ) : null;
+                    })
+                  ) : (
+                    <span className="text-xs p-muted">Chưa phân công lớp cụ thể.</span>
+                  )}
+                </div>
+              ) : (
+                <>
+                  {p.yearEndDecision && (
+                    <div className="rounded-2xl p-3 space-y-1" style={{ background: 'var(--p-subtle)' }}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`st-pill ${
+                            p.yearEndDecision.outcome === 'PROMOTED' ? 'st-success' : 'st-warning'
+                          }`}
+                        >
+                          {p.yearEndDecision.outcome === 'PROMOTED' ? 'Lên lớp' : 'Ở lại'} · 2027–2028
+                        </span>
+                        <span className="text-xs p-muted">{p.yearEndDecision.decidedAt}</span>
+                      </div>
+                      <div className="text-sm font-semibold clamp-1">Lớp năm mới: {p.yearEndDecision.nextClassName}</div>
+                      {p.yearEndDecision.reason && (
+                        <div className="text-xs p-muted leading-relaxed clamp-2">Lý do: {p.yearEndDecision.reason}</div>
+                      )}
+                    </div>
+                  )}
 
-        {/* Section 6: Notes */}
-        <section className="p-surface rounded-[22px] p-4 p-shadow space-y-2 text-sm">
-          <div className="flex items-center justify-between">
-            <h2 className="text-[15px] font-bold">Ghi chú mục vụ</h2>
-            {!isStaff && (
-              <span className="inline-flex items-center gap-1 text-xs p-muted">
-                Chuyên cần
-                <button
-                  type="button"
-                  onClick={() => onOpenInfo('attendancePreview')}
-                  className="btn-ghost w-5 h-5 inline-flex items-center justify-center cursor-pointer"
-                >
-                  <Info size={14} />
-                </button>
-              </span>
-            )}
+                  <div className="p-divider">
+                    <div
+                      onClick={() => cls && onOpenClassDetail(cls.id)}
+                      className={`py-2.5 flex items-center justify-between gap-2 ${cls ? 'cursor-pointer' : ''}`}
+                    >
+                      <span className="font-semibold clamp-1">
+                        2026–2027 · {cls?.name || 'Chưa xếp lớp'}
+                      </span>
+                      <span className="st-pill st-success shrink-0">Hiện tại</span>
+                    </div>
+
+                    {(p.classHistory || []).map((h, i) => (
+                      <div key={`${h.year}-${i}`} className="py-2.5 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium clamp-1">
+                            {h.year} · {h.className}
+                          </span>
+                          <span
+                            className={`st-pill ${h.outcome === 'PROMOTED' ? 'st-success' : 'st-warning'} shrink-0`}
+                          >
+                            {h.outcome === 'PROMOTED' ? 'Lên lớp' : 'Ở lại'}
+                          </span>
+                        </div>
+                        {h.reason && <div className="text-xs p-muted clamp-2">Lý do: {h.reason}</div>}
+                      </div>
+                    ))}
+
+                    {p.previousClass && (
+                      <div className="py-2.5 flex items-center justify-between text-xs p-muted">
+                        <span className="clamp-1">2025–2026 · {p.previousClass}</span>
+                        <span className="shrink-0">Lớp cũ</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {classStaff.length > 0 && (
+                    <AssignedStaffSection staff={classStaff} onOpenProfile={(pid) => onOpenProfile(pid)} />
+                  )}
+                </>
+              )}
+            </section>
           </div>
-          <p className="text-sm p-muted leading-relaxed clamp-2">{p.notes || 'Chưa có ghi chú.'}</p>
-        </section>
+        )}
       </div>
     </div>
   );

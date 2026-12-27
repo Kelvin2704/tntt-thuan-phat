@@ -15,6 +15,7 @@ import {
 import type { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import type {
+  AttendanceRecord,
   ClassScheduleSession,
   HolidayEvent,
   HolidayType,
@@ -29,6 +30,7 @@ export interface CloudWorkspaceSnapshot {
   schedules: ClassScheduleSession[];
   holidayTypes: HolidayType[];
   holidays: HolidayEvent[];
+  attendance: AttendanceRecord[];
 }
 
 export async function ensureUserAccountDoc(user: User): Promise<UserAccountProfile> {
@@ -123,12 +125,13 @@ export function subscribeUserAccount(
 
 export async function fetchCloudWorkspace(uid: string): Promise<CloudWorkspaceSnapshot> {
   try {
-    const [clsSnap, rosterSnap, schSnap, htSnap, holSnap] = await Promise.all([
+    const [clsSnap, rosterSnap, schSnap, htSnap, holSnap, attSnap] = await Promise.all([
       getDocs(query(collection(db, 'parish_classes'), where('ownerId', '==', uid))),
       getDocs(query(collection(db, 'parish_rosters'), where('ownerId', '==', uid))),
       getDocs(query(collection(db, 'parish_schedules'), where('ownerId', '==', uid))),
       getDocs(query(collection(db, 'parish_holiday_types'), where('ownerId', '==', uid))),
       getDocs(query(collection(db, 'parish_holidays'), where('ownerId', '==', uid))),
+      getDocs(query(collection(db, 'parish_attendance'), where('ownerId', '==', uid))),
     ]);
 
     const classes: ParishClass[] = clsSnap.docs.map((d) => {
@@ -195,7 +198,18 @@ export async function fetchCloudWorkspace(uid: string): Promise<CloudWorkspaceSn
       };
     });
 
-    return { classes, people, schedules, holidayTypes, holidays };
+    const attendance: AttendanceRecord[] = [];
+    attSnap.docs.forEach((d) => {
+      const raw = String(d.data().recordsJson || '[]');
+      try {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) attendance.push(...(arr as AttendanceRecord[]));
+      } catch {
+        // ignore malformed bucket
+      }
+    });
+
+    return { classes, people, schedules, holidayTypes, holidays, attendance };
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'parish_workspace');
   }
@@ -244,7 +258,6 @@ export async function pushCloudWorkspace(uid: string, snapshot: CloudWorkspaceSn
       room: (c.room || '').slice(0, 120),
     }));
 
-    // Group people into compact per-class / staff buckets (keeps doc count ~24 even with 700+ people!)
     const buckets = new Map<string, Person[]>();
     snapshot.people.forEach((p) => {
       const bucketId = p.personType !== 'STUDENT' ? 'staff' : p.classId || 'unassigned';
@@ -295,6 +308,26 @@ export async function pushCloudWorkspace(uid: string, snapshot: CloudWorkspaceSn
       skipAttendance: Boolean(h.skipAttendance),
       note: (h.note || '').slice(0, 500),
     }));
+
+    // Group attendance records per session bucket (fast & minimal Firestore doc count!)
+    const attBuckets = new Map<string, AttendanceRecord[]>();
+    snapshot.attendance.forEach((rec) => {
+      const sid = rec.sessionId.slice(0, 64);
+      if (!attBuckets.has(sid)) attBuckets.set(sid, []);
+      attBuckets.get(sid)!.push(rec);
+    });
+    const attItems = Array.from(attBuckets.entries()).map(([sessionId, records]) => ({
+      id: sessionId,
+      sessionId,
+      recordsJson: JSON.stringify(records).slice(0, 350000),
+      recordCount: Math.min(1500, records.length),
+    }));
+
+    await syncCollectionDocs(uid, 'parish_attendance', attItems, (a) => ({
+      sessionId: a.sessionId,
+      recordsJson: a.recordsJson,
+      recordCount: a.recordCount,
+    }));
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, 'parish_workspace');
   }
@@ -308,6 +341,7 @@ export async function clearCloudWorkspace(uid: string): Promise<void> {
       'parish_schedules',
       'parish_holiday_types',
       'parish_holidays',
+      'parish_attendance',
     ];
     for (const colName of colNames) {
       const snap = await getDocs(query(collection(db, colName), where('ownerId', '==', uid)));
