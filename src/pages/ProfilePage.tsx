@@ -388,16 +388,16 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           </div>
         </div>
 
-        {/* Right: Highlighted Primary (Edit) · Secondary (QR Sheet) · More */}
+        {/* Right: More · Secondary (QR Sheet) · Highlighted Primary (Edit — rightmost) */}
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
-            onClick={onEdit}
-            className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
-            title="Chỉnh sửa hồ sơ"
-            aria-label="Chỉnh sửa hồ sơ"
+            onClick={onOpenMoreMenu}
+            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+            title="Thêm tùy chọn"
+            aria-label="Thêm tùy chọn"
           >
-            <PencilSimple size={20} weight="bold" />
+            <DotsThree size={22} weight="bold" />
           </button>
           <button
             type="button"
@@ -410,12 +410,12 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           </button>
           <button
             type="button"
-            onClick={onOpenMoreMenu}
-            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
-            title="Thêm tùy chọn"
-            aria-label="Thêm tùy chọn"
+            onClick={onEdit}
+            className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
+            title="Chỉnh sửa hồ sơ"
+            aria-label="Chỉnh sửa hồ sơ"
           >
-            <DotsThree size={22} weight="bold" />
+            <PencilSimple size={20} weight="bold" />
           </button>
         </div>
       </header>

@@ -237,8 +237,26 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
           </div>
         </div>
 
-        {/* Right: Primary (QR when not future & not waived) · Download CSV · More */}
+        {/* Right: More · Secondary (Download CSV) · Primary (QR when active — rightmost) */}
         <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => onOpenMoreMenu(activeClassId, students, isFuture)}
+            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+            title="Thêm tùy chọn"
+            aria-label="Thêm tùy chọn"
+          >
+            <DotsThree size={22} weight="bold" />
+          </button>
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className={`${isFuture || isWaived ? 'header-btn-primary' : 'btn-ghost'} w-9 h-9 flex items-center justify-center cursor-pointer`}
+            title="Tải xuống dữ liệu điểm danh (.csv)"
+            aria-label="Tải xuống điểm danh"
+          >
+            <DownloadSimple size={20} weight={isFuture || isWaived ? 'bold' : 'regular'} />
+          </button>
           {!isFuture && !isWaived && (
             <button
               type="button"
@@ -250,24 +268,6 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
               <QrCode size={20} weight="bold" />
             </button>
           )}
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className={`${isFuture || isWaived ? 'header-btn-primary' : 'btn-ghost'} w-9 h-9 flex items-center justify-center cursor-pointer`}
-            title="Tải xuống dữ liệu điểm danh (.csv)"
-            aria-label="Tải xuống điểm danh"
-          >
-            <DownloadSimple size={20} weight={isFuture || isWaived ? 'bold' : 'regular'} />
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenMoreMenu(activeClassId, students, isFuture)}
-            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
-            title="Thêm tùy chọn"
-            aria-label="Thêm tùy chọn"
-          >
-            <DotsThree size={22} weight="bold" />
-          </button>
         </div>
       </header>
 

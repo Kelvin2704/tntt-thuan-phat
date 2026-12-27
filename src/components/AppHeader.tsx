@@ -95,16 +95,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
-            onClick={onOpenSettings}
-            className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
-            title="Cài đặt"
-            aria-label="Cài đặt"
-          >
-            <GearSix size={20} weight="bold" />
-          </button>
-
-          <button
-            type="button"
             onClick={onOpenMoreMenu}
             className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
             title="Thêm tùy chọn"
@@ -114,12 +104,22 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </button>
 
           {accountButton}
+
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
+            title="Cài đặt"
+            aria-label="Cài đặt"
+          >
+            <GearSix size={20} weight="bold" />
+          </button>
         </div>
       </header>
     );
   }
 
-  // Other main tabs: Left pure Page Title | Right: Highlighted Primary + More + Account Avatar
+  // Other main tabs: Left pure Page Title | Right: More + Account Avatar + Highlighted Primary (rightmost)
   const title = TAB_TITLES[activeTab];
 
   return (
@@ -130,6 +130,18 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       <h1 className="text-xl font-bold tracking-tight clamp-1">{title}</h1>
 
       <div className="flex items-center gap-1 shrink-0">
+        <button
+          type="button"
+          onClick={onOpenMoreMenu}
+          className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+          title="Thêm tùy chọn"
+          aria-label="Thêm tùy chọn"
+        >
+          <DotsThree size={22} weight="bold" />
+        </button>
+
+        {accountButton}
+
         {activeTab === 'classes' && (
           <button
             type="button"
@@ -165,18 +177,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             <CalendarSlash size={20} weight="bold" />
           </button>
         )}
-
-        <button
-          type="button"
-          onClick={onOpenMoreMenu}
-          className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
-          title="Thêm tùy chọn"
-          aria-label="Thêm tùy chọn"
-        >
-          <DotsThree size={22} weight="bold" />
-        </button>
-
-        {accountButton}
       </div>
     </header>
   );

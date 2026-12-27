@@ -241,16 +241,16 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
           </div>
         </div>
 
-        {/* Right: Highlighted Primary (+ Plus only) · Secondary (Download) · More */}
+        {/* Right: More · Secondary (Download) · Highlighted Primary (+ Plus — rightmost) */}
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
-            onClick={activeTab === 'attendance' ? onAddSession : onAddStudent}
-            className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
-            title={activeTab === 'attendance' ? 'Thêm buổi học / điểm danh' : 'Thêm thiếu nhi vào lớp'}
-            aria-label={activeTab === 'attendance' ? 'Thêm buổi học' : 'Thêm thiếu nhi'}
+            onClick={onOpenMoreMenu}
+            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+            title="Tùy chọn lớp học"
+            aria-label="Tùy chọn lớp học"
           >
-            <Plus size={20} weight="bold" />
+            <DotsThree size={22} weight="bold" />
           </button>
           <button
             type="button"
@@ -263,12 +263,12 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
           </button>
           <button
             type="button"
-            onClick={onOpenMoreMenu}
-            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
-            title="Tùy chọn lớp học"
-            aria-label="Tùy chọn lớp học"
+            onClick={activeTab === 'attendance' ? onAddSession : onAddStudent}
+            className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
+            title={activeTab === 'attendance' ? 'Thêm buổi học / điểm danh' : 'Thêm thiếu nhi vào lớp'}
+            aria-label={activeTab === 'attendance' ? 'Thêm buổi học' : 'Thêm thiếu nhi'}
           >
-            <DotsThree size={22} weight="bold" />
+            <Plus size={20} weight="bold" />
           </button>
         </div>
       </header>
