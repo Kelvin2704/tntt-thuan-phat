@@ -6,6 +6,7 @@ import {
   Clock,
   DotsThree,
   DownloadSimple,
+  House,
   Info,
   MagnifyingGlass,
   QrCode,
@@ -43,6 +44,7 @@ interface AttendanceSessionPageProps {
   holidayTypes: HolidayType[];
   attendance: AttendanceRecord[];
   onBack: () => void;
+  onGoHome?: () => void;
   onOpenScanner: (classId: string | null) => void;
   onSetStatus: (
     sessionId: string,
@@ -67,6 +69,7 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
   holidayTypes,
   attendance,
   onBack,
+  onGoHome,
   onOpenScanner,
   onSetStatus,
   onOpenMoreMenu,
@@ -188,7 +191,7 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
           borderBottom: '1px solid var(--p-divider)',
         }}
       >
-        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+        <div className="flex items-center gap-1 min-w-0 flex-1">
           <button
             type="button"
             onClick={onBack}
@@ -198,6 +201,17 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
           >
             <CaretLeft size={21} weight="bold" />
           </button>
+          {onGoHome && (
+            <button
+              type="button"
+              onClick={onGoHome}
+              className="btn-ghost w-8 h-8 flex items-center justify-center p-muted cursor-pointer shrink-0"
+              title="Về Trang chủ"
+              aria-label="Về Trang chủ"
+            >
+              <House size={18} />
+            </button>
+          )}
 
           <div className="relative h-9 flex-1 min-w-0 overflow-hidden">
             <div

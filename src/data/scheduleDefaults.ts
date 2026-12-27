@@ -216,8 +216,30 @@ export function findMatchingHolidayForSession(
       session.classIds.some((cid) => h.classIds.includes(cid));
     if (!scopeMatches) continue;
     const hType = holidayTypes.find((t) => t.id === h.typeId);
-    const skipsAttendance = h.skipAttendance || Boolean(hType?.skipAttendance);
+    const skipsAttendance = h.skipAttendance;
     return { holiday: h, holidayType: hType, skipsAttendance };
   }
   return null;
+}
+
+/**
+ * Returns all holidays covering a given ISO date (optionally filtered to a specific class).
+ */
+export function findHolidaysForDate(
+  isoDate: string,
+  holidays: HolidayEvent[],
+  holidayTypes: HolidayType[],
+  classId?: string | null,
+): Array<{ holiday: HolidayEvent; holidayType: HolidayType | undefined; skipsAttendance: boolean }> {
+  return holidays
+    .filter((h) => {
+      if (isoDate < h.startDate || isoDate > h.endDate) return false;
+      if (classId && h.scope === 'CLASSES' && !h.classIds.includes(classId)) return false;
+      return true;
+    })
+    .map((h) => ({
+      holiday: h,
+      holidayType: holidayTypes.find((t) => t.id === h.typeId),
+      skipsAttendance: h.skipAttendance,
+    }));
 }

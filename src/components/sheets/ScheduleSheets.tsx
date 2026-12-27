@@ -1,7 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import { Trash } from '@phosphor-icons/react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowsClockwise, CalendarSlash, Trash } from '@phosphor-icons/react';
 import { BottomSheet } from '../BottomSheet';
-import { HOLIDAY_COLOR_META, SESSION_TYPE_META, toIsoDate } from '../../data/scheduleDefaults';
+import {
+  HOLIDAY_COLOR_META,
+  SESSION_TYPE_META,
+  formatViDate,
+  toIsoDate,
+} from '../../data/scheduleDefaults';
 import type {
   ClassScheduleSession,
   HolidayColor,
@@ -12,14 +17,33 @@ import type {
   SessionType,
 } from '../../types/parish';
 
+function parseIsoLocal(iso: string): Date {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+function addDaysIso(iso: string, delta: number): string {
+  const dt = parseIsoLocal(iso);
+  dt.setDate(dt.getDate() + delta);
+  return toIsoDate(dt);
+}
+
+const WEEKDAY_FULL = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+const REPEAT_WEEK_PRESETS = [4, 8, 12, 16];
+
 /* 1. Create / Edit Class Schedule Session Sheet */
 interface SessionFormSheetProps {
   open: boolean;
   onClose: () => void;
   existing: ClassScheduleSession | null;
   classes: ParishClass[];
-  onSave: (session: Omit<ClassScheduleSession, 'id'>, existingId: string | null) => void;
+  onSave: (
+    session: Omit<ClassScheduleSession, 'id'>,
+    existingId: string | null,
+    repeat?: { enabled: boolean; weeks: number },
+  ) => void;
   onDelete: (sessionId: string) => void;
+  onMarkAsHoliday?: (session: ClassScheduleSession) => void;
 }
 
 const SESSION_TYPES: SessionType[] = ['CATECHISM', 'SUNDAY_MASS', 'WEEKDAY_MASS', 'EVENT'];
@@ -31,6 +55,7 @@ export const SessionFormSheet: React.FC<SessionFormSheetProps> = ({
   classes,
   onSave,
   onDelete,
+  onMarkAsHoliday,
 }) => {
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(toIsoDate(new Date()));
@@ -40,6 +65,8 @@ export const SessionFormSheet: React.FC<SessionFormSheetProps> = ({
   const [scope, setScope] = useState<ScheduleScope>('ALL');
   const [classIds, setClassIds] = useState<string[]>([]);
   const [note, setNote] = useState('');
+  const [repeatWeekly, setRepeatWeekly] = useState(false);
+  const [repeatWeeks, setRepeatWeeks] = useState(8);
 
   useEffect(() => {
     if (!open) return;
@@ -52,6 +79,8 @@ export const SessionFormSheet: React.FC<SessionFormSheetProps> = ({
       setScope(existing.scope);
       setClassIds(existing.classIds);
       setNote(existing.note);
+      setRepeatWeekly(false);
+      setRepeatWeeks(8);
     } else {
       setTitle('Giáo lý Chúa Nhật');
       setDate(toIsoDate(new Date()));
@@ -61,8 +90,32 @@ export const SessionFormSheet: React.FC<SessionFormSheetProps> = ({
       setScope('ALL');
       setClassIds([]);
       setNote('');
+      setRepeatWeekly(false);
+      setRepeatWeeks(8);
     }
   }, [open, existing]);
+
+  const repeatEndIso = useMemo(
+    () => addDaysIso(date, Math.max(0, repeatWeeks - 1) * 7),
+    [date, repeatWeeks],
+  );
+
+  const weekdayName = useMemo(() => {
+    const dt = parseIsoLocal(date);
+    return Number.isNaN(dt.getTime()) ? '' : WEEKDAY_FULL[dt.getDay()];
+  }, [date]);
+
+  const handleRepeatUntilChange = (untilIso: string) => {
+    if (!untilIso || untilIso < date) {
+      setRepeatWeeks(1);
+      return;
+    }
+    const diffDays = Math.round(
+      (parseIsoLocal(untilIso).getTime() - parseIsoLocal(date).getTime()) / (1000 * 60 * 60 * 24),
+    );
+    const weeks = Math.min(52, Math.max(1, Math.floor(diffDays / 7) + 1));
+    setRepeatWeeks(weeks);
+  };
 
   const toggleClass = (id: string) => {
     setClassIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -83,6 +136,7 @@ export const SessionFormSheet: React.FC<SessionFormSheetProps> = ({
         note: note.trim(),
       },
       existing?.id || null,
+      !existing && repeatWeekly ? { enabled: true, weeks: repeatWeeks } : undefined,
     );
   };
 
@@ -98,9 +152,22 @@ export const SessionFormSheet: React.FC<SessionFormSheetProps> = ({
               Hủy
             </button>
             <button type="submit" form="session-form" className="btn-primary w-full py-3 text-sm font-semibold cursor-pointer">
-              {existing ? 'Lưu thay đổi' : 'Tạo buổi học'}
+              {existing
+                ? 'Lưu thay đổi'
+                : repeatWeekly && repeatWeeks > 1
+                  ? `Tạo ${repeatWeeks} buổi`
+                  : 'Tạo buổi học'}
             </button>
           </div>
+          {existing && onMarkAsHoliday && (
+            <button
+              type="button"
+              onClick={() => onMarkAsHoliday(existing)}
+              className="btn-secondary w-full py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <CalendarSlash size={16} /> Đánh dấu ngày này là ngày nghỉ / lễ
+            </button>
+          )}
           {existing && (
             <button
               type="button"
@@ -140,7 +207,7 @@ export const SessionFormSheet: React.FC<SessionFormSheetProps> = ({
 
         <div className="grid grid-cols-3 gap-2.5">
           <div className="col-span-3 sm:col-span-1">
-            <label className="block p-muted mb-1.5">Ngày *</label>
+            <label className="block p-muted mb-1.5">{!existing && repeatWeekly ? 'Bắt đầu từ ngày *' : 'Ngày *'}</label>
             <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} className="p-input" />
           </div>
           <div>
@@ -152,6 +219,83 @@ export const SessionFormSheet: React.FC<SessionFormSheetProps> = ({
             <input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} className="p-input" />
           </div>
         </div>
+
+        {/* Weekly Recurrence Config (when creating schedules) */}
+        {!existing && (
+          <div className="space-y-2.5">
+            <label className="block font-semibold p-muted">Tần suất lặp lại</label>
+            <div className="grid grid-cols-2 p-1 rounded-full p-subtle">
+              <button
+                type="button"
+                onClick={() => setRepeatWeekly(false)}
+                className={`py-2 rounded-full text-sm font-semibold cursor-pointer transition ${
+                  !repeatWeekly ? 'p-surface p-shadow' : 'p-muted'
+                }`}
+              >
+                Chỉ 1 buổi
+              </button>
+              <button
+                type="button"
+                onClick={() => setRepeatWeekly(true)}
+                className={`py-2 rounded-full text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                  repeatWeekly ? 'p-surface p-shadow' : 'p-muted'
+                }`}
+              >
+                <ArrowsClockwise size={15} weight="bold" />
+                <span>Lặp mỗi tuần</span>
+              </button>
+            </div>
+
+            {repeatWeekly && (
+              <div className="rounded-[18px] p-3 p-subtle space-y-2.5">
+                <div className="grid grid-cols-4 gap-1.5">
+                  {REPEAT_WEEK_PRESETS.map((w) => (
+                    <button
+                      key={w}
+                      type="button"
+                      onClick={() => setRepeatWeeks(w)}
+                      className={`div-ALL filter-grid-chip ${repeatWeeks === w ? 'is-active' : ''}`}
+                    >
+                      <span>{w} tuần</span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 items-end">
+                  <div>
+                    <label className="block text-xs p-muted mb-1">Số tuần (tối đa 52)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={52}
+                      value={repeatWeeks}
+                      onChange={(e) =>
+                        setRepeatWeeks(Math.min(52, Math.max(1, Number(e.target.value) || 1)))
+                      }
+                      className="p-input p-surface"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs p-muted mb-1">Đến ngày</label>
+                    <input
+                      type="date"
+                      min={date}
+                      value={repeatEndIso}
+                      onChange={(e) => handleRepeatUntilChange(e.target.value)}
+                      className="p-input p-surface"
+                    />
+                  </div>
+                </div>
+
+                <div className="text-xs leading-relaxed p-muted">
+                  Sẽ tạo nhanh <strong style={{ color: 'var(--p-fg)' }}>{repeatWeeks} buổi</strong> vào mỗi{' '}
+                  <strong style={{ color: 'var(--p-fg)' }}>{weekdayName}</strong> ({formatViDate(date)} → {formatViDate(repeatEndIso)}).
+                  Các buổi trùng <strong>Lịch nghỉ</strong> sẽ tự động được đánh dấu miễn điểm danh.
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="space-y-2">
           <label className="block font-semibold p-muted">Áp dụng cho</label>
@@ -324,12 +468,21 @@ export const HolidayTypeFormSheet: React.FC<HolidayTypeFormSheetProps> = ({
 };
 
 /* 3. Create / Edit Holiday Event Sheet */
+export interface HolidayPreset {
+  date?: string;
+  scope?: ScheduleScope;
+  classIds?: string[];
+  title?: string;
+}
+
 interface HolidayEventFormSheetProps {
   open: boolean;
   onClose: () => void;
   existing: HolidayEvent | null;
+  preset?: HolidayPreset | null;
   holidayTypes: HolidayType[];
   classes: ParishClass[];
+  schedules: ClassScheduleSession[];
   onSave: (ev: Omit<HolidayEvent, 'id'>, existingId: string | null) => void;
   onDelete: (holidayId: string) => void;
 }
@@ -338,8 +491,10 @@ export const HolidayEventFormSheet: React.FC<HolidayEventFormSheetProps> = ({
   open,
   onClose,
   existing,
+  preset = null,
   holidayTypes,
   classes,
+  schedules,
   onSave,
   onDelete,
 }) => {
@@ -365,17 +520,30 @@ export const HolidayEventFormSheet: React.FC<HolidayEventFormSheetProps> = ({
       setNote(existing.note);
     } else {
       const defType = holidayTypes[0];
-      setTitle('');
+      const d = preset?.date || toIsoDate(new Date());
+      setTitle(preset?.title || '');
       setTypeId(defType?.id || 'ht-feast');
-      const today = toIsoDate(new Date());
-      setStartDate(today);
-      setEndDate(today);
-      setScope('ALL');
-      setClassIds([]);
+      setStartDate(d);
+      setEndDate(d);
+      setScope(preset?.scope || 'ALL');
+      setClassIds(preset?.classIds || []);
       setSkipAttendance(defType ? defType.skipAttendance : true);
       setNote('');
     }
-  }, [open, existing, holidayTypes]);
+  }, [open, existing, preset, holidayTypes]);
+
+  const effectiveEnd = endDate && endDate >= startDate ? endDate : startDate;
+
+  const impactedSessions = useMemo(() => {
+    if (!startDate) return [];
+    return schedules
+      .filter((s) => {
+        if (s.date < startDate || s.date > effectiveEnd) return false;
+        if (scope === 'ALL' || s.scope === 'ALL') return true;
+        return s.classIds.some((cid) => classIds.includes(cid));
+      })
+      .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+  }, [schedules, startDate, effectiveEnd, scope, classIds]);
 
   const toggleClass = (id: string) => {
     setClassIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -384,13 +552,12 @@ export const HolidayEventFormSheet: React.FC<HolidayEventFormSheetProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !startDate) return;
-    const finalEnd = endDate && endDate >= startDate ? endDate : startDate;
     onSave(
       {
         title: title.trim(),
         typeId,
         startDate,
-        endDate: finalEnd,
+        endDate: effectiveEnd,
         scope,
         classIds: scope === 'ALL' ? [] : classIds,
         skipAttendance,
@@ -404,7 +571,7 @@ export const HolidayEventFormSheet: React.FC<HolidayEventFormSheetProps> = ({
     <BottomSheet
       open={open}
       onClose={onClose}
-      title={existing ? 'Sửa ngày nghỉ' : 'Thêm ngày nghỉ mới'}
+      title={existing ? 'Sửa ngày nghỉ' : 'Thêm ngày nghỉ / lễ'}
       footer={
         <div className="space-y-2">
           <div className="grid grid-cols-2 gap-2.5">
@@ -429,8 +596,8 @@ export const HolidayEventFormSheet: React.FC<HolidayEventFormSheetProps> = ({
     >
       <form id="holiday-event-form" onSubmit={handleSubmit} className="space-y-4 text-sm pb-2">
         <div>
-          <label className="block p-muted mb-1.5">Tên ngày nghỉ *</label>
-          <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="VD: Nghỉ Lễ Phục Sinh..." className="p-input" />
+          <label className="block p-muted mb-1.5">Tên ngày nghỉ / Ngày lễ *</label>
+          <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="VD: Nghỉ Lễ Phục Sinh, Lễ Bổn Mạng..." className="p-input" />
         </div>
 
         <div className="space-y-1.5">
@@ -492,9 +659,55 @@ export const HolidayEventFormSheet: React.FC<HolidayEventFormSheetProps> = ({
             className="mt-1 w-4 h-4 shrink-0"
           />
           <span className="leading-relaxed">
-            <strong>Không cần điểm danh</strong> đi học trong khoảng ngày nghỉ này.
+            <strong>Nghỉ học · Không cần điểm danh</strong> cho mọi buổi học trùng khoảng ngày này.
           </span>
         </label>
+
+        {/* Live Impact Preview on Scheduled Sessions */}
+        <div
+          className="rounded-[18px] p-3 space-y-2 text-xs"
+          style={
+            impactedSessions.length > 0
+              ? { background: 'rgba(147, 51, 234, 0.09)', color: 'var(--p-fg)' }
+              : { background: 'var(--p-subtle)', color: 'var(--p-muted)' }
+          }
+        >
+          <div className="flex items-center gap-1.5 font-bold">
+            <CalendarSlash size={15} weight="bold" style={{ color: '#9333EA' }} />
+            <span>
+              {impactedSessions.length > 0
+                ? `Trùng ${impactedSessions.length} buổi học đã lên lịch`
+                : 'Chưa có buổi học nào trùng khoảng ngày này'}
+            </span>
+          </div>
+          {impactedSessions.length > 0 ? (
+            <>
+              <div className="p-muted leading-relaxed">
+                {skipAttendance
+                  ? 'Các buổi dưới đây sẽ tự động chuyển sang trạng thái Ngày nghỉ / Lễ và miễn điểm danh:'
+                  : 'Các buổi dưới đây sẽ hiển thị ghi chú ngày lễ nhưng vẫn giữ điểm danh:'}
+              </div>
+              <div className="space-y-1">
+                {impactedSessions.slice(0, 4).map((s) => (
+                  <div
+                    key={s.id}
+                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl p-surface"
+                  >
+                    <span className="font-semibold clamp-1">{s.title}</span>
+                    <span className="p-muted tabular-nums shrink-0">{formatViDate(s.date)}</span>
+                  </div>
+                ))}
+                {impactedSessions.length > 4 && (
+                  <div className="p-muted pl-1">+{impactedSessions.length - 4} buổi khác</div>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="leading-relaxed">
+              Nếu bạn tạo thêm lịch lặp hàng tuần sau này, các buổi rơi vào ngày này cũng sẽ tự động áp dụng ngày nghỉ.
+            </div>
+          )}
+        </div>
 
         <div className="space-y-2">
           <label className="block font-semibold p-muted">Phạm vi áp dụng</label>

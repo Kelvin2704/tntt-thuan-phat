@@ -397,14 +397,12 @@ body {
 .bs-footer {
   flex: 0 0 auto;
   background-color: var(--p-surface);
+  border-top: 1px solid var(--p-divider);
   padding-bottom: max(18px, calc(env(safe-area-inset-bottom) + 12px));
 }
 
 .bs-container.is-scrollable .bs-header {
   border-bottom: 1px solid var(--p-divider);
-}
-.bs-container.is-scrollable .bs-footer {
-  border-top: 1px solid var(--p-divider);
 }
 
 /* Floating Split-Pill Navigation + Detached Circular FAB */

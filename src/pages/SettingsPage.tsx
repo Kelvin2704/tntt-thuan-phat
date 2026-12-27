@@ -8,6 +8,7 @@ import {
   CloudCheck,
   Database,
   GoogleLogo,
+  House,
   Moon,
   Sparkle,
   Sun,
@@ -28,6 +29,7 @@ interface SettingsPageProps {
   cloudSyncing: boolean;
   lastSyncedLabel: string | null;
   onBack: () => void;
+  onGoHome?: () => void;
   onToggleTheme: () => void;
   onChangeFontScale: (scale: FontScale) => void;
   onOpenHolidays: () => void;
@@ -50,6 +52,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   cloudSyncing,
   lastSyncedLabel,
   onBack,
+  onGoHome,
   onToggleTheme,
   onChangeFontScale,
   onOpenHolidays,
@@ -69,7 +72,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           borderBottom: '1px solid var(--p-divider)',
         }}
       >
-        <div className="flex items-center gap-1.5 min-w-0">
+        <div className="flex items-center gap-1 min-w-0">
           <button
             type="button"
             onClick={onBack}
@@ -79,6 +82,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           >
             <CaretLeft size={21} weight="bold" />
           </button>
+          {onGoHome && (
+            <button
+              type="button"
+              onClick={onGoHome}
+              className="btn-ghost w-8 h-8 flex items-center justify-center p-muted cursor-pointer shrink-0"
+              title="Về Trang chủ"
+              aria-label="Về Trang chủ"
+            >
+              <House size={18} />
+            </button>
+          )}
           <h1 className="text-lg font-bold tracking-tight clamp-1">Cài đặt</h1>
         </div>
       </header>

@@ -32,6 +32,7 @@ import {
   HolidayEventFormSheet,
   HolidayTypeFormSheet,
   SessionFormSheet,
+  type HolidayPreset,
 } from './components/sheets/ScheduleSheets';
 import {
   ActionMenuSheet,
@@ -212,7 +213,8 @@ export function App() {
   const [holidayEventFormState, setHolidayEventFormState] = useState<{
     open: boolean;
     existing: HolidayEvent | null;
-  }>({ open: false, existing: null });
+    preset?: HolidayPreset | null;
+  }>({ open: false, existing: null, preset: null });
 
   const [scannerState, setScannerState] = useState<{
     open: boolean;
@@ -888,20 +890,80 @@ export function App() {
     showToast(`Đã xóa lớp ${cls.name}.`);
   };
 
-  // CRUD: Schedule Sessions
+  // CRUD: Schedule Sessions (supports single or weekly recurring generation)
   const handleSaveSession = (
     draft: Omit<ClassScheduleSession, 'id'>,
     existingId: string | null,
+    repeat?: { enabled: boolean; weeks: number },
   ) => {
     if (existingId) {
       setSchedules((prev) => prev.map((s) => (s.id === existingId ? { ...draft, id: existingId } : s)));
       showToast('Đã cập nhật buổi học!');
+    } else if (repeat?.enabled && repeat.weeks > 1) {
+      const [y, m, d] = draft.date.split('-').map(Number);
+      const startDt = new Date(y, (m || 1) - 1, d || 1);
+      const groupId = `rec-${Date.now()}`;
+      const batch: ClassScheduleSession[] = [];
+      let skipped = 0;
+
+      for (let i = 0; i < repeat.weeks; i++) {
+        const dt = new Date(startDt);
+        dt.setDate(startDt.getDate() + i * 7);
+        const iso = toIsoDate(dt);
+        const duplicate = schedules.some(
+          (s) =>
+            s.date === iso &&
+            s.sessionType === draft.sessionType &&
+            s.title.trim().toLowerCase() === draft.title.trim().toLowerCase(),
+        );
+        if (duplicate) {
+          skipped++;
+          continue;
+        }
+        batch.push({
+          ...draft,
+          date: iso,
+          id: `sch-${Date.now()}-${i}`,
+          recurrenceGroupId: groupId,
+        });
+      }
+
+      if (batch.length > 0) {
+        setSchedules((prev) => [...prev, ...batch]);
+      }
+      showToast(
+        batch.length > 0
+          ? `Đã tạo nhanh ${batch.length} buổi lặp hàng tuần${skipped ? ` (bỏ qua ${skipped} buổi trùng)` : ''}!`
+          : 'Các buổi học trong chuỗi lặp này đã tồn tại sẵn.',
+      );
     } else {
       const created: ClassScheduleSession = { ...draft, id: `sch-${Date.now()}` };
       setSchedules((prev) => [...prev, created]);
       showToast('Đã thêm buổi học mới!');
     }
     setSessionFormState({ open: false, existing: null });
+  };
+
+  const openMarkSessionAsHoliday = (session: ClassScheduleSession) => {
+    setSessionFormState({ open: false, existing: null });
+    setHolidayEventFormState({
+      open: true,
+      existing: null,
+      preset: {
+        date: session.date,
+        scope: session.scope,
+        classIds: session.classIds,
+        title: `Nghỉ lễ / Nghỉ học (${session.title})`,
+      },
+    });
+  };
+
+  const openMarkDateAsHoliday = (isoDate: string) => {
+    setHolidayEventFormState({
+      open: true,
+      existing: null,
+      preset: { date: isoDate, scope: 'ALL', classIds: [] },
+    });
   };
 
   const handleDeleteSession = (id: string) => {
@@ -981,21 +1043,35 @@ export function App() {
 
   // CRUD: Holiday Events
   const handleSaveHolidayEvent = (draft: Omit<HolidayEvent, 'id'>, existingId: string | null) => {
+    const affectedCount = schedules.filter((s) => {
+      if (s.date < draft.startDate || s.date > draft.endDate) return false;
+      if (draft.scope === 'ALL' || s.scope === 'ALL') return true;
+      return s.classIds.some((cid) => draft.classIds.includes(cid));
+    }).length;
+
     if (existingId) {
       setHolidays((prev) =>
         prev.map((h) => (h.id === existingId ? { ...draft, id: existingId } : h)),
       );
-      showToast('Đã cập nhật ngày nghỉ!');
+      showToast(
+        affectedCount > 0 && draft.skipAttendance
+          ? `Đã cập nhật ngày nghỉ — ${affectedCount} buổi học trùng ngày được miễn điểm danh.`
+          : 'Đã cập nhật ngày nghỉ!',
+      );
     } else {
       setHolidays((prev) => [...prev, { ...draft, id: `hol-${Date.now()}` }]);
-      showToast('Đã thêm ngày nghỉ — các buổi học trùng ngày sẽ tự động miễn điểm danh!');
+      showToast(
+        affectedCount > 0 && draft.skipAttendance
+          ? `Đã lưu ngày nghỉ — ${affectedCount} buổi học trùng ngày tự động chuyển sang Miễn điểm danh!`
+          : 'Đã thêm ngày nghỉ — các buổi học trùng ngày sẽ tự động miễn điểm danh!',
+      );
     }
-    setHolidayEventFormState({ open: false, existing: null });
+    setHolidayEventFormState({ open: false, existing: null, preset: null });
   };
 
   const handleDeleteHolidayEvent = (id: string) => {
     setHolidays((prev) => prev.filter((h) => h.id !== id));
-    setHolidayEventFormState({ open: false, existing: null });
+    setHolidayEventFormState({ open: false, existing: null, preset: null });
     showToast('Đã xóa ngày nghỉ.');
   };
 
@@ -1450,6 +1526,11 @@ export function App() {
     }
     items.push(
       {
+        label: 'Đánh dấu ngày này là ngày nghỉ / lễ',
+        icon: <CalendarSlash size={20} />,
+        onClick: () => openMarkSessionAsHoliday(session),
+      },
+      {
         label: 'Sửa thông tin buổi học',
         icon: <PencilSimple size={20} />,
         onClick: () => setSessionFormState({ open: true, existing: session }),
@@ -1467,6 +1548,8 @@ export function App() {
       items,
     });
   };
+
+  const deepGoHome = viewStack.length >= 2 ? () => selectMainTab('home') : undefined;
 
   const activeAttendanceSession =
     currentSubView?.type === 'attendanceSession'
@@ -1548,6 +1631,7 @@ export function App() {
               holidayTypes={holidayTypes}
               attendance={attendance}
               onBack={popSubView}
+              onGoHome={deepGoHome}
               onSwitchPerson={handleSwitchProfilePerson}
               onEdit={() =>
                 setPersonFormState({
@@ -1583,6 +1667,7 @@ export function App() {
               holidayTypes={holidayTypes}
               attendance={attendance}
               onBack={popSubView}
+              onGoHome={deepGoHome}
               onOpenScanner={(cid) => openScannerForSession(activeAttendanceSession.id, cid)}
               onSetStatus={handleSetAttendanceStatus}
               onOpenMoreMenu={(cid, list, isFuture) =>
@@ -1613,6 +1698,7 @@ export function App() {
               search={classSearch}
               onSearchChange={setClassSearch}
               onBack={popSubView}
+              onGoHome={deepGoHome}
               onAddStudent={() => setAddStudentsClassId(activeClass.id)}
               onAddSession={() => setSessionFormState({ open: true, existing: null })}
               onExportClass={() => setExportClassId(activeClass.id)}
@@ -1630,6 +1716,7 @@ export function App() {
               selectedTab={staffTab}
               search={staffSearch}
               onBack={popSubView}
+              onGoHome={deepGoHome}
               onSelectTab={setStaffTab}
               onSearchChange={setStaffSearch}
               onOpenProfile={openProfile}
@@ -1649,8 +1736,13 @@ export function App() {
               holidayTypes={holidayTypes}
               holidays={holidays}
               onBack={popSubView}
-              onAddHolidayEvent={() => setHolidayEventFormState({ open: true, existing: null })}
-              onEditHolidayEvent={(ev) => setHolidayEventFormState({ open: true, existing: ev })}
+              onGoHome={deepGoHome}
+              onAddHolidayEvent={() =>
+                setHolidayEventFormState({ open: true, existing: null, preset: null })
+              }
+              onEditHolidayEvent={(ev) =>
+                setHolidayEventFormState({ open: true, existing: ev, preset: null })
+              }
               onAddHolidayType={() => setHolidayTypeFormState({ open: true, existing: null })}
               onEditHolidayType={(ht) => setHolidayTypeFormState({ open: true, existing: ht })}
             />
@@ -1667,6 +1759,7 @@ export function App() {
               cloudSyncing={cloudSyncing}
               lastSyncedLabel={lastSyncedLabel}
               onBack={popSubView}
+              onGoHome={deepGoHome}
               onToggleTheme={() => setDark((d) => !d)}
               onChangeFontScale={setFontScale}
               onOpenHolidays={openHolidays}
@@ -1684,6 +1777,7 @@ export function App() {
               classes={classes}
               people={people}
               onBack={popSubView}
+              onGoHome={deepGoHome}
               onSignInGoogle={handleSignInGoogle}
               onSignOut={handleSignOut}
               onOpenAccountProfile={() => pushSubView({ type: 'accountProfile' })}
@@ -1698,6 +1792,7 @@ export function App() {
               localProfile={localAccount}
               people={people}
               onBack={popSubView}
+              onGoHome={deepGoHome}
               onSignInGoogle={handleSignInGoogle}
               onSaveProfile={handleSaveAccountProfile}
             />
@@ -1707,6 +1802,7 @@ export function App() {
               classes={classes}
               people={people}
               onBack={popSubView}
+              onGoHome={deepGoHome}
               onToggleAssignedClass={handleToggleAssignedClass}
               onOpenClassDetail={openClassDetail}
             />
@@ -1788,6 +1884,7 @@ export function App() {
               onOpenHolidays={openHolidays}
               onAddSession={() => setSessionFormState({ open: true, existing: null })}
               onEditSession={(s) => setSessionFormState({ open: true, existing: s })}
+              onMarkDateAsHoliday={openMarkDateAsHoliday}
               onOpenAttendanceSession={(sid) => openAttendanceSession(sid, null)}
               onOpenScannerForSession={(sid) => openScannerForSession(sid, null)}
               onQuickGenerateSundays={handleQuickGenerateSundays}
@@ -1858,6 +1955,7 @@ export function App() {
         classes={classes}
         onSave={handleSaveSession}
         onDelete={handleDeleteSession}
+        onMarkAsHoliday={openMarkSessionAsHoliday}
       />
 
       <HolidayTypeFormSheet
@@ -1870,10 +1968,12 @@ export function App() {
 
       <HolidayEventFormSheet
         open={holidayEventFormState.open}
-        onClose={() => setHolidayEventFormState({ open: false, existing: null })}
+        onClose={() => setHolidayEventFormState({ open: false, existing: null, preset: null })}
         existing={holidayEventFormState.existing}
+        preset={holidayEventFormState.preset}
         holidayTypes={holidayTypes}
         classes={classes}
+        schedules={schedules}
         onSave={handleSaveHolidayEvent}
         onDelete={handleDeleteHolidayEvent}
       />

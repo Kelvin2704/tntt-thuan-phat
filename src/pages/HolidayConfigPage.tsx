@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   CalendarSlash,
   CaretLeft,
+  House,
   PencilSimple,
   Plus,
   Tag,
@@ -14,6 +15,7 @@ interface HolidayConfigPageProps {
   holidayTypes: HolidayType[];
   holidays: HolidayEvent[];
   onBack: () => void;
+  onGoHome?: () => void;
   onAddHolidayEvent: () => void;
   onEditHolidayEvent: (event: HolidayEvent) => void;
   onAddHolidayType: () => void;
@@ -25,6 +27,7 @@ export const HolidayConfigPage: React.FC<HolidayConfigPageProps> = ({
   holidayTypes,
   holidays,
   onBack,
+  onGoHome,
   onAddHolidayEvent,
   onEditHolidayEvent,
   onAddHolidayType,
@@ -52,7 +55,7 @@ export const HolidayConfigPage: React.FC<HolidayConfigPageProps> = ({
           borderBottom: '1px solid var(--p-divider)',
         }}
       >
-        <div className="flex items-center gap-1.5 min-w-0">
+        <div className="flex items-center gap-1 min-w-0">
           <button
             type="button"
             onClick={onBack}
@@ -62,6 +65,17 @@ export const HolidayConfigPage: React.FC<HolidayConfigPageProps> = ({
           >
             <CaretLeft size={21} weight="bold" />
           </button>
+          {onGoHome && (
+            <button
+              type="button"
+              onClick={onGoHome}
+              className="btn-ghost w-8 h-8 flex items-center justify-center p-muted cursor-pointer shrink-0"
+              title="Về Trang chủ"
+              aria-label="Về Trang chủ"
+            >
+              <House size={18} />
+            </button>
+          )}
           <h1 className="text-lg font-bold tracking-tight clamp-1">Cấu hình ngày nghỉ</h1>
         </div>
         <button

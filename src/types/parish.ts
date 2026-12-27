@@ -161,6 +161,7 @@ export interface ClassScheduleSession {
   scope: ScheduleScope;
   classIds: string[];
   note: string;
+  recurrenceGroupId?: string;
 }
 
 export interface HolidayType {

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   CalendarCheck,
   CalendarSlash,
+  CaretDown,
   CaretLeft,
   CaretRight,
   ChatCircle,
@@ -12,8 +13,8 @@ import {
   Eye,
   EyeSlash,
   GraduationCap,
+  House,
   Info,
-  ListBullets,
   PencilSimple,
   Phone,
   QrCode,
@@ -76,6 +77,7 @@ interface ProfilePageProps {
   holidayTypes: HolidayType[];
   attendance: AttendanceRecord[];
   onBack: () => void;
+  onGoHome?: () => void;
   onSwitchPerson: (personId: string, keepTab: ProfileTabKey) => void;
   onEdit: () => void;
   onOpenQr: () => void;
@@ -107,6 +109,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   holidayTypes,
   attendance,
   onBack,
+  onGoHome,
   onSwitchPerson,
   onEdit,
   onOpenQr,
@@ -290,11 +293,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       <header
         className="sticky top-0 z-20 px-4 py-2.5 flex items-center justify-between gap-2 backdrop-blur-md"
         style={{
-          background: 'color-mix(in srgb, var(--p-canvas) 90%, transparent)',
+          background: 'color-mix(in srgb, var(--p-canvas) 92%, transparent)',
           borderBottom: '1px solid var(--p-divider)',
         }}
       >
-        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+        <div className="flex items-center gap-1 min-w-0 flex-1">
           <button
             type="button"
             onClick={onBack}
@@ -304,6 +307,17 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           >
             <CaretLeft size={21} weight="bold" />
           </button>
+          {onGoHome && (
+            <button
+              type="button"
+              onClick={onGoHome}
+              className="btn-ghost w-8 h-8 flex items-center justify-center p-muted cursor-pointer shrink-0"
+              title="Về Trang chủ"
+              aria-label="Về Trang chủ"
+            >
+              <House size={18} />
+            </button>
+          )}
 
           <div className="relative h-9 flex-1 min-w-0 overflow-hidden">
             <div
@@ -366,49 +380,57 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         </div>
       </header>
 
+      {/* Sticky, Compact & Symmetrical Prev / Picker / Next Student Switcher */}
+      {peerList.length > 1 && (
+        <div
+          className="sticky top-[57px] z-10 px-4 py-2 backdrop-blur-md grid grid-cols-[34px_1fr_34px] items-center gap-2"
+          style={{
+            background: 'color-mix(in srgb, var(--p-canvas) 92%, transparent)',
+            borderBottom: '1px solid var(--p-divider)',
+          }}
+        >
+          <button
+            type="button"
+            disabled={!prevPeer}
+            onClick={() => prevPeer && onSwitchPerson(prevPeer.id, resolvedTab)}
+            className={`btn-secondary w-[34px] h-[34px] flex items-center justify-center cursor-pointer ${
+              !prevPeer ? 'opacity-30 pointer-events-none' : ''
+            }`}
+            title={prevPeer ? `Trước: ${getFullName(prevPeer)}` : 'Đầu danh sách'}
+            aria-label="Thiếu nhi trước"
+          >
+            <CaretLeft size={16} weight="bold" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setPickerOpen(true)}
+            className="btn-ghost h-[34px] px-3 flex items-center justify-center gap-2 min-w-0 mx-auto max-w-full cursor-pointer"
+            title="Chọn nhanh thiếu nhi khác"
+          >
+            <span className="px-2 py-0.5 rounded-full p-subtle text-[11px] font-bold tabular-nums shrink-0">
+              {currentIdx + 1}/{peerList.length}
+            </span>
+            <span className="text-sm font-semibold clamp-1">{getFullName(p)}</span>
+            <CaretDown size={13} weight="bold" className="p-muted shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            disabled={!nextPeer}
+            onClick={() => nextPeer && onSwitchPerson(nextPeer.id, resolvedTab)}
+            className={`btn-secondary w-[34px] h-[34px] flex items-center justify-center cursor-pointer ${
+              !nextPeer ? 'opacity-30 pointer-events-none' : ''
+            }`}
+            title={nextPeer ? `Tiếp: ${getFullName(nextPeer)}` : 'Cuối danh sách'}
+            aria-label="Thiếu nhi tiếp theo"
+          >
+            <CaretRight size={16} weight="bold" />
+          </button>
+        </div>
+      )}
+
       <div className="px-4 pt-4 space-y-3.5">
-        {/* Quick Prev / Next / Switch Student Bar */}
-        {peerList.length > 1 && (
-          <div className="p-surface rounded-full px-2 py-1.5 p-shadow flex items-center justify-between gap-2">
-            <button
-              type="button"
-              disabled={!prevPeer}
-              onClick={() => prevPeer && onSwitchPerson(prevPeer.id, resolvedTab)}
-              className={`btn-ghost px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1 min-w-0 flex-1 justify-start cursor-pointer ${
-                !prevPeer ? 'opacity-35 pointer-events-none' : ''
-              }`}
-              title={prevPeer ? getFullName(prevPeer) : undefined}
-            >
-              <CaretLeft size={15} weight="bold" className="shrink-0" />
-              <span className="clamp-1">{prevPeer ? prevPeer.firstName : 'Đầu DS'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setPickerOpen(true)}
-              className="btn-secondary px-3 py-1 text-xs font-bold tabular-nums inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
-              title="Đổi nhanh thiếu nhi"
-            >
-              <ListBullets size={14} weight="bold" />
-              <span>
-                {currentIdx + 1}/{peerList.length}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              disabled={!nextPeer}
-              onClick={() => nextPeer && onSwitchPerson(nextPeer.id, resolvedTab)}
-              className={`btn-ghost px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1 min-w-0 flex-1 justify-end cursor-pointer ${
-                !nextPeer ? 'opacity-35 pointer-events-none' : ''
-              }`}
-              title={nextPeer ? getFullName(nextPeer) : undefined}
-            >
-              <span className="clamp-1">{nextPeer ? nextPeer.firstName : 'Cuối DS'}</span>
-              <CaretRight size={15} weight="bold" className="shrink-0" />
-            </button>
-          </div>
-        )}
 
         {/* Compact Hero Profile Card */}
         <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3.5">

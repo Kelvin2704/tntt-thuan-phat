@@ -13,6 +13,7 @@ import { WeeklyCalendarStrip } from '../components/WeeklyCalendarStrip';
 import {
   HOLIDAY_COLOR_META,
   SESSION_TYPE_META,
+  findHolidaysForDate,
   findMatchingHolidayForSession,
   formatViDate,
   toIsoDate,
@@ -38,6 +39,7 @@ interface SchedulePageProps {
   onOpenHolidays: () => void;
   onAddSession: () => void;
   onEditSession: (session: ClassScheduleSession) => void;
+  onMarkDateAsHoliday: (isoDate: string) => void;
   onOpenAttendanceSession: (sessionId: string) => void;
   onOpenScannerForSession: (sessionId: string) => void;
   onQuickGenerateSundays: () => void;
@@ -56,6 +58,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
   onOpenHolidays,
   onAddSession,
   onEditSession,
+  onMarkDateAsHoliday,
   onOpenAttendanceSession,
   onOpenScannerForSession,
   onQuickGenerateSundays,
@@ -75,6 +78,11 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
     });
     return set;
   }, [holidays]);
+
+  const selectedDayHolidays = useMemo(
+    () => (selectedDate ? findHolidaysForDate(selectedDate, holidays, holidayTypes) : []),
+    [selectedDate, holidays, holidayTypes],
+  );
 
   const visibleSessions = useMemo(() => {
     const base = selectedDate
@@ -96,39 +104,84 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
 
   return (
     <div className="page-enter flex-1 flex flex-col pb-28">
-      {/* 7-Day Weekly Calendar Strip + Holiday Config Entry */}
-      <div className="px-4 pt-4 pb-3 space-y-3">
+      {/* Canvas-Native 7-Day Weekly Calendar Strip + Holiday Config Entry */}
+      <div className="px-4 pt-3 pb-3 space-y-3">
         <WeeklyCalendarStrip
           selectedDate={selectedDate}
           weekAnchor={weekAnchor}
           sessionDates={sessionDateSet}
           holidayDates={holidayDateSet}
+          sessions={schedules}
+          holidays={holidays}
+          holidayTypes={holidayTypes}
           onSelectDate={onSelectDate}
           onChangeWeek={onChangeWeek}
         />
 
-        {/* Compact Holiday Config Shortcut */}
-        <button
-          type="button"
-          onClick={onOpenHolidays}
-          className="w-full p-surface rounded-[18px] px-4 py-2.5 p-shadow flex items-center justify-between gap-3 text-left cursor-pointer list-row"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span
-              className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
-              style={{ background: 'var(--p-brand-soft)', color: 'var(--p-brand-text)' }}
+        {/* Selected Day Holiday Banner (shows clearly when selected date is a Holiday / Feast Day) */}
+        {selectedDayHolidays.map(({ holiday, holidayType, skipsAttendance }) => {
+          const col = holidayType
+            ? HOLIDAY_COLOR_META[holidayType.color]
+            : HOLIDAY_COLOR_META.purple;
+          return (
+            <button
+              key={holiday.id}
+              type="button"
+              onClick={onOpenHolidays}
+              className="w-full rounded-[18px] px-3.5 py-3 flex items-start justify-between gap-2.5 text-left cursor-pointer"
+              style={{ backgroundColor: col.bg, color: col.fg }}
             >
-              <CalendarSlash size={17} />
-            </span>
-            <div className="min-w-0">
-              <div className="text-sm font-bold clamp-1">Cấu hình ngày nghỉ</div>
-              <div className="text-xs p-muted clamp-1">
-                {holidays.length} ngày nghỉ · {holidayTypes.length} loại nghỉ
+              <div className="flex items-start gap-2.5 min-w-0">
+                <CalendarSlash size={18} weight="bold" className="shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <div className="text-sm font-bold leading-snug clamp-1">{holiday.title}</div>
+                  <div className="text-xs opacity-90 mt-0.5 clamp-2">
+                    {holidayType?.name || 'Ngày nghỉ'}
+                    {skipsAttendance ? ' · Nghỉ học, không cần điểm danh' : ''}
+                    {holiday.note ? ` — ${holiday.note}` : ''}
+                  </div>
+                </div>
+              </div>
+              <CaretRight size={15} className="shrink-0 mt-1 opacity-75" />
+            </button>
+          );
+        })}
+
+        {/* Compact Holiday Config Shortcut */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenHolidays}
+            className="flex-1 p-surface rounded-[18px] px-3.5 py-2.5 p-shadow flex items-center justify-between gap-2.5 text-left cursor-pointer list-row min-w-0"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+                style={{ background: 'var(--p-brand-soft)', color: 'var(--p-brand-text)' }}
+              >
+                <CalendarSlash size={17} />
+              </span>
+              <div className="min-w-0">
+                <div className="text-sm font-bold clamp-1">Cấu hình ngày nghỉ</div>
+                <div className="text-xs p-muted clamp-1">
+                  {holidays.length} ngày nghỉ · {holidayTypes.length} loại
+                </div>
               </div>
             </div>
-          </div>
-          <CaretRight size={16} className="p-muted shrink-0" />
-        </button>
+            <CaretRight size={16} className="p-muted shrink-0" />
+          </button>
+
+          {selectedDate && selectedDayHolidays.length === 0 && (
+            <button
+              type="button"
+              onClick={() => onMarkDateAsHoliday(selectedDate)}
+              className="btn-secondary px-3 py-2.5 rounded-[18px] text-xs font-semibold shrink-0 cursor-pointer"
+              title="Đánh dấu ngày đang chọn là ngày nghỉ"
+            >
+              + Báo nghỉ
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Attendance Categories List for Selected Date (or All Dates) */}

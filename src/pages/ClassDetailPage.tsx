@@ -8,6 +8,7 @@ import {
   Copy,
   DotsThree,
   DownloadSimple,
+  House,
   MagnifyingGlass,
   Plus,
   QrCode,
@@ -19,6 +20,7 @@ import { DIVISIONS, GRADES, PERSON_TYPES } from '../data/constants';
 import {
   HOLIDAY_COLOR_META,
   SESSION_TYPE_META,
+  findHolidaysForDate,
   findMatchingHolidayForSession,
   formatViDate,
   toIsoDate,
@@ -56,6 +58,7 @@ interface ClassDetailPageProps {
   search: string;
   onSearchChange: (val: string) => void;
   onBack: () => void;
+  onGoHome?: () => void;
   onAddStudent: () => void;
   onAddSession: () => void;
   onExportClass: () => void;
@@ -81,6 +84,7 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
   search,
   onSearchChange,
   onBack,
+  onGoHome,
   onAddStudent,
   onAddSession,
   onExportClass,
@@ -163,6 +167,11 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
     return set;
   }, [holidays, cls.id]);
 
+  const selectedDayHolidays = useMemo(
+    () => (selectedDate ? findHolidaysForDate(selectedDate, holidays, holidayTypes, cls.id) : []),
+    [selectedDate, holidays, holidayTypes, cls.id],
+  );
+
   // Sessions shown for the chosen calendar day (or all if selectedDate === null)
   const visibleSessions = useMemo(() => {
     if (!selectedDate) {
@@ -183,7 +192,7 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
           borderBottom: '1px solid var(--p-divider)',
         }}
       >
-        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+        <div className="flex items-center gap-1 min-w-0 flex-1">
           <button
             type="button"
             onClick={onBack}
@@ -193,6 +202,17 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
           >
             <CaretLeft size={21} weight="bold" />
           </button>
+          {onGoHome && (
+            <button
+              type="button"
+              onClick={onGoHome}
+              className="btn-ghost w-8 h-8 flex items-center justify-center p-muted cursor-pointer shrink-0"
+              title="Về Trang chủ"
+              aria-label="Về Trang chủ"
+            >
+              <House size={18} />
+            </button>
+          )}
 
           <div className="relative h-9 flex-1 min-w-0 overflow-hidden">
             <div
@@ -396,15 +416,41 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
       {/* TAB 2: WEEKLY 7-DAY CALENDAR + ATTENDANCE CATEGORIES */}
       {activeTab === 'attendance' && (
         <>
-          <div className="px-4 pb-3">
+          <div className="px-4 pb-3 space-y-2.5">
             <WeeklyCalendarStrip
               selectedDate={selectedDate}
               weekAnchor={weekAnchor}
               sessionDates={sessionDateSet}
               holidayDates={holidayDateSet}
+              sessions={allClassSessions}
+              holidays={holidays}
+              holidayTypes={holidayTypes}
+              classId={cls.id}
               onSelectDate={onSelectedDateChange}
               onChangeWeek={setWeekAnchor}
             />
+
+            {selectedDayHolidays.map(({ holiday, holidayType, skipsAttendance }) => {
+              const col = holidayType
+                ? HOLIDAY_COLOR_META[holidayType.color]
+                : HOLIDAY_COLOR_META.purple;
+              return (
+                <div
+                  key={holiday.id}
+                  className="rounded-[16px] px-3.5 py-2.5 flex items-start gap-2.5 text-xs"
+                  style={{ backgroundColor: col.bg, color: col.fg }}
+                >
+                  <CalendarSlash size={16} weight="bold" className="shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <div className="font-bold clamp-1">{holiday.title}</div>
+                    <div className="opacity-90 mt-0.5">
+                      {holidayType?.name || 'Ngày nghỉ'}
+                      {skipsAttendance ? ' · Nghỉ học, miễn điểm danh' : ''}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
           <div className="flex-1 p-surface pb-12" style={{ borderTop: '1px solid var(--p-divider)' }}>
