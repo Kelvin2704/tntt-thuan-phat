@@ -283,7 +283,7 @@ export function App() {
   useEffect(() => {
     saveStoredDarkTheme(dark);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#0D0A0C' : '#ECE7E1');
+    if (meta) meta.setAttribute('content', dark ? '#0E0E11' : '#F2F2F7');
   }, [dark]);
 
   useEffect(() => {
