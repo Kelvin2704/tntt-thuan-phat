@@ -725,16 +725,31 @@ export function App() {
   );
 
   const handleRecordQrScan = useCallback(
-    (sessionId: string, targetClassId: string | null, person: Person) => {
+    (
+      sessionId: string,
+      targetClassId: string | null,
+      person: Person,
+      options?: { status: 'PRESENT' | 'EXCUSED'; strictClass: boolean },
+    ) => {
       const recId = `${sessionId}__${person.id}`;
       const existing = attendance.find((r) => r.id === recId);
       const checkedAt = formatNowTime();
+      const targetStatus: AttendanceStatus = options?.status ?? 'PRESENT';
       const wrongClass =
         targetClassId && person.classId !== targetClassId
           ? classes.find((c) => c.id === person.classId)?.name || 'Chưa xếp lớp'
           : undefined;
 
-      if (existing && existing.status === 'PRESENT') {
+      if (options?.strictClass && wrongClass) {
+        return {
+          alreadyChecked: false,
+          wrongClass,
+          blockedWrongClass: true,
+          checkedAt,
+        };
+      }
+
+      if (existing && existing.status === targetStatus) {
         return {
           alreadyChecked: true,
           wrongClass,
@@ -747,10 +762,10 @@ export function App() {
         sessionId,
         personId: person.id,
         classId: person.classId,
-        status: 'PRESENT',
+        status: targetStatus,
         method: 'QR',
         checkedAt,
-        note: '',
+        note: existing?.note || '',
       };
       setAttendance((prev) => {
         const exists = prev.some((r) => r.id === recId);
@@ -2310,6 +2325,7 @@ export function App() {
         people={people}
         attendance={attendance}
         onRecordScan={handleRecordQrScan}
+        onUndoScan={(sid, person) => handleSetAttendanceStatus(sid, person, null)}
         onOpenProfile={(pid) => openProfile(pid)}
         onOpenClassDetail={openClassDetail}
         onOpenSessionDetail={(sid, cid) => openAttendanceSession(sid, cid)}
