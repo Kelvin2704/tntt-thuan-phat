@@ -18,6 +18,7 @@ import {
   Sun,
   Trash,
   UploadSimple,
+  UserCircle,
 } from '@phosphor-icons/react';
 import { AppHeader } from './components/AppHeader';
 import { FloatingNav } from './components/FloatingNav';
@@ -1016,17 +1017,11 @@ export function App() {
       ? classes.find((c) => c.id === currentSubView.classId) ?? null
       : null;
 
+  const openAccount = () => pushSubView({ type: 'account' });
   const showTopHeader = currentSubView === null;
-  const navMode: 'main' | 'class' | 'profile' | 'hidden' =
-    currentSubView === null
-      ? 'main'
-      : currentSubView.type === 'classDetail' && activeClass
-        ? 'class'
-        : currentSubView.type === 'profile' && activeProfile
-          ? 'profile'
-          : 'hidden';
+  const showMainNav = currentSubView === null;
 
-  // Contextual "More (...)" Menus
+  // Contextual "More (...)" Menus (Secondary / infrequent actions)
   const openTopTabMoreMenu = () => {
     if (activeTab === 'home') {
       setMoreMenuState({
@@ -1071,10 +1066,10 @@ export function App() {
             onClick: () => setClassFormState({ open: true, existing: null }),
           },
           {
-            label: 'Nhập danh sách lớp (PDF / CSV / URL)',
-            desc: 'Tự động tạo lớp & gán User ID',
-            icon: <UploadSimple size={20} />,
-            onClick: () => setImportOpen(true),
+            label: 'Tài khoản & Lớp phụ trách',
+            desc: 'Hồ sơ Huynh Trưởng & đồng bộ Google Cloud',
+            icon: <UserCircle size={20} />,
+            onClick: openAccount,
           },
           {
             label: 'Cài đặt & Dữ liệu mẫu',
@@ -1096,16 +1091,16 @@ export function App() {
             onClick: () => setImportOpen(true),
           },
           {
-            label: 'Tải thẻ QR định danh hàng loạt',
-            desc: 'Chọn 1 hoặc nhiều em để xuất thẻ Employee Card',
-            icon: <QrCode size={20} />,
-            onClick: () => setQrBatchClassId('ALL'),
-          },
-          {
             label: 'Xem Ban Giáo Lý · Nhân sự',
             desc: `${staffCount} Cha, Sơ, Thầy & GLV`,
             icon: <IdentificationBadge size={20} />,
             onClick: openStaff,
+          },
+          {
+            label: 'Tài khoản & Google Cloud',
+            desc: 'Quản lý tài khoản và lưu trữ đám mây',
+            icon: <UserCircle size={20} />,
+            onClick: openAccount,
           },
         ],
       });
@@ -1115,22 +1110,22 @@ export function App() {
         title: 'Tùy chọn Lịch học',
         items: [
           {
-            label: 'Tạo nhanh lịch 4 Chúa Nhật tới',
-            desc: 'Tự động thêm Thánh lễ & Giáo lý CN',
-            icon: <Sparkle size={20} />,
-            onClick: handleQuickGenerateSundays,
-          },
-          {
             label: 'Thêm buổi học / Thánh lễ',
             desc: 'Tạo buổi học hoặc lễ trong tuần',
             icon: <CalendarPlus size={20} />,
             onClick: () => setSessionFormState({ open: true, existing: null }),
           },
           {
-            label: 'Cấu hình ngày nghỉ',
-            desc: `${holidays.length} ngày nghỉ · ${holidayTypes.length} loại nghỉ`,
-            icon: <CalendarSlash size={20} />,
-            onClick: openHolidays,
+            label: 'Tài khoản & Google Cloud',
+            desc: 'Đăng nhập Google & đồng bộ lịch học',
+            icon: <UserCircle size={20} />,
+            onClick: openAccount,
+          },
+          {
+            label: 'Cài đặt & Dữ liệu',
+            desc: 'Nạp dữ liệu mẫu, giao diện Sáng / Tối',
+            icon: <GearSix size={20} />,
+            onClick: openSettings,
           },
         ],
       });
@@ -1140,13 +1135,20 @@ export function App() {
   const openClassDetailMoreMenu = (cls: ParishClass) => {
     setMoreMenuState({
       open: true,
-      title: `Lớp ${cls.name}`,
+      title: cls.name,
       items: [
         {
-          label: 'Chỉnh sửa thông tin lớp',
-          desc: 'Tên lớp, phòng học, GLV phụ trách hoặc xóa lớp',
-          icon: <PencilSimple size={20} />,
-          onClick: () => setClassFormState({ open: true, existing: cls }),
+          label: 'Xét lên lớp / Ở lại cuối năm',
+          desc: 'Ghi nhận kết quả năm học cho cả lớp hoặc từng em',
+          icon: <GraduationCap size={20} />,
+          onClick: () =>
+            setYearEndState({ open: true, classId: cls.id, singlePersonId: null }),
+        },
+        {
+          label: 'Chia sẻ danh sách lớp',
+          desc: 'Sao chép nhanh để gửi Zalo',
+          icon: <ShareNetwork size={20} />,
+          onClick: () => setShareClassId(cls.id),
         },
         {
           label: 'Tải thẻ QR định danh (1 hoặc nhiều em)',
@@ -1161,16 +1163,10 @@ export function App() {
           onClick: () => setImportOpen(true),
         },
         {
-          label: 'Tải danh sách CSV / In PDF',
-          desc: 'Xuất bảng danh sách lớp học',
-          icon: <DownloadSimple size={20} />,
-          onClick: () => setExportClassId(cls.id),
-        },
-        {
-          label: 'Chia sẻ danh sách lớp',
-          desc: 'Sao chép nhanh để gửi Zalo',
-          icon: <ShareNetwork size={20} />,
-          onClick: () => setShareClassId(cls.id),
+          label: 'Chỉnh sửa thông tin / Xóa lớp',
+          desc: 'Đổi tên lớp, phòng học, GLV phụ trách',
+          icon: <PencilSimple size={20} />,
+          onClick: () => setClassFormState({ open: true, existing: cls }),
         },
       ],
     });
@@ -1180,18 +1176,6 @@ export function App() {
     const isStaff = PERSON_TYPES[person.personType].isStaff;
     const personCls = classes.find((c) => c.id === person.classId);
     const items: MoreActionItem[] = [
-      {
-        label: 'Chỉnh sửa hồ sơ',
-        desc: 'Cập nhật thông tin cá nhân, Bí tích, phụ huynh',
-        icon: <PencilSimple size={20} />,
-        onClick: () =>
-          setPersonFormState({
-            open: true,
-            existing: person,
-            defaultIsStaff: isStaff,
-            presetClassId: person.classId,
-          }),
-      },
       {
         label: 'Tải thẻ QR định danh (.png)',
         desc: 'Mẫu thẻ Employee Card phân màu nhẹ theo ngành',
@@ -1275,16 +1259,22 @@ export function App() {
         {showTopHeader && (
           <AppHeader
             activeTab={activeTab}
+            userAccount={userAccount}
             onGoHome={() => selectMainTab('home')}
+            onOpenAccount={openAccount}
             onOpenSettings={openSettings}
             onOpenImport={() => setImportOpen(true)}
+            onOpenStaff={openStaff}
+            onOpenFilter={() => setFilterOpen(true)}
+            onOpenBatchQr={() => setQrBatchClassId('ALL')}
             onOpenHolidays={openHolidays}
+            onQuickGenerateSundays={handleQuickGenerateSundays}
             onOpenMoreMenu={openTopTabMoreMenu}
           />
         )}
 
         <main className="flex-1 flex flex-col">
-          {/* Subviews (with edge swipe-right back support) */}
+          {/* Subviews (edge swipe-right back enabled, bottom navigation hidden) */}
           {currentSubView?.type === 'profile' && activeProfile ? (
             <ProfilePage
               key={activeProfile.id}
@@ -1300,6 +1290,7 @@ export function App() {
                   presetClassId: activeProfile.classId,
                 })
               }
+              onOpenQr={() => setQrPersonId(activeProfile.id)}
               onOpenMoreMenu={() => openProfileMoreMenu(activeProfile)}
               onOpenYearEnd={() =>
                 setYearEndState({
@@ -1321,6 +1312,8 @@ export function App() {
               search={classSearch}
               onSearchChange={setClassSearch}
               onBack={popSubView}
+              onAddStudent={() => setAddStudentsClassId(activeClass.id)}
+              onExportClass={() => setExportClassId(activeClass.id)}
               onOpenMoreMenu={() => openClassDetailMoreMenu(activeClass)}
               onOpenProfile={openProfile}
             />
@@ -1374,6 +1367,22 @@ export function App() {
               onSignInGoogle={handleSignInGoogle}
               onPushCloud={handleManualPushCloud}
               onPullCloud={handleManualPullCloud}
+            />
+          ) : currentSubView?.type === 'account' ? (
+            <AccountPage
+              userAccount={userAccount}
+              authLoading={authLoading}
+              authNotice={authNotice}
+              classes={classes}
+              people={people}
+              onBack={popSubView}
+              onSignInGoogle={handleSignInGoogle}
+              onSignOut={handleSignOut}
+              onOpenAccountProfile={() => pushSubView({ type: 'accountProfile' })}
+              onOpenAccountClasses={() => pushSubView({ type: 'accountClasses' })}
+              onOpenStaff={openStaff}
+              onOpenHolidays={openHolidays}
+              onOpenSettings={openSettings}
             />
           ) : currentSubView?.type === 'accountProfile' ? (
             <AccountProfileSubpage
@@ -1457,7 +1466,7 @@ export function App() {
               onLoadDemo={handleLoadDemo}
               onOpenImport={() => setImportOpen(true)}
             />
-          ) : activeTab === 'schedule' ? (
+          ) : (
             <SchedulePage
               classes={classes}
               schedules={schedules}
@@ -1468,28 +1477,13 @@ export function App() {
               onEditSession={(s) => setSessionFormState({ open: true, existing: s })}
               onQuickGenerateSundays={handleQuickGenerateSundays}
             />
-          ) : (
-            <AccountPage
-              userAccount={userAccount}
-              authLoading={authLoading}
-              authNotice={authNotice}
-              classes={classes}
-              people={people}
-              onSignInGoogle={handleSignInGoogle}
-              onSignOut={handleSignOut}
-              onOpenAccountProfile={() => pushSubView({ type: 'accountProfile' })}
-              onOpenAccountClasses={() => pushSubView({ type: 'accountClasses' })}
-              onOpenStaff={openStaff}
-              onOpenHolidays={openHolidays}
-              onOpenSettings={openSettings}
-            />
           )}
         </main>
       </div>
 
-      {/* Floating Split-Pill Navigation + Contextual Footer Actions */}
+      {/* Balanced 4-Tab Floating Navigation + Detached Circular + FAB (Hidden on Subpages) */}
       <FloatingNav
-        mode={navMode}
+        visible={showMainNav}
         activeTab={activeTab}
         onSelectTab={selectMainTab}
         onMainFab={() => {
@@ -1504,29 +1498,6 @@ export function App() {
             });
           }
         }}
-        onClassYearEnd={() =>
-          activeClass &&
-          setYearEndState({ open: true, classId: activeClass.id, singlePersonId: null })
-        }
-        onClassExport={() => activeClass && setExportClassId(activeClass.id)}
-        onClassShare={() => activeClass && setShareClassId(activeClass.id)}
-        onClassAddStudent={() => activeClass && setAddStudentsClassId(activeClass.id)}
-        onProfileQr={() => activeProfile && setQrPersonId(activeProfile.id)}
-        onProfileDownloadQr={async () => {
-          if (!activeProfile) return;
-          const cls = classes.find((c) => c.id === activeProfile.classId);
-          await downloadSingleQrCardPng(activeProfile, cls);
-          showToast(`Đã tải thẻ QR định danh của ${getFullName(activeProfile)}!`);
-        }}
-        onProfileEdit={() =>
-          activeProfile &&
-          setPersonFormState({
-            open: true,
-            existing: activeProfile,
-            defaultIsStaff: PERSON_TYPES[activeProfile.personType].isStaff,
-            presetClassId: activeProfile.classId,
-          })
-        }
       />
 
       {/* Interactive Bottom Sheets */}

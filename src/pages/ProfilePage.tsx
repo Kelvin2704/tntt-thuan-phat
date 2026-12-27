@@ -10,7 +10,9 @@ import {
   EyeSlash,
   GraduationCap,
   Info,
+  PencilSimple,
   Phone,
+  QrCode,
   WarningCircle,
 } from '@phosphor-icons/react';
 import { DIVISIONS, PERSON_TYPES } from '../data/constants';
@@ -27,12 +29,20 @@ import {
   isValidPhone,
 } from '../utils/formatters';
 
+function getTextInitials(name?: string): string {
+  const parts = (name || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'PH';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[parts.length - 2][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
 interface ProfilePageProps {
   person: Person;
   classes: ParishClass[];
   people: Person[];
   onBack: () => void;
   onEdit: () => void;
+  onOpenQr: () => void;
   onOpenMoreMenu: () => void;
   onOpenYearEnd: () => void;
   onOpenClassDetail: (classId: string) => void;
@@ -47,6 +57,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   people,
   onBack,
   onEdit,
+  onOpenQr,
   onOpenMoreMenu,
   onOpenYearEnd,
   onOpenClassDetail,
@@ -132,13 +143,16 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   };
 
   return (
-    <div className={`div-${p.division} page-enter flex-1 flex flex-col pb-28`}>
-      {/* Standardized Subpage Header: Icon Back + Left Title | Secondary More */}
-      <div
-        className="sticky top-0 z-20 px-4 pt-4 pb-3 flex items-center justify-between gap-2 backdrop-blur-md"
-        style={{ background: 'color-mix(in srgb, var(--p-canvas) 88%, transparent)' }}
+    <div className={`div-${p.division} page-enter flex-1 flex flex-col pb-12`}>
+      {/* Standardized User Page Header: Icon Back + User Avatar + Saint Name & Full Name | Primary · Secondary · More */}
+      <header
+        className="sticky top-0 z-20 px-4 py-2.5 flex items-center justify-between gap-2 backdrop-blur-md"
+        style={{
+          background: 'color-mix(in srgb, var(--p-canvas) 90%, transparent)',
+          borderBottom: '1px solid var(--p-divider)',
+        }}
       >
-        <div className="flex items-center gap-1.5 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <button
             type="button"
             onClick={onBack}
@@ -148,21 +162,52 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           >
             <CaretLeft size={21} weight="bold" />
           </button>
-          <span className="text-lg font-bold tracking-tight clamp-1">Hồ sơ</span>
+          <div className="w-9 h-9 rounded-full d-avatar flex items-center justify-center font-bold text-xs shrink-0">
+            {getInitials(p)}
+          </div>
+          <div className="min-w-0 flex-1">
+            {p.saintName && (
+              <div className="text-[11px] p-muted leading-tight clamp-1">{p.saintName}</div>
+            )}
+            <h1 className="text-[15px] font-bold tracking-tight leading-tight clamp-1">
+              {getFullName(p)}
+            </h1>
+          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenMoreMenu}
-          className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer shrink-0"
-          title="Thêm tùy chọn"
-          aria-label="Thêm tùy chọn"
-        >
-          <DotsThree size={22} weight="bold" />
-        </button>
-      </div>
+        <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={onEdit}
+            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+            style={{ color: 'var(--p-brand-text)' }}
+            title="Chỉnh sửa hồ sơ"
+            aria-label="Chỉnh sửa hồ sơ"
+          >
+            <PencilSimple size={20} weight="bold" />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenQr}
+            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+            title="Xem & Tải thẻ QR"
+            aria-label="Xem thẻ QR"
+          >
+            <QrCode size={20} />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenMoreMenu}
+            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+            title="Thêm tùy chọn"
+            aria-label="Thêm tùy chọn"
+          >
+            <DotsThree size={22} weight="bold" />
+          </button>
+        </div>
+      </header>
 
-      <div className="px-4 pt-1 space-y-4">
+      <div className="px-4 pt-4 space-y-4">
         {/* Section 1: Hero Profile Card */}
         <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3.5">
           <div className="flex items-center gap-3.5">
@@ -174,7 +219,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             </div>
             <div className="min-w-0 flex-1 space-y-1">
               <div className="text-xs p-muted clamp-1">{p.saintName || 'Chưa có Tên Thánh'}</div>
-              <h1 className="text-lg font-bold tracking-tight leading-snug clamp-2">{getFullName(p)}</h1>
+              <div className="text-lg font-bold tracking-tight leading-snug clamp-2">{getFullName(p)}</div>
               <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
                 <span className="d-pill px-2.5 py-0.5 rounded-full text-xs font-semibold clamp-1">
                   {isStaff ? PERSON_TYPES[p.personType].label : `${div.shortName}${cls ? ` · ${cls.name}` : ''}`}
@@ -338,11 +383,35 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               <div className="p-divider">
                 <div className="py-2.5 flex items-center justify-between gap-3">
                   <span className="text-xs p-muted shrink-0">Cha</span>
-                  <span className="font-semibold text-right clamp-1">{p.guardians?.father || '—'}</span>
+                  {p.guardians?.father ? (
+                    <div className="flex items-center gap-2 min-w-0 justify-end">
+                      <span
+                        className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0"
+                        style={{ background: 'var(--p-subtle)', color: 'var(--p-fg)' }}
+                      >
+                        {getTextInitials(p.guardians.father)}
+                      </span>
+                      <span className="font-semibold text-right clamp-1">{p.guardians.father}</span>
+                    </div>
+                  ) : (
+                    <span className="font-semibold">—</span>
+                  )}
                 </div>
                 <div className="py-2.5 flex items-center justify-between gap-3">
                   <span className="text-xs p-muted shrink-0">Mẹ</span>
-                  <span className="font-semibold text-right clamp-1">{p.guardians?.mother || '—'}</span>
+                  {p.guardians?.mother ? (
+                    <div className="flex items-center gap-2 min-w-0 justify-end">
+                      <span
+                        className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0"
+                        style={{ background: 'var(--p-subtle)', color: 'var(--p-fg)' }}
+                      >
+                        {getTextInitials(p.guardians.mother)}
+                      </span>
+                      <span className="font-semibold text-right clamp-1">{p.guardians.mother}</span>
+                    </div>
+                  ) : (
+                    <span className="font-semibold">—</span>
+                  )}
                 </div>
                 <div className="py-2.5 flex items-start justify-between gap-3">
                   <span className="text-xs p-muted shrink-0 pt-1">Điện thoại</span>
@@ -360,16 +429,21 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             {siblings.length > 0 && (
               <div className="pt-3 space-y-2" style={{ borderTop: '1px solid var(--p-divider)' }}>
                 <div className="text-xs p-muted">Anh / Chị / Em cùng sinh hoạt</div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-2">
                   {siblings.map((sb) => (
                     <button
                       key={sb.id}
                       type="button"
                       onClick={() => onOpenProfile(sb.id)}
-                      className="btn-ghost px-3 py-1 text-xs font-semibold cursor-pointer max-w-full clamp-1"
+                      className={`div-${sb.division} btn-ghost pl-1.5 pr-3 py-1 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer max-w-full`}
                       style={{ border: '1px solid var(--p-border)' }}
                     >
-                      {getDisplayWithSaint(sb)} · {classes.find((c) => c.id === sb.classId)?.name || ''}
+                      <span className="w-6 h-6 rounded-full d-avatar flex items-center justify-center font-bold text-[10px] shrink-0">
+                        {getInitials(sb)}
+                      </span>
+                      <span className="clamp-1">
+                        {getDisplayWithSaint(sb)} · {classes.find((c) => c.id === sb.classId)?.name || ''}
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -492,9 +566,19 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                         key={st.id}
                         type="button"
                         onClick={() => onOpenProfile(st.id)}
-                        className="btn-ghost w-full px-2.5 py-2 text-left text-sm font-semibold flex items-center justify-between gap-2 cursor-pointer"
+                        className={`div-${st.division} btn-ghost w-full px-2 py-2 text-left text-sm font-semibold flex items-center justify-between gap-2.5 cursor-pointer`}
                       >
-                        <span className="clamp-1">{getDisplayWithSaint(st)}</span>
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <span className="w-8 h-8 rounded-full d-avatar flex items-center justify-center font-bold text-xs shrink-0">
+                            {getInitials(st)}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            {st.saintName && (
+                              <div className="text-[11px] p-muted leading-tight clamp-1">{st.saintName}</div>
+                            )}
+                            <div className="text-sm font-semibold leading-snug clamp-1">{getFullName(st)}</div>
+                          </div>
+                        </div>
                         <CaretRight size={15} className="p-muted shrink-0" />
                       </button>
                     ))}

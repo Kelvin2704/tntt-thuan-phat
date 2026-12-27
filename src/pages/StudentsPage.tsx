@@ -120,8 +120,8 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
 
   return (
     <div className="page-enter flex-1 flex flex-col">
-      {/* Compact Search Bar (Header title already in AppHeader) */}
-      <div className="px-4 pb-3">
+      {/* Compact Search Bar with clean breathing room below sticky header */}
+      <div className="px-4 pt-4 pb-3">
         <div className="relative">
           <MagnifyingGlass
             size={17}

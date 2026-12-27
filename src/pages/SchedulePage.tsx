@@ -74,8 +74,8 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
 
   return (
     <div className="page-enter flex-1 flex flex-col pb-28">
-      {/* Compact KPI + Holiday Config Entry */}
-      <div className="px-4 pb-3 space-y-3">
+      {/* Compact KPI + Holiday Config Entry with clean top padding */}
+      <div className="px-4 pt-4 pb-3 space-y-3">
         <section className="p-surface rounded-[20px] p-3.5 p-shadow grid grid-cols-3 text-center">
           <div className="py-0.5">
             <div className="text-lg font-bold tabular-nums" style={{ color: 'var(--p-brand-text)' }}>

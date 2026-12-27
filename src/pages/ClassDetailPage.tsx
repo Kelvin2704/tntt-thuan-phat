@@ -3,7 +3,9 @@ import {
   CaretLeft,
   CaretRight,
   DotsThree,
+  DownloadSimple,
   MagnifyingGlass,
+  UserPlus,
 } from '@phosphor-icons/react';
 import { DIVISIONS, GRADES, PERSON_TYPES } from '../data/constants';
 import type { ParishClass, Person } from '../types/parish';
@@ -21,6 +23,8 @@ interface ClassDetailPageProps {
   search: string;
   onSearchChange: (val: string) => void;
   onBack: () => void;
+  onAddStudent: () => void;
+  onExportClass: () => void;
   onOpenMoreMenu: () => void;
   onOpenProfile: (personId: string) => void;
 }
@@ -31,6 +35,8 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
   search,
   onSearchChange,
   onBack,
+  onAddStudent,
+  onExportClass,
   onOpenMoreMenu,
   onOpenProfile,
 }) => {
@@ -60,10 +66,13 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
 
   return (
     <div className={`div-${cls.division} page-enter flex-1 flex flex-col`}>
-      {/* Standardized Subpage Header: Icon Back + Left Badge | Secondary More */}
-      <div
-        className="sticky top-0 z-20 px-4 pt-4 pb-3 flex items-center justify-between gap-2 backdrop-blur-md"
-        style={{ background: 'color-mix(in srgb, var(--p-canvas) 88%, transparent)' }}
+      {/* Standardized Subpage Header: Icon Back + Plain Left Title | Primary · Secondary · More */}
+      <header
+        className="sticky top-0 z-20 px-4 py-3 flex items-center justify-between gap-2 backdrop-blur-md"
+        style={{
+          background: 'color-mix(in srgb, var(--p-canvas) 90%, transparent)',
+          borderBottom: '1px solid var(--p-divider)',
+        }}
       >
         <div className="flex items-center gap-1.5 min-w-0">
           <button
@@ -75,22 +84,43 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
           >
             <CaretLeft size={21} weight="bold" />
           </button>
-          <span className="d-pill px-3 py-1 rounded-full text-xs font-bold clamp-1">{cls.name}</span>
+          <h1 className="text-lg font-bold tracking-tight clamp-1">{cls.name}</h1>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenMoreMenu}
-          className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer shrink-0"
-          title="Tùy chọn lớp học"
-          aria-label="Tùy chọn lớp học"
-        >
-          <DotsThree size={22} weight="bold" />
-        </button>
-      </div>
+        <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={onAddStudent}
+            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+            style={{ color: 'var(--p-brand-text)' }}
+            title="Thêm thiếu nhi vào lớp"
+            aria-label="Thêm thiếu nhi vào lớp"
+          >
+            <UserPlus size={20} weight="bold" />
+          </button>
+          <button
+            type="button"
+            onClick={onExportClass}
+            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+            title="Tải thẻ QR / Danh sách lớp"
+            aria-label="Tải xuống"
+          >
+            <DownloadSimple size={20} />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenMoreMenu}
+            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+            title="Tùy chọn lớp học"
+            aria-label="Tùy chọn lớp học"
+          >
+            <DotsThree size={22} weight="bold" />
+          </button>
+        </div>
+      </header>
 
-      {/* Class Header Summary Card */}
-      <div className="px-4 pb-3 space-y-3">
+      {/* Class Header Summary Card (Clear breathing room below header) */}
+      <div className="px-4 pt-4 pb-3 space-y-3">
         <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-full d-avatar flex items-center justify-center font-bold text-sm shrink-0">
@@ -100,7 +130,7 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
               <div className="text-xs p-muted clamp-1">
                 {div.shortName} {grade ? `· Khối ${grade.name}` : ''}
               </div>
-              <h1 className="text-lg font-bold leading-snug clamp-1">{cls.name}</h1>
+              <div className="text-base font-bold leading-snug clamp-1">{cls.name}</div>
               <div className="text-xs p-muted mt-0.5 clamp-1">
                 Phòng học: <span className="font-medium" style={{ color: 'var(--p-fg)' }}>{cls.room || 'Chưa cập nhật'}</span>
               </div>
@@ -129,25 +159,28 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
             </div>
           </div>
 
-          {/* Full Names of Assigned GLV / Staff */}
-          <div className="pt-2.5 space-y-1.5" style={{ borderTop: '1px solid var(--p-divider)' }}>
+          {/* Assigned GLV / Staff WITH Avatars */}
+          <div className="pt-2.5 space-y-2" style={{ borderTop: '1px solid var(--p-divider)' }}>
             <div className="text-xs p-muted font-medium">Giáo lý viên phụ trách</div>
             {staff.length ? (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {staff.map((st) => (
                   <button
                     key={st.id}
                     type="button"
                     onClick={() => onOpenProfile(st.id)}
-                    className="btn-ghost px-3 py-1 text-xs font-semibold cursor-pointer max-w-full clamp-1"
+                    className={`div-${st.division} btn-ghost pl-1.5 pr-3 py-1 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer max-w-full`}
                     style={{ border: '1px solid var(--p-border)' }}
                   >
-                    {getDisplayWithSaint(st)}
+                    <span className="w-6 h-6 rounded-full d-avatar flex items-center justify-center font-bold text-[10px] shrink-0">
+                      {getInitials(st)}
+                    </span>
+                    <span className="clamp-1">{getDisplayWithSaint(st)}</span>
                   </button>
                 ))}
               </div>
             ) : (
-              <div className="text-xs p-muted">Chưa phân công — chọn nút ••• để sửa lớp.</div>
+              <div className="text-xs p-muted">Chưa phân công — chọn nút ••• trên đầu trang để sửa lớp.</div>
             )}
           </div>
         </section>
@@ -170,7 +203,7 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
       </div>
 
       {/* Zero-Radius Flat Hairline Student List WITH INITIALS AVATAR */}
-      <div className="flex-1 p-surface pb-28" style={{ borderTop: '1px solid var(--p-divider)' }}>
+      <div className="flex-1 p-surface pb-12" style={{ borderTop: '1px solid var(--p-divider)' }}>
         <div className="class-hdr px-4 py-2 flex items-center justify-between text-xs font-bold">
           <span>Danh sách thiếu nhi</span>
           <span className="tabular-nums">{filtered.length} em</span>

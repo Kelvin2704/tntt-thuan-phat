@@ -56,11 +56,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onPullCloud,
 }) => {
   return (
-    <div className="page-enter flex-1 flex flex-col pb-24">
+    <div className="page-enter flex-1 flex flex-col pb-12">
       {/* Standardized Subpage Header */}
-      <div
-        className="sticky top-0 z-20 px-4 pt-4 pb-3 flex items-center justify-between gap-2 backdrop-blur-md"
-        style={{ background: 'color-mix(in srgb, var(--p-canvas) 88%, transparent)' }}
+      <header
+        className="sticky top-0 z-20 px-4 py-3 flex items-center justify-between gap-2 backdrop-blur-md"
+        style={{
+          background: 'color-mix(in srgb, var(--p-canvas) 90%, transparent)',
+          borderBottom: '1px solid var(--p-divider)',
+        }}
       >
         <div className="flex items-center gap-1.5 min-w-0">
           <button
@@ -74,9 +77,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </button>
           <h1 className="text-lg font-bold tracking-tight clamp-1">Cài đặt</h1>
         </div>
-      </div>
+      </header>
 
-      <div className="px-4 pt-1 space-y-4">
+      <div className="px-4 pt-4 space-y-4">
         {/* Section 1: Google Cloud Storage & Sync */}
         <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3">
           <div className="flex items-center justify-between gap-2">

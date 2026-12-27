@@ -3,7 +3,7 @@ import { Trash } from '@phosphor-icons/react';
 import { BottomSheet } from '../BottomSheet';
 import { DIVISIONS, GRADES, PERSON_TYPES, STUDENT_DIV_CODES } from '../../data/constants';
 import type { ParishClass, Person, StudentDivisionCode } from '../../types/parish';
-import { getDisplayWithSaint } from '../../utils/formatters';
+import { getDisplayWithSaint, getInitials } from '../../utils/formatters';
 
 interface ClassFormSheetProps {
   open: boolean;
@@ -246,15 +246,18 @@ export const ClassFormSheet: React.FC<ClassFormSheetProps> = ({
               {assignableStaff.map((st) => (
                 <label
                   key={st.id}
-                  className="flex items-center gap-2.5 py-1 text-[15px] cursor-pointer select-none"
+                  className={`div-${st.division} flex items-center gap-2.5 py-1 text-[15px] cursor-pointer select-none`}
                 >
                   <input
                     type="checkbox"
-                    className="w-4 h-4"
+                    className="w-4 h-4 shrink-0"
                     checked={selectedStaff.includes(st.id)}
                     onChange={() => toggleStaff(st.id)}
                   />
-                  <span className="font-medium">{getDisplayWithSaint(st)}</span>
+                  <span className="w-7 h-7 rounded-full d-avatar flex items-center justify-center font-bold text-[10px] shrink-0">
+                    {getInitials(st)}
+                  </span>
+                  <span className="font-medium clamp-1">{getDisplayWithSaint(st)}</span>
                 </label>
               ))}
             </div>

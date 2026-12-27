@@ -3,7 +3,7 @@ import { Check, MagnifyingGlass } from '@phosphor-icons/react';
 import { BottomSheet } from '../BottomSheet';
 import { PERSON_TYPES } from '../../data/constants';
 import type { ParishClass, Person } from '../../types/parish';
-import { getFullName, normalizeVi } from '../../utils/formatters';
+import { getFullName, getInitials, normalizeVi } from '../../utils/formatters';
 
 interface AddStudentsToClassSheetProps {
   open: boolean;
@@ -125,7 +125,7 @@ export const AddStudentsToClassSheet: React.FC<AddStudentsToClassSheetProps> = (
                 <div
                   key={p.id}
                   onClick={() => toggle(p.id)}
-                  className="list-row py-3 flex items-center justify-between gap-3 cursor-pointer select-none"
+                  className={`div-${p.division} list-row py-3 flex items-center justify-between gap-3 cursor-pointer select-none`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <span
@@ -137,10 +137,13 @@ export const AddStudentsToClassSheet: React.FC<AddStudentsToClassSheetProps> = (
                     >
                       <Check size={13} weight="bold" />
                     </span>
+                    <div className="w-8 h-8 rounded-full d-avatar flex items-center justify-center font-bold text-[11px] shrink-0">
+                      {getInitials(p)}
+                    </div>
                     <div className="min-w-0 flex-1">
-                      <div className="text-[13px] p-muted leading-tight">{p.saintName || ''}</div>
-                      <div className="text-base font-semibold leading-snug break-words">{getFullName(p)}</div>
-                      <div className="text-sm p-muted">{curCls ? `Đang ở ${curCls.name}` : 'Chưa xếp lớp'}</div>
+                      <div className="text-[12px] p-muted leading-tight clamp-1">{p.saintName || ''}</div>
+                      <div className="text-[15px] font-semibold leading-snug clamp-1">{getFullName(p)}</div>
+                      <div className="text-xs p-muted clamp-1">{curCls ? `Đang ở ${curCls.name}` : 'Chưa xếp lớp'}</div>
                     </div>
                   </div>
                 </div>

@@ -11,7 +11,7 @@ import {
 import { BrandLogo } from '../components/BrandLogo';
 import { DIVISIONS, PERSON_TYPES, STUDENT_DIV_CODES } from '../data/constants';
 import type { DivisionCode, ParishClass, Person } from '../types/parish';
-import { analyzeProfile, getFullName } from '../utils/formatters';
+import { analyzeProfile, getFullName, getInitials } from '../utils/formatters';
 
 interface HomePageProps {
   classes: ParishClass[];
@@ -51,7 +51,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   if (isEmpty) {
     return (
-      <div className="page-enter px-4 pb-28 space-y-4">
+      <div className="page-enter px-4 pt-4 pb-28 space-y-4">
         <section className="p-surface rounded-[24px] p-5 p-shadow text-center space-y-4">
           <div className="flex justify-center">
             <BrandLogo size={76} className="shadow-md ring-2 ring-black/5 dark:ring-white/10" />
@@ -144,7 +144,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const sampleStudent = students.find((s) => s.classId === spotlightClass?.id) || students[0];
 
   return (
-    <div className="page-enter px-4 pb-28 space-y-4">
+    <div className="page-enter px-4 pt-4 pb-28 space-y-4">
       {/* KPI Summary Card */}
       <section className="p-surface rounded-[22px] p-4 p-shadow grid grid-cols-3 text-center">
         <button type="button" onClick={() => onGoClasses('ALL')} className="cursor-pointer py-1">
@@ -277,14 +277,16 @@ export const HomePage: React.FC<HomePageProps> = ({
             <button
               type="button"
               onClick={() => onOpenProfile(sampleStudent.id)}
-              className="btn-ghost p-3 text-left flex items-center justify-between gap-2 cursor-pointer"
+              className={`div-${sampleStudent.division} btn-ghost p-3 text-left flex items-center justify-between gap-2 cursor-pointer`}
               style={{ border: '1px solid var(--p-border)', borderRadius: 16 }}
             >
-              <div className="flex items-center gap-2 min-w-0">
-                <UsersThree size={18} style={{ color: 'var(--p-brand-text)' }} className="shrink-0" />
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-full d-avatar flex items-center justify-center font-bold text-[11px] shrink-0">
+                  {getInitials(sampleStudent)}
+                </div>
                 <div className="min-w-0">
                   <div className="text-sm font-bold clamp-1">{getFullName(sampleStudent)}</div>
-                  <div className="text-xs p-muted font-mono clamp-1">{sampleStudent.userId}</div>
+                  <div className="text-xs p-muted clamp-1">{sampleStudent.saintName || sampleStudent.userId}</div>
                 </div>
               </div>
               <CaretRight size={15} className="p-muted shrink-0" />

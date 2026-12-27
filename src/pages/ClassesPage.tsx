@@ -7,7 +7,7 @@ import {
 } from '@phosphor-icons/react';
 import { DIVISIONS, GRADES, PERSON_TYPES, STUDENT_DIV_TABS } from '../data/constants';
 import type { DivisionCode, ParishClass, Person } from '../types/parish';
-import { getDisplayWithSaint, normalizeVi } from '../utils/formatters';
+import { getDisplayWithSaint, getInitials, normalizeVi } from '../utils/formatters';
 
 interface ClassesPageProps {
   classes: ParishClass[];
@@ -64,8 +64,8 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
 
   return (
     <div className="page-enter flex-1 flex flex-col">
-      {/* Compact Search Bar (Header title already in AppHeader) */}
-      <div className="px-4 pb-3">
+      {/* Compact Search Bar with clean spacing below sticky header */}
+      <div className="px-4 pt-4 pb-3">
         <div className="relative">
           <MagnifyingGlass
             size={17}
@@ -178,9 +178,23 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
                           </div>
                           <div className="min-w-0 flex-1">
                             <div className="text-[15px] font-semibold leading-snug clamp-1">{cls.name}</div>
-                            <div className="text-xs p-muted clamp-1 mt-0.5">
-                              {staffNames || 'Chưa phân công GLV'}
-                            </div>
+                            {staff.length > 0 ? (
+                              <div className="flex items-center gap-1.5 mt-1 min-w-0">
+                                <div className="flex -space-x-1.5 shrink-0">
+                                  {staff.slice(0, 3).map((st) => (
+                                    <span
+                                      key={st.id}
+                                      className={`div-${st.division} w-5 h-5 rounded-full d-avatar flex items-center justify-center text-[9px] font-bold ring-1 ring-white dark:ring-black`}
+                                    >
+                                      {getInitials(st)}
+                                    </span>
+                                  ))}
+                                </div>
+                                <span className="text-xs p-muted clamp-1">{staffNames}</span>
+                              </div>
+                            ) : (
+                              <div className="text-xs p-muted clamp-1 mt-0.5">Chưa phân công GLV</div>
+                            )}
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">

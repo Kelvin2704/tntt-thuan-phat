@@ -65,9 +65,12 @@ export const StaffPage: React.FC<StaffPageProps> = ({
   return (
     <div className="page-enter flex-1 flex flex-col">
       {/* Standardized Subpage Header */}
-      <div
-        className="sticky top-0 z-20 px-4 pt-4 pb-3 flex items-center justify-between gap-2 backdrop-blur-md"
-        style={{ background: 'color-mix(in srgb, var(--p-canvas) 88%, transparent)' }}
+      <header
+        className="sticky top-0 z-20 px-4 py-3 flex items-center justify-between gap-2 backdrop-blur-md"
+        style={{
+          background: 'color-mix(in srgb, var(--p-canvas) 90%, transparent)',
+          borderBottom: '1px solid var(--p-divider)',
+        }}
       >
         <div className="flex items-center gap-1.5 min-w-0">
           <button
@@ -91,9 +94,9 @@ export const StaffPage: React.FC<StaffPageProps> = ({
         >
           <Plus size={20} weight="bold" />
         </button>
-      </div>
+      </header>
 
-      <div className="px-4 pb-3">
+      <div className="px-4 pt-4 pb-3">
         <div className="relative">
           <MagnifyingGlass
             size={17}

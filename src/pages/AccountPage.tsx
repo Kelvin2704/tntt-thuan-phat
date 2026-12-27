@@ -18,13 +18,14 @@ import { getStandaloneSignInUrl, isEmbeddedWebview } from '../lib/firebase';
 import type { ParishClass, Person, UserAccountProfile } from '../types/parish';
 import { getDisplayWithSaint } from '../utils/formatters';
 
-/* 1. Main Account Tab Page */
+/* 1. Account Subpage (opened from Account Avatar in top Header) */
 interface AccountPageProps {
   userAccount: UserAccountProfile | null;
   authLoading: boolean;
   authNotice: { message: string; showExternalLink?: boolean } | null;
   classes: ParishClass[];
   people: Person[];
+  onBack: () => void;
   onSignInGoogle: () => void;
   onSignOut: () => void;
   onOpenAccountProfile: () => void;
@@ -40,6 +41,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
   authNotice,
   classes,
   people,
+  onBack,
   onSignInGoogle,
   onSignOut,
   onOpenAccountProfile,
@@ -55,7 +57,41 @@ export const AccountPage: React.FC<AccountPageProps> = ({
   const embedded = isEmbeddedWebview();
 
   return (
-    <div className="page-enter px-4 pb-28 space-y-4">
+    <div className="page-enter flex-1 flex flex-col pb-12">
+      {/* Standardized Subpage Header */}
+      <header
+        className="sticky top-0 z-20 px-4 py-3 flex items-center justify-between gap-2 backdrop-blur-md"
+        style={{
+          background: 'color-mix(in srgb, var(--p-canvas) 90%, transparent)',
+          borderBottom: '1px solid var(--p-divider)',
+        }}
+      >
+        <div className="flex items-center gap-1.5 min-w-0">
+          <button
+            type="button"
+            onClick={onBack}
+            className="btn-ghost w-9 h-9 -ml-1.5 flex items-center justify-center cursor-pointer shrink-0"
+            title="Quay lại"
+            aria-label="Quay lại"
+          >
+            <CaretLeft size={21} weight="bold" />
+          </button>
+          <h1 className="text-lg font-bold tracking-tight clamp-1">Tài khoản</h1>
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer shrink-0"
+          style={{ color: 'var(--p-brand-text)' }}
+          title="Cài đặt"
+          aria-label="Cài đặt"
+        >
+          <GearSix size={20} weight="bold" />
+        </button>
+      </header>
+
+      <div className="px-4 pt-4 space-y-4">
       {/* Google Cloud Account Hero Card */}
       <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3.5">
         {userAccount ? (
@@ -239,6 +275,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
           </button>
         </div>
       )}
+      </div>
     </div>
   );
 };
@@ -269,6 +306,7 @@ export const AccountProfileSubpage: React.FC<AccountProfileSubpageProps> = ({
   const [linkedStaffId, setLinkedStaffId] = useState(source.linkedStaffId || '');
 
   const staffList = people.filter((p) => PERSON_TYPES[p.personType].isStaff);
+  const initials = (displayName || source.displayName || 'TK').trim().slice(0, 2).toUpperCase();
 
   useEffect(() => {
     setDisplayName(source.displayName || '');
@@ -290,12 +328,16 @@ export const AccountProfileSubpage: React.FC<AccountProfileSubpageProps> = ({
   };
 
   return (
-    <div className="page-enter flex-1 flex flex-col pb-24">
-      <div
-        className="sticky top-0 z-20 px-4 pt-4 pb-3 flex items-center justify-between gap-2 backdrop-blur-md"
-        style={{ background: 'color-mix(in srgb, var(--p-canvas) 88%, transparent)' }}
+    <div className="page-enter flex-1 flex flex-col pb-12">
+      {/* User Subpage Header: Icon Back + User Avatar + Saint Name & Display Name */}
+      <header
+        className="sticky top-0 z-20 px-4 py-2.5 flex items-center justify-between gap-2 backdrop-blur-md"
+        style={{
+          background: 'color-mix(in srgb, var(--p-canvas) 90%, transparent)',
+          borderBottom: '1px solid var(--p-divider)',
+        }}
       >
-        <div className="flex items-center gap-1.5 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <button
             type="button"
             onClick={onBack}
@@ -305,11 +347,30 @@ export const AccountProfileSubpage: React.FC<AccountProfileSubpageProps> = ({
           >
             <CaretLeft size={21} weight="bold" />
           </button>
-          <h1 className="text-lg font-bold tracking-tight clamp-1">Thông tin tài khoản</h1>
+          {userAccount?.photoURL ? (
+            <img
+              src={userAccount.photoURL}
+              alt={displayName || 'Tài khoản'}
+              className="w-9 h-9 rounded-full object-cover shrink-0 ring-1 ring-black/10"
+            />
+          ) : (
+            <div
+              className="w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shrink-0"
+              style={{ background: 'var(--p-brand-soft)', color: 'var(--p-brand-text)' }}
+            >
+              {initials}
+            </div>
+          )}
+          <div className="min-w-0 flex-1">
+            {saintName && <div className="text-[11px] p-muted leading-tight clamp-1">{saintName}</div>}
+            <h1 className="text-[15px] font-bold tracking-tight leading-tight clamp-1">
+              {displayName || 'Thông tin tài khoản'}
+            </h1>
+          </div>
         </div>
-      </div>
+      </header>
 
-      <div className="px-4 pt-1 space-y-4">
+      <div className="px-4 pt-4 space-y-4">
         {!userAccount && (
           <section className="p-surface rounded-[20px] p-4 p-shadow flex items-center justify-between gap-3">
             <div className="min-w-0">
@@ -396,10 +457,13 @@ export const AccountClassesSubpage: React.FC<AccountClassesSubpageProps> = ({
   const assignedClasses = classes.filter((c) => assignedClassIds.includes(c.id));
 
   return (
-    <div className="page-enter flex-1 flex flex-col pb-24">
-      <div
-        className="sticky top-0 z-20 px-4 pt-4 pb-3 flex items-center justify-between gap-2 backdrop-blur-md"
-        style={{ background: 'color-mix(in srgb, var(--p-canvas) 88%, transparent)' }}
+    <div className="page-enter flex-1 flex flex-col pb-12">
+      <header
+        className="sticky top-0 z-20 px-4 py-3 flex items-center justify-between gap-2 backdrop-blur-md"
+        style={{
+          background: 'color-mix(in srgb, var(--p-canvas) 90%, transparent)',
+          borderBottom: '1px solid var(--p-divider)',
+        }}
       >
         <div className="flex items-center gap-1.5 min-w-0">
           <button
@@ -413,13 +477,15 @@ export const AccountClassesSubpage: React.FC<AccountClassesSubpageProps> = ({
           </button>
           <h1 className="text-lg font-bold tracking-tight clamp-1">Lớp đang phụ trách</h1>
         </div>
-        <span className="st-pill st-info shrink-0">{assignedClasses.length} lớp</span>
-      </div>
+      </header>
 
-      <div className="px-4 pt-1 space-y-4">
+      <div className="px-4 pt-4 space-y-4">
         {/* Quick Access to Assigned Classes */}
         <section className="p-surface rounded-[22px] p-4 p-shadow space-y-2.5">
-          <h2 className="text-sm font-bold uppercase tracking-wider p-muted">Truy cập nhanh lớp của bạn</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold uppercase tracking-wider p-muted">Truy cập nhanh lớp của bạn</h2>
+            <span className="st-pill st-info shrink-0">{assignedClasses.length} lớp</span>
+          </div>
           {assignedClasses.length === 0 ? (
             <p className="text-sm p-muted">Chưa chọn lớp phụ trách. Hãy chọn các lớp bên dưới.</p>
           ) : (

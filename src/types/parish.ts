@@ -17,7 +17,7 @@ export type PersonType =
 
 export type StaffTabKey = 'ALL' | 'PRIEST' | 'RELIGIOUS_SISTER' | 'SEMINARIAN' | 'CATECHIST_ALL';
 
-export type AppTab = 'home' | 'classes' | 'students' | 'schedule' | 'account';
+export type AppTab = 'home' | 'classes' | 'students' | 'schedule';
 
 export type SubView =
   | null
@@ -26,6 +26,7 @@ export type SubView =
   | { type: 'staff' }
   | { type: 'holidays' }
   | { type: 'settings' }
+  | { type: 'account' }
   | { type: 'accountProfile' }
   | { type: 'accountClasses' };
 
