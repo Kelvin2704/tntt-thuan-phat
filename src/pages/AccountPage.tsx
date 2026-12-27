@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowSquareOut,
   Books,
@@ -11,13 +11,16 @@ import {
   GoogleLogo,
   House,
   IdentificationBadge,
+  MagnifyingGlass,
   SignOut,
   UserCircle,
 } from '@phosphor-icons/react';
+import { ConfirmSheet } from '../components/ConfirmSheet';
+import { SearchableSelect } from '../components/SearchableSelect';
 import { DIVISIONS, PERSON_TYPES } from '../data/constants';
 import { getStandaloneSignInUrl, isEmbeddedWebview } from '../lib/firebase';
 import type { ParishClass, Person, UserAccountProfile } from '../types/parish';
-import { getDisplayWithSaint } from '../utils/formatters';
+import { getDisplayWithSaint, getInitials, normalizeVi } from '../utils/formatters';
 
 /* 1. Account Subpage (opened from Account Avatar in top Header) */
 interface AccountPageProps {
@@ -318,9 +321,30 @@ export const AccountProfileSubpage: React.FC<AccountProfileSubpageProps> = ({
   const [saintName, setSaintName] = useState(source.saintName || '');
   const [roleTitle, setRoleTitle] = useState(source.roleTitle || '');
   const [phone, setPhone] = useState(source.phone || '');
+  const [dob, setDob] = useState(source.dob || '');
+  const [address, setAddress] = useState(source.address || '');
+  const [activeFrom, setActiveFrom] = useState(source.activeFrom || '');
   const [linkedStaffId, setLinkedStaffId] = useState(source.linkedStaffId || '');
+  const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
+  const [confirmExitOpen, setConfirmExitOpen] = useState(false);
 
-  const staffList = people.filter((p) => PERSON_TYPES[p.personType].isStaff);
+  const staffList = useMemo(
+    () => people.filter((p) => PERSON_TYPES[p.personType].isStaff),
+    [people],
+  );
+  const staffOptions = useMemo(
+    () =>
+      staffList.map((st) => ({
+        value: st.id,
+        label: getDisplayWithSaint(st),
+        subtitle: `${PERSON_TYPES[st.personType].label} · ${st.userId}`,
+        avatarText: getInitials(st),
+        divClass: `div-${st.division}`,
+        keywords: `${st.userId} ${st.roleTitle || ''}`,
+      })),
+    [staffList],
+  );
+
   const initials = (displayName || source.displayName || 'TK').trim().slice(0, 2).toUpperCase();
   const [scrolled, setScrolled] = useState(false);
 
@@ -336,18 +360,58 @@ export const AccountProfileSubpage: React.FC<AccountProfileSubpageProps> = ({
     setSaintName(source.saintName || '');
     setRoleTitle(source.roleTitle || '');
     setPhone(source.phone || '');
+    setDob(source.dob || '');
+    setAddress(source.address || '');
+    setActiveFrom(source.activeFrom || '');
     setLinkedStaffId(source.linkedStaffId || '');
-  }, [source.displayName, source.saintName, source.roleTitle, source.phone, source.linkedStaffId]);
+  }, [
+    source.displayName,
+    source.saintName,
+    source.roleTitle,
+    source.phone,
+    source.dob,
+    source.address,
+    source.activeFrom,
+    source.linkedStaffId,
+  ]);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const isDirty =
+    displayName.trim() !== (source.displayName || '').trim() ||
+    saintName.trim() !== (source.saintName || '').trim() ||
+    roleTitle.trim() !== (source.roleTitle || '').trim() ||
+    phone.trim() !== (source.phone || '').trim() ||
+    dob.trim() !== (source.dob || '').trim() ||
+    address.trim() !== (source.address || '').trim() ||
+    activeFrom.trim() !== (source.activeFrom || '').trim() ||
+    linkedStaffId !== (source.linkedStaffId || '');
+
+  const commitSave = () => {
+    setConfirmSaveOpen(false);
+    setConfirmExitOpen(false);
     onSaveProfile({
       displayName: displayName.trim(),
       saintName: saintName.trim(),
       roleTitle: roleTitle.trim(),
       phone: phone.trim(),
+      dob: dob.trim(),
+      address: address.trim(),
+      activeFrom: activeFrom.trim(),
       linkedStaffId,
     });
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isDirty) {
+      commitSave();
+      return;
+    }
+    setConfirmSaveOpen(true);
+  };
+
+  const handleBackTap = () => {
+    if (isDirty) setConfirmExitOpen(true);
+    else onBack();
   };
 
   return (
@@ -363,7 +427,7 @@ export const AccountProfileSubpage: React.FC<AccountProfileSubpageProps> = ({
         <div className="flex items-center gap-1 min-w-0 flex-1">
           <button
             type="button"
-            onClick={onBack}
+            onClick={handleBackTap}
             className="btn-ghost w-9 h-9 -ml-1.5 flex items-center justify-center cursor-pointer shrink-0"
             title="Quay lại"
             aria-label="Quay lại"
@@ -440,60 +504,128 @@ export const AccountProfileSubpage: React.FC<AccountProfileSubpageProps> = ({
 
         <form onSubmit={handleSubmit} className="p-surface rounded-[22px] p-4 p-shadow space-y-3.5 text-sm">
           {userAccount && (
-            <div className="pb-2" style={{ borderBottom: '1px solid var(--p-divider)' }}>
-              <div className="text-xs p-muted">Email Google</div>
-              <div className="text-[15px] font-semibold mt-0.5 clamp-1">{userAccount.email}</div>
+            <div className="pb-2.5 flex items-center gap-3" style={{ borderBottom: '1px solid var(--p-divider)' }}>
+              {userAccount.photoURL ? (
+                <img
+                  src={userAccount.photoURL}
+                  alt={userAccount.displayName}
+                  className="w-11 h-11 rounded-full object-cover shrink-0 ring-1 ring-black/10"
+                />
+              ) : (
+                <div
+                  className="w-11 h-11 rounded-full flex items-center justify-center font-bold text-sm shrink-0"
+                  style={{ background: 'var(--p-brand-soft)', color: 'var(--p-brand-text)' }}
+                >
+                  {initials}
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="text-xs p-muted">Tài khoản Google (đồng bộ tự động)</div>
+                <div className="text-[14.5px] font-semibold mt-0.5 clamp-1">{userAccount.email}</div>
+              </div>
             </div>
           )}
 
-          <div>
-            <label className="block p-muted mb-1">Tên Thánh</label>
-            <input value={saintName} onChange={(e) => setSaintName(e.target.value)} placeholder="Giuse, Maria..." className="p-input" />
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block p-muted mb-1">Tên Thánh</label>
+              <input value={saintName} onChange={(e) => setSaintName(e.target.value)} placeholder="Giuse, Maria..." className="p-input" />
+            </div>
+            <div>
+              <label className="block p-muted mb-1">Ngày sinh</label>
+              <input value={dob} onChange={(e) => setDob(e.target.value)} placeholder="DD/MM/YYYY" className="p-input" />
+            </div>
           </div>
+
           <div>
-            <label className="block p-muted mb-1">Họ &amp; Tên hiển thị</label>
-            <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Nguyễn Minh Khang" className="p-input" />
+            <label className="block p-muted mb-1">Họ &amp; Tên hiển thị *</label>
+            <input required value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Nguyễn Minh Khang" className="p-input" />
           </div>
-          <div>
-            <label className="block p-muted mb-1">Chức vụ / Vai trò</label>
-            <input value={roleTitle} onChange={(e) => setRoleTitle(e.target.value)} placeholder="Huynh Trưởng / Giáo Lý Viên" className="p-input" />
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block p-muted mb-1">Chức vụ / Vai trò</label>
+              <input value={roleTitle} onChange={(e) => setRoleTitle(e.target.value)} placeholder="Huynh Trưởng / GLV" className="p-input" />
+            </div>
+            <div>
+              <label className="block p-muted mb-1">Phục vụ từ</label>
+              <input value={activeFrom} onChange={(e) => setActiveFrom(e.target.value)} placeholder="09/2023" className="p-input" />
+            </div>
           </div>
+
           <div>
             <label className="block p-muted mb-1">Số điện thoại</label>
             <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="090xxxxxxx" className="p-input font-mono" />
           </div>
 
-          {staffList.length > 0 && (
+          <div>
+            <label className="block p-muted mb-1">Địa chỉ liên hệ</label>
+            <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Số nhà, đường, phường..." className="p-input" />
+          </div>
+
+          {staffOptions.length > 0 && (
             <div>
               <label className="block p-muted mb-1">Liên kết hồ sơ nhân sự (tùy chọn)</label>
-              <select value={linkedStaffId} onChange={(e) => setLinkedStaffId(e.target.value)} className="p-input">
-                <option value="">Không liên kết</option>
-                {staffList.map((st) => (
-                  <option key={st.id} value={st.id}>
-                    {getDisplayWithSaint(st)} ({st.userId})
-                  </option>
-                ))}
-              </select>
+              <SearchableSelect
+                mode="single"
+                value={linkedStaffId}
+                onChange={setLinkedStaffId}
+                options={staffOptions}
+                allowClear
+                clearLabel="Tự động đồng bộ từ tài khoản này"
+                placeholder="Gõ tên hoặc mã nhân sự để liên kết..."
+              />
             </div>
           )}
 
-          <button type="submit" className="btn-primary w-full py-3 text-[15px] font-semibold cursor-pointer mt-2">
-            Lưu thông tin tài khoản
+          <button
+            type="submit"
+            className={`btn-primary w-full py-3 text-[15px] font-semibold cursor-pointer mt-2 ${
+              !isDirty ? 'opacity-80' : ''
+            }`}
+          >
+            {isDirty ? 'Lưu thông tin tài khoản' : 'Đã lưu thông tin'}
           </button>
         </form>
       </div>
+
+      <ConfirmSheet
+        open={confirmSaveOpen}
+        onClose={() => setConfirmSaveOpen(false)}
+        variant="primary"
+        title="Xác nhận cập nhật tài khoản?"
+        description="Thông tin bổ sung (Tên Thánh, chức vụ, SĐT, địa chỉ...) sẽ được lưu và đồng bộ vào hồ sơ giáo lý viên phụ trách của bạn."
+        confirmLabel="Xác nhận lưu"
+        onConfirm={commitSave}
+      />
+
+      <ConfirmSheet
+        open={confirmExitOpen}
+        onClose={() => setConfirmExitOpen(false)}
+        variant="unsaved"
+        title="Bạn có thay đổi chưa lưu"
+        description="Thông tin tài khoản bạn vừa chỉnh sửa chưa được lưu lại. Bạn muốn lưu trước khi rời trang?"
+        onConfirm={() => {
+          commitSave();
+          onBack();
+        }}
+        onDiscard={() => {
+          setConfirmExitOpen(false);
+          onBack();
+        }}
+      />
     </div>
   );
 };
 
-/* 3. Subpage: Lớp đang phụ trách */
+/* 3. Subpage: Lớp đang phụ trách (Explicit Save + Live Sync to Class Staff Roster!) */
 interface AccountClassesSubpageProps {
   assignedClassIds: string[];
   classes: ParishClass[];
   people: Person[];
   onBack: () => void;
   onGoHome?: () => void;
-  onToggleAssignedClass: (classId: string) => void;
+  onSaveAssignedClasses: (nextClassIds: string[]) => void;
   onOpenClassDetail: (classId: string) => void;
 }
 
@@ -503,14 +635,56 @@ export const AccountClassesSubpage: React.FC<AccountClassesSubpageProps> = ({
   people,
   onBack,
   onGoHome,
-  onToggleAssignedClass,
+  onSaveAssignedClasses,
   onOpenClassDetail,
 }) => {
+  const [draftIds, setDraftIds] = useState<string[]>(assignedClassIds);
+  const [search, setSearch] = useState('');
+  const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
+  const [confirmExitOpen, setConfirmExitOpen] = useState(false);
+
+  useEffect(() => {
+    setDraftIds(assignedClassIds);
+  }, [assignedClassIds]);
+
   const students = people.filter((p) => !PERSON_TYPES[p.personType].isStaff);
-  const assignedClasses = classes.filter((c) => assignedClassIds.includes(c.id));
+
+  const isDirty = useMemo(() => {
+    if (draftIds.length !== assignedClassIds.length) return true;
+    const savedSet = new Set(assignedClassIds);
+    return draftIds.some((id) => !savedSet.has(id));
+  }, [draftIds, assignedClassIds]);
+
+  const toggleDraft = (cid: string) => {
+    setDraftIds((prev) => (prev.includes(cid) ? prev.filter((id) => id !== cid) : [...prev, cid]));
+  };
+
+  const assignedClasses = useMemo(
+    () => classes.filter((c) => draftIds.includes(c.id)),
+    [classes, draftIds],
+  );
+
+  const filteredClasses = useMemo(() => {
+    const q = normalizeVi(search);
+    if (!q) return classes;
+    return classes.filter((c) =>
+      normalizeVi(`${c.name} ${DIVISIONS[c.division].shortName} ${c.room || ''}`).includes(q),
+    );
+  }, [classes, search]);
+
+  const commitSave = () => {
+    setConfirmSaveOpen(false);
+    setConfirmExitOpen(false);
+    onSaveAssignedClasses(draftIds);
+  };
+
+  const handleBackTap = () => {
+    if (isDirty) setConfirmExitOpen(true);
+    else onBack();
+  };
 
   return (
-    <div className="page-enter flex-1 flex flex-col pb-12">
+    <div className="page-enter flex-1 flex flex-col pb-24">
       <header
         className="sticky top-0 z-20 px-4 py-3 flex items-center justify-between gap-2 backdrop-blur-md"
         style={{
@@ -521,7 +695,7 @@ export const AccountClassesSubpage: React.FC<AccountClassesSubpageProps> = ({
         <div className="flex items-center gap-1 min-w-0">
           <button
             type="button"
-            onClick={onBack}
+            onClick={handleBackTap}
             className="btn-ghost w-9 h-9 -ml-1.5 flex items-center justify-center cursor-pointer shrink-0"
             title="Quay lại"
             aria-label="Quay lại"
@@ -541,17 +715,30 @@ export const AccountClassesSubpage: React.FC<AccountClassesSubpageProps> = ({
           )}
           <h1 className="text-lg font-bold tracking-tight clamp-1">Lớp đang phụ trách</h1>
         </div>
+        {isDirty && (
+          <button
+            type="button"
+            onClick={() => setConfirmSaveOpen(true)}
+            className="btn-primary px-3.5 py-1.5 text-xs font-bold shrink-0 cursor-pointer"
+          >
+            Lưu ({draftIds.length})
+          </button>
+        )}
       </header>
 
       <div className="px-4 pt-4 space-y-4">
         {/* Quick Access to Assigned Classes */}
         <section className="p-surface rounded-[22px] p-4 p-shadow space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-bold uppercase tracking-wider p-muted">Truy cập nhanh lớp của bạn</h2>
-            <span className="st-pill st-info shrink-0">{assignedClasses.length} lớp</span>
+            <h2 className="text-sm font-bold uppercase tracking-wider p-muted">Lớp bạn phụ trách</h2>
+            <span className={`st-pill ${isDirty ? 'st-warning' : 'st-info'} shrink-0`}>
+              {assignedClasses.length} lớp{isDirty ? ' · Chưa lưu' : ''}
+            </span>
           </div>
           {assignedClasses.length === 0 ? (
-            <p className="text-sm p-muted">Chưa chọn lớp phụ trách. Hãy chọn các lớp bên dưới.</p>
+            <p className="text-sm p-muted">
+              Chưa chọn lớp nào. Hãy tìm và chọn các lớp bên dưới rồi bấm <strong>Lưu phân công lớp</strong> để tự động gắn tên bạn vào danh sách GLV phụ trách.
+            </p>
           ) : (
             <div className="p-divider">
               {assignedClasses.map((cls) => {
@@ -582,20 +769,42 @@ export const AccountClassesSubpage: React.FC<AccountClassesSubpageProps> = ({
           )}
         </section>
 
-        {/* 3-Column Chip Grid to Select/Unselect Assigned Classes */}
+        {/* Searchable Class Picker + Explicit Save Button */}
         <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3">
-          <h2 className="text-sm font-bold uppercase tracking-wider p-muted">Chọn lớp phụ trách</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold uppercase tracking-wider p-muted">Chọn lớp phụ trách</h2>
+            <span className="text-xs p-muted tabular-nums">{filteredClasses.length} lớp</span>
+          </div>
+
+          {classes.length > 0 && (
+            <div className="relative">
+              <MagnifyingGlass
+                size={16}
+                className="p-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Tìm tên lớp hoặc ngành..."
+                className="p-input pl-9 rounded-full"
+              />
+            </div>
+          )}
+
           {classes.length === 0 ? (
             <p className="text-sm p-muted">Chưa có danh sách lớp. Vào Cài đặt để nạp dữ liệu mẫu hoặc nhập lớp mới.</p>
+          ) : filteredClasses.length === 0 ? (
+            <p className="text-sm p-muted text-center py-4">Không tìm thấy lớp phù hợp.</p>
           ) : (
             <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-              {classes.map((cls) => {
-                const active = assignedClassIds.includes(cls.id);
+              {filteredClasses.map((cls) => {
+                const active = draftIds.includes(cls.id);
                 return (
                   <button
                     key={cls.id}
                     type="button"
-                    onClick={() => onToggleAssignedClass(cls.id)}
+                    onClick={() => toggleDraft(cls.id)}
                     className={`div-${cls.division} filter-grid-chip ${active ? 'is-active' : ''}`}
                   >
                     {active && <Check size={13} weight="bold" className="shrink-0" />}
@@ -605,8 +814,49 @@ export const AccountClassesSubpage: React.FC<AccountClassesSubpageProps> = ({
               })}
             </div>
           )}
+
+          <div className="pt-2" style={{ borderTop: '1px solid var(--p-divider)' }}>
+            <button
+              type="button"
+              disabled={!isDirty}
+              onClick={() => setConfirmSaveOpen(true)}
+              className={`btn-primary w-full py-3 text-[15px] font-semibold cursor-pointer ${
+                !isDirty ? 'opacity-45 pointer-events-none' : ''
+              }`}
+            >
+              {isDirty
+                ? `Lưu phân công (${draftIds.length} lớp)`
+                : 'Đã đồng bộ phân công lớp'}
+            </button>
+          </div>
         </section>
       </div>
+
+      <ConfirmSheet
+        open={confirmSaveOpen}
+        onClose={() => setConfirmSaveOpen(false)}
+        variant="primary"
+        title="Xác nhận lưu phân công lớp?"
+        description={`Tài khoản của bạn sẽ được gắn trực tiếp vào mục Giáo lý viên phụ trách của ${draftIds.length} lớp đã chọn.`}
+        confirmLabel="Xác nhận lưu"
+        onConfirm={commitSave}
+      />
+
+      <ConfirmSheet
+        open={confirmExitOpen}
+        onClose={() => setConfirmExitOpen(false)}
+        variant="unsaved"
+        title="Bạn có thay đổi phân công chưa lưu"
+        description="Danh sách lớp phụ trách vừa thay đổi chưa được lưu lại. Bạn có muốn lưu và đồng bộ vào các lớp ngay bây giờ?"
+        onConfirm={() => {
+          commitSave();
+          onBack();
+        }}
+        onDiscard={() => {
+          setConfirmExitOpen(false);
+          onBack();
+        }}
+      />
     </div>
   );
 };

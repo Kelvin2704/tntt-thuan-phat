@@ -192,6 +192,9 @@ export interface UserAccountProfile {
   saintName: string;
   roleTitle: string;
   phone: string;
+  dob?: string;
+  address?: string;
+  activeFrom?: string;
   linkedStaffId: string;
   assignedClassIds: string[];
 }

@@ -7,6 +7,7 @@ import {
   UploadSimple,
 } from '@phosphor-icons/react';
 import { BottomSheet } from '../BottomSheet';
+import { SearchableSelect } from '../SearchableSelect';
 import { DIVISIONS, GRADES, STUDENT_DIV_CODES } from '../../data/constants';
 import type { EnrichedImportData, ParishClass, Person, StudentDivisionCode } from '../../types/parish';
 import {
@@ -287,12 +288,28 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
   const updateCount = preview.studentPreview.length - newCount;
   const divGrades = GRADES.filter((g) => g.division === division);
 
+  const targetClassOptions = [
+    {
+      value: 'NEW',
+      label: `+ Tạo lớp mới: ${className || 'Lớp mới'}`,
+      subtitle: 'Tự động tạo lớp mới theo thông tin nhận diện',
+    },
+    ...classes.map((c) => ({
+      value: c.id,
+      label: c.name,
+      subtitle: DIVISIONS[c.division].shortName,
+      avatarText: c.short,
+      divClass: `div-${c.division}`,
+    })),
+  ];
+
   return (
     <BottomSheet
       open={open}
       onClose={onClose}
+      onBack={() => setPreview(null)}
       title="Xem trước dữ liệu nhập"
-      subtitle={preview.sourceFile}
+      subtitle={`Bước 2/2 · ${preview.sourceFile}`}
       footer={
         <div className="grid grid-cols-2 gap-2.5">
           <button
@@ -300,7 +317,7 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
             onClick={() => setPreview(null)}
             className="btn-ghost w-full py-3 text-[15px] font-semibold cursor-pointer"
           >
-            Chọn lại
+            Quay lại
           </button>
           <button
             type="button"
@@ -326,14 +343,13 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
           <div className="font-bold uppercase tracking-wider p-muted text-[13px]">1. Thông tin lớp nhận diện</div>
           <div>
             <label className="block p-muted mb-1.5">Đưa vào lớp</label>
-            <select value={targetClassId} onChange={(e) => setTargetClassId(e.target.value)} className="p-input">
-              <option value="NEW">+ Tạo lớp mới: {className}</option>
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  Cập nhật lớp sẵn có: {c.name}
-                </option>
-              ))}
-            </select>
+            <SearchableSelect
+              mode="single"
+              value={targetClassId}
+              onChange={setTargetClassId}
+              options={targetClassOptions}
+              placeholder="Gõ tìm lớp hoặc tạo mới..."
+            />
           </div>
 
           {targetClassId === 'NEW' && (

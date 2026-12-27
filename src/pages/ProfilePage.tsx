@@ -15,6 +15,7 @@ import {
   GraduationCap,
   House,
   Info,
+  MagnifyingGlass,
   PencilSimple,
   Phone,
   QrCode,
@@ -57,6 +58,7 @@ import {
   getFullName,
   getInitials,
   isValidPhone,
+  normalizeVi,
 } from '../utils/formatters';
 
 function getTextInitials(name?: string): string {
@@ -125,6 +127,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   const [scrolled, setScrolled] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [peerSearch, setPeerSearch] = useState('');
   const [switchAnim, setSwitchAnim] = useState<{ key: number; dir: 'next' | 'prev' | 'fade' }>({
     key: 0,
     dir: 'fade',
@@ -141,6 +144,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   useEffect(() => {
     setRevealed({});
     setPickerOpen(false);
+    setPeerSearch('');
   }, [p.id]);
 
   const div = DIVISIONS[p.division];
@@ -161,6 +165,14 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         x.lastMiddleName.localeCompare(y.lastMiddleName, 'vi'),
     );
   }, [people, isStaff, p.classId]);
+
+  const filteredPeers = useMemo(() => {
+    const q = normalizeVi(peerSearch);
+    if (!q) return peerList;
+    return peerList.filter((o) =>
+      normalizeVi(`${o.saintName} ${o.lastMiddleName} ${o.firstName} ${o.userId}`).includes(q),
+    );
+  }, [peerList, peerSearch]);
 
   const currentIdx = peerList.findIndex((o) => o.id === p.id);
   const prevPeer = currentIdx > 0 ? peerList[currentIdx - 1] : null;
@@ -877,7 +889,13 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               ))}
             </div>
 
-            <section className="p-surface rounded-[22px] overflow-hidden p-shadow">
+            <section
+              className="-mx-4 p-surface"
+              style={{
+                borderTop: '1px solid var(--p-divider)',
+                borderBottom: '1px solid var(--p-divider)',
+              }}
+            >
               <div
                 className="px-4 py-2.5 flex items-center justify-between text-xs font-bold p-muted"
                 style={{ borderBottom: '1px solid var(--p-divider)' }}
@@ -1112,38 +1130,64 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           </button>
         }
       >
-        <div className="p-divider max-h-72 overflow-y-auto">
-          {peerList.map((peer, idx) => {
-            const isCur = peer.id === p.id;
-            return (
-              <button
-                key={peer.id}
-                type="button"
-                onClick={() => {
-                  setPickerOpen(false);
-                  if (!isCur) {
-                    triggerSwitch(peer.id, idx > currentIdx ? 'next' : 'prev');
-                  }
-                }}
-                className={`div-${peer.division} list-row w-full py-2.5 px-2 flex items-center justify-between gap-2.5 text-left cursor-pointer`}
-                style={isCur ? { background: 'var(--p-brand-soft)', borderRadius: 14 } : undefined}
-              >
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  <span className="w-5 text-right font-mono text-xs p-muted tabular-nums shrink-0">
-                    {String(idx + 1).padStart(2, '0')}
-                  </span>
-                  <div className="w-8 h-8 rounded-full d-avatar flex items-center justify-center font-bold text-xs shrink-0">
-                    {getInitials(peer)}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs p-muted leading-tight clamp-1">{peer.saintName || '—'}</div>
-                    <div className="text-sm font-semibold clamp-1">{getFullName(peer)}</div>
-                  </div>
-                </div>
-                {isCur && <Check size={16} weight="bold" style={{ color: 'var(--p-brand-text)' }} className="shrink-0" />}
-              </button>
-            );
-          })}
+        <div className="space-y-3">
+          <div className="relative">
+            <MagnifyingGlass
+              size={16}
+              className="p-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            />
+            <input
+              type="text"
+              value={peerSearch}
+              onChange={(e) => setPeerSearch(e.target.value)}
+              placeholder={isStaff ? 'Tìm tên thánh, họ tên nhân sự...' : 'Tìm tên thánh, họ tên hoặc mã em...'}
+              className="p-input w-full rounded-full pl-9 pr-3.5 py-2 text-sm"
+            />
+          </div>
+
+          <div className="p-divider max-h-72 overflow-y-auto">
+            {filteredPeers.length === 0 ? (
+              <div className="py-8 text-center text-xs p-muted">
+                Không tìm thấy kết quả phù hợp với &ldquo;{peerSearch}&rdquo;.
+              </div>
+            ) : (
+              filteredPeers.map((peer) => {
+                const origIdx = peerList.findIndex((o) => o.id === peer.id);
+                const isCur = peer.id === p.id;
+                return (
+                  <button
+                    key={peer.id}
+                    type="button"
+                    onClick={() => {
+                      setPickerOpen(false);
+                      setPeerSearch('');
+                      if (!isCur) {
+                        triggerSwitch(peer.id, origIdx > currentIdx ? 'next' : 'prev');
+                      }
+                    }}
+                    className={`div-${peer.division} list-row w-full py-2.5 px-2 flex items-center justify-between gap-2.5 text-left cursor-pointer`}
+                    style={isCur ? { background: 'var(--p-brand-soft)', borderRadius: 14 } : undefined}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <span className="w-5 text-right font-mono text-xs p-muted tabular-nums shrink-0">
+                        {String(origIdx + 1).padStart(2, '0')}
+                      </span>
+                      <div className="w-8 h-8 rounded-full d-avatar flex items-center justify-center font-bold text-xs shrink-0">
+                        {getInitials(peer)}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs p-muted leading-tight clamp-1">{peer.saintName || '—'}</div>
+                        <div className="text-sm font-semibold clamp-1">{getFullName(peer)}</div>
+                      </div>
+                    </div>
+                    {isCur && (
+                      <Check size={16} weight="bold" style={{ color: 'var(--p-brand-text)' }} className="shrink-0" />
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
         </div>
       </BottomSheet>
     </div>

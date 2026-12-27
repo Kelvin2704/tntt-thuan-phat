@@ -19,11 +19,16 @@ import {
 } from '@phosphor-icons/react';
 import { AppHeader } from './components/AppHeader';
 import { BackToTopButton } from './components/BackToTopButton';
+import { ConfirmSheet } from './components/ConfirmSheet';
 import { FloatingNav } from './components/FloatingNav';
 import { Toast } from './components/Toast';
 import { AddStudentsToClassSheet } from './components/sheets/AddStudentsToClassSheet';
 import { ClassFormSheet } from './components/sheets/ClassFormSheet';
 import { ImportSheet } from './components/sheets/ImportSheet';
+import {
+  NotificationsSheet,
+  useParishNotifications,
+} from './components/sheets/NotificationsSheet';
 import { PersonFormSheet } from './components/sheets/PersonFormSheet';
 import { QrBatchExportSheet } from './components/sheets/QrBatchExportSheet';
 import { QrScannerSheet } from './components/sheets/QrScannerSheet';
@@ -124,6 +129,14 @@ type ActiveSubView = Exclude<SubView, null>;
 
 function formatNowTime(): string {
   return new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+}
+
+function splitFullName(fullName: string): { lastMiddleName: string; firstName: string } {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return { lastMiddleName: 'Huynh Trưởng', firstName: 'Tài khoản' };
+  if (parts.length === 1) return { lastMiddleName: '', firstName: parts[0] };
+  const firstName = parts.pop() || '';
+  return { lastMiddleName: parts.join(' '), firstName };
 }
 
 export function App() {
@@ -240,6 +253,20 @@ export function App() {
     items: MoreActionItem[];
   }>({ open: false, title: '', items: [] });
   const [infoKey, setInfoKey] = useState<InfoKey | null>(null);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [dangerConfirm, setDangerConfirm] = useState<{
+    open: boolean;
+    title: string;
+    description: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+  }>({
+    open: false,
+    title: '',
+    description: '',
+    confirmLabel: 'Xác nhận xóa',
+    onConfirm: () => {},
+  });
 
   // Toast
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -473,12 +500,39 @@ export function App() {
   };
 
   const handleSaveAccountProfile = async (patch: Partial<UserAccountProfile>) => {
+    const mergedProfile: Partial<UserAccountProfile> = userAccount
+      ? { ...userAccount, ...patch }
+      : { ...localAccount, ...patch };
+
+    // Sync supplementary fields to linked staff record if present
+    const linkedId = mergedProfile.linkedStaffId;
+    if (linkedId) {
+      const split = mergedProfile.displayName ? splitFullName(mergedProfile.displayName) : null;
+      setPeople((prev) =>
+        prev.map((p) => {
+          if (p.id !== linkedId) return p;
+          return {
+            ...p,
+            saintName: mergedProfile.saintName ?? p.saintName,
+            lastMiddleName: split ? split.lastMiddleName : p.lastMiddleName,
+            firstName: split ? split.firstName : p.firstName,
+            roleTitle: mergedProfile.roleTitle ?? p.roleTitle,
+            phone: mergedProfile.phone ?? p.phone,
+            dob: mergedProfile.dob ?? p.dob,
+            address: mergedProfile.address ?? p.address,
+            activeFrom: mergedProfile.activeFrom ?? p.activeFrom,
+            email: mergedProfile.email ?? p.email,
+          };
+        }),
+      );
+    }
+
     if (userAccount) {
       const merged: UserAccountProfile = { ...userAccount, ...patch };
       setUserAccount(merged);
       try {
         await saveUserAccountProfile(merged);
-        showToast('Đã lưu hồ sơ tài khoản lên Google Cloud!');
+        showToast('Đã lưu và đồng bộ hồ sơ tài khoản!');
       } catch {
         showToast('Đã lưu cục bộ, sẽ đồng bộ khi kết nối ổn định.');
       }
@@ -488,23 +542,94 @@ export function App() {
     }
   };
 
-  const handleToggleAssignedClass = async (classId: string) => {
-    const currentIds = userAccount?.assignedClassIds ?? localAccount.assignedClassIds ?? [];
-    const nextIds = currentIds.includes(classId)
-      ? currentIds.filter((id) => id !== classId)
-      : [...currentIds, classId];
+  const handleSaveAssignedClasses = async (nextIds: string[]) => {
+    const activeProfile = userAccount ?? localAccount;
+    const emailLower = (activeProfile.email || '').trim().toLowerCase();
+
+    // Find linked staff record (by linkedStaffId or matching email)
+    const existingStaff =
+      (activeProfile.linkedStaffId
+        ? people.find(
+            (p) => p.id === activeProfile.linkedStaffId && PERSON_TYPES[p.personType].isStaff,
+          )
+        : undefined) ||
+      (emailLower
+        ? people.find(
+            (p) =>
+              PERSON_TYPES[p.personType].isStaff &&
+              (p.email || '').trim().toLowerCase() === emailLower,
+          )
+        : undefined);
+
+    let resolvedLinkedId: string = existingStaff?.id ?? activeProfile.linkedStaffId ?? '';
+
+    if (existingStaff) {
+      setPeople((prev) =>
+        prev.map((p) => (p.id === existingStaff.id ? { ...p, assignedClasses: nextIds } : p)),
+      );
+    } else if (nextIds.length > 0) {
+      const uid = generateNextUserId('CATECHIST', people);
+      const { lastMiddleName, firstName } = splitFullName(
+        activeProfile.displayName || 'Huynh Trưởng',
+      );
+      const newStaff: Person = {
+        id: uid,
+        userId: uid,
+        memberCode: uid,
+        personType: 'CATECHIST',
+        division: 'HUYNH_TRUONG',
+        classId: null,
+        saintName: activeProfile.saintName || '',
+        lastMiddleName,
+        firstName,
+        gender: 'Nam',
+        dob: activeProfile.dob || '',
+        birthPlace: '',
+        phone: activeProfile.phone || '',
+        email: activeProfile.email || '',
+        address: activeProfile.address || '',
+        roleTitle: activeProfile.roleTitle || 'Huynh Trưởng / Giáo Lý Viên',
+        assignedClasses: nextIds,
+        activeFrom: activeProfile.activeFrom || '09/2026',
+        activeTo: '',
+        isCurrentActive: true,
+        status: 'Đang phục vụ',
+        sacraments: {
+          baptism: { date: '', parish: '' },
+          firstCommunion: { date: '', parish: '' },
+          confirmation: { date: '', parish: '' },
+        },
+        notes: 'Tự động liên kết từ phân công lớp của tài khoản.',
+      };
+      setPeople((prev) => [newStaff, ...prev]);
+      resolvedLinkedId = uid;
+    }
 
     if (userAccount) {
-      const merged: UserAccountProfile = { ...userAccount, assignedClassIds: nextIds };
+      const merged: UserAccountProfile = {
+        ...userAccount,
+        assignedClassIds: nextIds,
+        linkedStaffId: resolvedLinkedId,
+      };
       setUserAccount(merged);
       try {
         await saveUserAccountProfile(merged);
       } catch {
-        // ignore transient error
+        // ignore transient error; local state already updated
       }
     } else {
-      setLocalAccount((prev) => ({ ...prev, assignedClassIds: nextIds }));
+      setLocalAccount((prev) => ({
+        ...prev,
+        assignedClassIds: nextIds,
+        linkedStaffId: resolvedLinkedId,
+      }));
     }
+
+    showToast(
+      nextIds.length > 0
+        ? `Đã lưu và đồng bộ phân công vào ${nextIds.length} lớp học!`
+        : 'Đã cập nhật: bỏ phân công các lớp phụ trách.',
+    );
   };
 
   const isEmpty = classes.length === 0 && people.length === 0;
@@ -785,7 +910,9 @@ export function App() {
     Boolean(shareClassId) ||
     Boolean(qrPersonId) ||
     moreMenuState.open ||
-    Boolean(infoKey);
+    Boolean(infoKey) ||
+    notificationsOpen ||
+    dangerConfirm.open;
 
   const [suppressEnterAnim, setSuppressEnterAnim] = useState(false);
 
@@ -1345,6 +1472,11 @@ export function App() {
             onClick: () => setDark((d) => !d),
           },
           {
+            label: 'Cài đặt',
+            icon: <GearSix size={20} />,
+            onClick: openSettings,
+          },
+          {
             label: 'Giới thiệu Xứ Đoàn',
             icon: <Info size={20} />,
             onClick: () => setInfoKey('about'),
@@ -1496,7 +1628,18 @@ export function App() {
       label: 'Xóa hồ sơ',
       icon: <Trash size={20} />,
       destructive: true,
-      onClick: () => handleDeletePerson(person.id),
+      onClick: () =>
+        setDangerConfirm({
+          open: true,
+          title: `Xóa hồ sơ ${getFullName(person)}?`,
+          description:
+            'Hành động này sẽ xóa vĩnh viễn hồ sơ khỏi danh sách và không thể hoàn tác. Dữ liệu điểm danh liên quan sẽ không còn hiển thị.',
+          confirmLabel: 'Xóa hồ sơ',
+          onConfirm: () => {
+            setDangerConfirm((d) => ({ ...d, open: false }));
+            handleDeletePerson(person.id);
+          },
+        }),
     });
 
     setMoreMenuState({
@@ -1535,7 +1678,17 @@ export function App() {
         label: 'Đặt lại điểm danh buổi này',
         icon: <Trash size={20} />,
         destructive: true,
-        onClick: () => handleClearSessionAttendance(session.id, list),
+        onClick: () =>
+          setDangerConfirm({
+            open: true,
+            title: 'Đặt lại điểm danh buổi này?',
+            description: `Toàn bộ trạng thái điểm danh của ${list.length} em trong buổi "${session.title}" sẽ bị xóa về chưa điểm danh.`,
+            confirmLabel: 'Đặt lại điểm danh',
+            onConfirm: () => {
+              setDangerConfirm((d) => ({ ...d, open: false }));
+              handleClearSessionAttendance(session.id, list);
+            },
+          }),
       },
     );
     setMoreMenuState({
@@ -1566,6 +1719,19 @@ export function App() {
   const qrPersonCls = qrPerson ? classes.find((c) => c.id === qrPerson.classId) : undefined;
   const assignedClassIds =
     userAccount?.assignedClassIds ?? localAccount.assignedClassIds ?? [];
+
+  const notifications = useParishNotifications({
+    people,
+    schedules,
+    holidays,
+    holidayTypes,
+    attendance,
+    userAccount,
+    onOpenSession: (sid) => openAttendanceSession(sid, null),
+    onOpenHolidays: openHolidays,
+    onOpenStudents: () => selectMainTab('students'),
+    onOpenAccount: openAccount,
+  });
 
   const renderMainTabPage = () => {
     if (activeTab === 'home') {
@@ -1838,7 +2004,20 @@ export function App() {
           onChangeFontScale={setFontScale}
           onOpenHolidays={openHolidays}
           onLoadDemo={handleLoadDemo}
-          onClearAll={handleClearAll}
+          onClearAll={() =>
+            setDangerConfirm({
+              open: true,
+              title: 'Xóa sạch toàn bộ dữ liệu?',
+              description: userAccount
+                ? 'Tất cả lớp học, hồ sơ thiếu nhi, lịch học, ngày nghỉ và dữ liệu điểm danh trên máy này và trên Google Cloud Firestore sẽ bị xóa hoàn toàn. Hành động này không thể hoàn tác.'
+                : 'Tất cả lớp học, hồ sơ thiếu nhi, lịch học, ngày nghỉ và dữ liệu điểm danh trên thiết bị này sẽ bị xóa hoàn toàn. Hành động này không thể hoàn tác.',
+              confirmLabel: 'Xóa sạch dữ liệu',
+              onConfirm: () => {
+                setDangerConfirm((d) => ({ ...d, open: false }));
+                handleClearAll();
+              },
+            })
+          }
           onSignInGoogle={handleSignInGoogle}
           onPushCloud={handleManualPushCloud}
           onPullCloud={handleManualPullCloud}
@@ -1889,7 +2068,7 @@ export function App() {
           people={people}
           onBack={popSubView}
           onGoHome={goHomeForDepth}
-          onToggleAssignedClass={handleToggleAssignedClass}
+          onSaveAssignedClasses={handleSaveAssignedClasses}
           onOpenClassDetail={openClassDetail}
         />
       );
@@ -1937,9 +2116,10 @@ export function App() {
                   <AppHeader
                     activeTab={activeTab}
                     userAccount={userAccount}
+                    notificationCount={notifications.length}
                     onGoHome={() => {}}
                     onOpenAccount={() => {}}
-                    onOpenSettings={() => {}}
+                    onOpenNotifications={() => {}}
                     onOpenImport={() => {}}
                     onOpenFilter={() => {}}
                     onOpenHolidays={() => {}}
@@ -1982,9 +2162,10 @@ export function App() {
             <AppHeader
               activeTab={activeTab}
               userAccount={userAccount}
+              notificationCount={notifications.length}
               onGoHome={() => selectMainTab('home')}
               onOpenAccount={openAccount}
-              onOpenSettings={openSettings}
+              onOpenNotifications={() => setNotificationsOpen(true)}
               onOpenImport={() => setImportOpen(true)}
               onOpenFilter={() => setFilterOpen(true)}
               onOpenHolidays={openHolidays}
@@ -2202,6 +2383,22 @@ export function App() {
       />
 
       <InfoSheet infoKey={infoKey} onClose={() => setInfoKey(null)} />
+
+      <NotificationsSheet
+        open={notificationsOpen}
+        onClose={() => setNotificationsOpen(false)}
+        items={notifications}
+      />
+
+      <ConfirmSheet
+        open={dangerConfirm.open}
+        onClose={() => setDangerConfirm((d) => ({ ...d, open: false }))}
+        title={dangerConfirm.title}
+        description={dangerConfirm.description}
+        variant="danger"
+        confirmLabel={dangerConfirm.confirmLabel}
+        onConfirm={dangerConfirm.onConfirm}
+      />
 
       <BackToTopButton hasBottomNav={showMainNav} />
 

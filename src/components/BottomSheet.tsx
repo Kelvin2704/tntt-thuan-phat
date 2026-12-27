@@ -1,22 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X } from '@phosphor-icons/react';
+import { CaretLeft, X } from '@phosphor-icons/react';
 
 interface BottomSheetProps {
   open: boolean;
   onClose: () => void;
+  onBack?: () => void;
   title: string;
   subtitle?: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  zIndex?: number;
 }
 
 export const BottomSheet: React.FC<BottomSheetProps> = ({
   open,
   onClose,
+  onBack,
   title,
   subtitle,
   children,
   footer,
+  zIndex = 50,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [scrollable, setScrollable] = useState(false);
@@ -52,6 +56,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   return (
     <div
       className="bs-overlay bg-black/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4"
+      style={{ zIndex }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -67,9 +72,22 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         </div>
 
         <div className="bs-header px-4 pt-3 pb-3 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <h3 className="text-lg font-bold truncate leading-snug">{title}</h3>
-            {subtitle && <p className="text-sm p-muted truncate mt-0.5">{subtitle}</p>}
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                className="btn-ghost w-9 h-9 -ml-1.5 flex items-center justify-center shrink-0 cursor-pointer"
+                title="Quay lại bước trước"
+                aria-label="Quay lại"
+              >
+                <CaretLeft size={20} weight="bold" />
+              </button>
+            )}
+            <div className="min-w-0 flex-1">
+              <h3 className="text-lg font-bold truncate leading-snug">{title}</h3>
+              {subtitle && <p className="text-sm p-muted truncate mt-0.5">{subtitle}</p>}
+            </div>
           </div>
           <button
             type="button"

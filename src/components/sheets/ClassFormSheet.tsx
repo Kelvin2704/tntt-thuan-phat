@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Trash } from '@phosphor-icons/react';
 import { BottomSheet } from '../BottomSheet';
+import { ConfirmSheet } from '../ConfirmSheet';
+import { SearchableSelect } from '../SearchableSelect';
 import { DIVISIONS, GRADES, PERSON_TYPES, STUDENT_DIV_CODES } from '../../data/constants';
 import type { ParishClass, Person, StudentDivisionCode } from '../../types/parish';
 import { getDisplayWithSaint, getInitials } from '../../utils/formatters';
@@ -36,35 +38,81 @@ export const ClassFormSheet: React.FC<ClassFormSheetProps> = ({
   const [selectedStaff, setSelectedStaff] = useState<string[]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [transferTo, setTransferTo] = useState('UNASSIGN');
+  const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
+  const [confirmExitOpen, setConfirmExitOpen] = useState(false);
+  const initialSnapshotRef = useRef('');
 
-  const assignableStaff = people.filter(
-    (p) => PERSON_TYPES[p.personType].isStaff && !(p.assignedClasses || []).includes('ALL'),
+  const assignableStaff = useMemo(
+    () =>
+      people.filter(
+        (p) => PERSON_TYPES[p.personType].isStaff && !(p.assignedClasses || []).includes('ALL'),
+      ),
+    [people],
+  );
+
+  const staffOptions = useMemo(
+    () =>
+      assignableStaff.map((st) => ({
+        value: st.id,
+        label: getDisplayWithSaint(st),
+        subtitle: `${PERSON_TYPES[st.personType].label} · ${st.userId}`,
+        avatarText: getInitials(st),
+        divClass: `div-${st.division}`,
+        keywords: `${st.userId} ${st.roleTitle || ''}`,
+      })),
+    [assignableStaff],
   );
 
   useEffect(() => {
     if (!open) return;
     setConfirmDelete(false);
+    setConfirmSaveOpen(false);
+    setConfirmExitOpen(false);
     setTransferTo('UNASSIGN');
     if (existing) {
-      setDivision(existing.division);
-      setGradeId(existing.gradeId);
-      setName(existing.name);
-      setShort(existing.short);
-      setRoom(existing.room || '');
       const currentStaff = assignableStaff
         .filter((st) => (st.assignedClasses || []).includes(existing.id))
         .map((st) => st.id);
-      setSelectedStaff(currentStaff);
+      const init = {
+        division: existing.division,
+        gradeId: existing.gradeId,
+        name: existing.name,
+        short: existing.short,
+        room: existing.room || '',
+        selectedStaff: currentStaff,
+      };
+      setDivision(init.division);
+      setGradeId(init.gradeId);
+      setName(init.name);
+      setShort(init.short);
+      setRoom(init.room);
+      setSelectedStaff(init.selectedStaff);
+      initialSnapshotRef.current = JSON.stringify(init);
     } else {
-      setDivision('THIEU_NHI');
-      setGradeId('g-ts1');
-      setName('');
-      setShort('');
-      setRoom('Nhà Mục Vụ');
-      setSelectedStaff([]);
+      const init = {
+        division: 'THIEU_NHI' as StudentDivisionCode,
+        gradeId: 'g-ts1',
+        name: '',
+        short: '',
+        room: 'Nhà Mục Vụ',
+        selectedStaff: [] as string[],
+      };
+      setDivision(init.division);
+      setGradeId(init.gradeId);
+      setName(init.name);
+      setShort(init.short);
+      setRoom(init.room);
+      setSelectedStaff(init.selectedStaff);
+      initialSnapshotRef.current = JSON.stringify(init);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, existing]);
+
+  const isDirty =
+    open &&
+    initialSnapshotRef.current !== '' &&
+    JSON.stringify({ division, gradeId, name, short, room, selectedStaff }) !==
+      initialSnapshotRef.current;
 
   const divGrades = GRADES.filter((g) => g.division === division);
 
@@ -74,13 +122,14 @@ export const ClassFormSheet: React.FC<ClassFormSheetProps> = ({
     if (firstGrade) setGradeId(firstGrade.id);
   };
 
-  const toggleStaff = (id: string) => {
-    setSelectedStaff((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim()) return;
+  const commitSave = () => {
+    if (!name.trim()) {
+      setConfirmSaveOpen(false);
+      setConfirmExitOpen(false);
+      return;
+    }
+    setConfirmSaveOpen(false);
+    setConfirmExitOpen(false);
     onSave(
       {
         division,
@@ -94,15 +143,49 @@ export const ClassFormSheet: React.FC<ClassFormSheetProps> = ({
     );
   };
 
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    if (existing && isDirty) {
+      setConfirmSaveOpen(true);
+      return;
+    }
+    commitSave();
+  };
+
+  const handleRequestClose = () => {
+    if (isDirty) setConfirmExitOpen(true);
+    else onClose();
+  };
+
   if (confirmDelete && existing) {
-    const count = people.filter((p) => !PERSON_TYPES[p.personType].isStaff && p.classId === existing.id).length;
-    const otherClasses = classes.filter((c) => c.id !== existing.id);
+    const count = people.filter(
+      (p) => !PERSON_TYPES[p.personType].isStaff && p.classId === existing.id,
+    ).length;
+    const otherClassOptions = [
+      {
+        value: 'UNASSIGN',
+        label: 'Gỡ khỏi lớp (để "Chưa xếp lớp")',
+        subtitle: 'Giữ nguyên toàn bộ hồ sơ thiếu nhi',
+      },
+      ...classes
+        .filter((c) => c.id !== existing.id)
+        .map((c) => ({
+          value: c.id,
+          label: `Chuyển sang lớp: ${c.name}`,
+          subtitle: DIVISIONS[c.division].shortName,
+          avatarText: c.short,
+          divClass: `div-${c.division}`,
+        })),
+    ];
 
     return (
       <BottomSheet
         open={open}
         onClose={onClose}
+        onBack={() => setConfirmDelete(false)}
         title={`Xóa lớp ${existing.name}?`}
+        subtitle="Bước xác nhận xóa lớp học"
         footer={
           <div className="grid grid-cols-2 gap-2.5">
             <button
@@ -115,8 +198,8 @@ export const ClassFormSheet: React.FC<ClassFormSheetProps> = ({
             <button
               type="button"
               onClick={() => onDelete(existing.id, transferTo === 'UNASSIGN' ? null : transferTo)}
-              className="btn-destructive-ghost w-full py-3 text-sm font-semibold cursor-pointer"
-              style={{ background: 'rgba(220,38,38,0.12)', color: '#DC2626' }}
+              className="w-full py-3 rounded-full text-sm font-semibold cursor-pointer"
+              style={{ background: '#DC2626', color: '#FFFFFF' }}
             >
               Xác nhận xóa
             </button>
@@ -130,14 +213,13 @@ export const ClassFormSheet: React.FC<ClassFormSheetProps> = ({
           {count > 0 && (
             <div>
               <label className="block p-muted mb-1.5">Xử lý {count} thiếu nhi trong lớp này</label>
-              <select value={transferTo} onChange={(e) => setTransferTo(e.target.value)} className="p-input">
-                <option value="UNASSIGN">Gỡ khỏi lớp (để "Chưa xếp lớp")</option>
-                {otherClasses.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    Chuyển sang lớp: {c.name}
-                  </option>
-                ))}
-              </select>
+              <SearchableSelect
+                mode="single"
+                value={transferTo}
+                onChange={setTransferTo}
+                options={otherClassOptions}
+                placeholder="Gõ tìm lớp chuyển đến..."
+              />
             </div>
           )}
         </div>
@@ -146,124 +228,137 @@ export const ClassFormSheet: React.FC<ClassFormSheetProps> = ({
   }
 
   return (
-    <BottomSheet
-      open={open}
-      onClose={onClose}
-      title={existing ? `Chỉnh sửa ${existing.name}` : 'Tạo lớp học mới'}
-      footer={
-        <div className="space-y-2">
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="btn-ghost w-full py-3 text-[15px] font-semibold cursor-pointer"
-            >
-              Hủy
-            </button>
-            <button
-              type="submit"
-              form="class-react-form"
-              className="btn-primary w-full py-3 text-[15px] font-semibold cursor-pointer"
-            >
-              {existing ? 'Lưu thay đổi' : 'Tạo lớp'}
-            </button>
+    <>
+      <BottomSheet
+        open={open}
+        onClose={handleRequestClose}
+        title={existing ? `Chỉnh sửa ${existing.name}` : 'Tạo lớp học mới'}
+        footer={
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={handleRequestClose}
+                className="btn-ghost w-full py-3 text-[15px] font-semibold cursor-pointer"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                form="class-react-form"
+                className="btn-primary w-full py-3 text-[15px] font-semibold cursor-pointer"
+              >
+                {existing ? 'Lưu thay đổi' : 'Tạo lớp'}
+              </button>
+            </div>
+            {existing && (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                className="btn-destructive-ghost w-full py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Trash size={16} /> Xóa lớp học này
+              </button>
+            )}
           </div>
-          {existing && (
-            <button
-              type="button"
-              onClick={() => setConfirmDelete(true)}
-              className="btn-destructive-ghost w-full py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Trash size={16} /> Xóa lớp học này
-            </button>
-          )}
-        </div>
-      }
-    >
-      <form id="class-react-form" onSubmit={handleSubmit} className="space-y-4 text-sm pb-3">
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block p-muted mb-1.5">Ngành</label>
-            <select
-              value={division}
-              onChange={(e) => handleDivisionChange(e.target.value as StudentDivisionCode)}
-              className="p-input"
-            >
-              {STUDENT_DIV_CODES.map((code) => (
-                <option key={code} value={code}>
-                  {DIVISIONS[code].shortName}
-                </option>
-              ))}
-            </select>
+        }
+      >
+        <form id="class-react-form" onSubmit={handleSubmit} className="space-y-4 text-sm pb-3">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block p-muted mb-1.5">Ngành</label>
+              <select
+                value={division}
+                onChange={(e) => handleDivisionChange(e.target.value as StudentDivisionCode)}
+                className="p-input"
+              >
+                {STUDENT_DIV_CODES.map((code) => (
+                  <option key={code} value={code}>
+                    {DIVISIONS[code].shortName}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block p-muted mb-1.5">Khối</label>
+              <select value={gradeId} onChange={(e) => setGradeId(e.target.value)} className="p-input">
+                {divGrades.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="col-span-2">
+              <label className="block p-muted mb-1.5">Tên lớp *</label>
+              <input
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="VD: Thêm Sức 1C"
+                className="p-input"
+              />
+            </div>
+            <div>
+              <label className="block p-muted mb-1.5">Ký hiệu ngắn</label>
+              <input
+                value={short}
+                onChange={(e) => setShort(e.target.value)}
+                maxLength={4}
+                placeholder="1C"
+                className="p-input"
+              />
+            </div>
+            <div>
+              <label className="block p-muted mb-1.5">Phòng học</label>
+              <input
+                value={room}
+                onChange={(e) => setRoom(e.target.value)}
+                placeholder="Nhà Mục Vụ · P.207"
+                className="p-input"
+              />
+            </div>
           </div>
-          <div>
-            <label className="block p-muted mb-1.5">Khối</label>
-            <select value={gradeId} onChange={(e) => setGradeId(e.target.value)} className="p-input">
-              {divGrades.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="col-span-2">
-            <label className="block p-muted mb-1.5">Tên lớp *</label>
-            <input
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="VD: Thêm Sức 1C"
-              className="p-input"
-            />
-          </div>
-          <div>
-            <label className="block p-muted mb-1.5">Ký hiệu ngắn</label>
-            <input
-              value={short}
-              onChange={(e) => setShort(e.target.value)}
-              maxLength={4}
-              placeholder="1C"
-              className="p-input"
-            />
-          </div>
-          <div>
-            <label className="block p-muted mb-1.5">Phòng học</label>
-            <input
-              value={room}
-              onChange={(e) => setRoom(e.target.value)}
-              placeholder="Nhà Mục Vụ · P.207"
-              className="p-input"
-            />
-          </div>
-        </div>
 
-        {assignableStaff.length > 0 && (
-          <div className="rounded-[18px] p-3.5 space-y-2.5" style={{ border: '1px solid var(--p-border)' }}>
-            <div className="font-bold uppercase tracking-wider p-muted text-[13px]">
-              Phân công Giáo lý viên phụ trách
+          {staffOptions.length > 0 && (
+            <div className="rounded-[18px] p-3.5 space-y-2.5" style={{ border: '1px solid var(--p-border)' }}>
+              <div className="font-bold uppercase tracking-wider p-muted text-[13px]">
+                Phân công Giáo lý viên phụ trách ({selectedStaff.length})
+              </div>
+              <SearchableSelect
+                mode="multi"
+                values={selectedStaff}
+                onChange={setSelectedStaff}
+                options={staffOptions}
+                placeholder="Gõ tên hoặc mã GLV / Sơ / Thầy để thêm..."
+              />
             </div>
-            <div className="space-y-2 max-h-44 overflow-y-auto">
-              {assignableStaff.map((st) => (
-                <label
-                  key={st.id}
-                  className={`div-${st.division} flex items-center gap-2.5 py-1 text-[15px] cursor-pointer select-none`}
-                >
-                  <input
-                    type="checkbox"
-                    className="w-4 h-4 shrink-0"
-                    checked={selectedStaff.includes(st.id)}
-                    onChange={() => toggleStaff(st.id)}
-                  />
-                  <span className="w-7 h-7 rounded-full d-avatar flex items-center justify-center font-bold text-[10px] shrink-0">
-                    {getInitials(st)}
-                  </span>
-                  <span className="font-medium clamp-1">{getDisplayWithSaint(st)}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-        )}
-      </form>
-    </BottomSheet>
+          )}
+        </form>
+      </BottomSheet>
+
+      <ConfirmSheet
+        open={confirmSaveOpen}
+        onClose={() => setConfirmSaveOpen(false)}
+        variant="primary"
+        title={`Xác nhận cập nhật lớp ${name.trim()}?`}
+        description="Thông tin lớp học và danh sách Giáo lý viên phụ trách sẽ được cập nhật ngay."
+        confirmLabel="Xác nhận lưu"
+        onConfirm={commitSave}
+      />
+
+      <ConfirmSheet
+        open={confirmExitOpen}
+        onClose={() => setConfirmExitOpen(false)}
+        variant="unsaved"
+        title="Bạn có thay đổi chưa lưu"
+        description="Thông tin lớp học bạn vừa chỉnh sửa chưa được lưu lại. Bạn muốn lưu trước khi thoát?"
+        onConfirm={commitSave}
+        onDiscard={() => {
+          setConfirmExitOpen(false);
+          onClose();
+        }}
+      />
+    </>
   );
 };

@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, DownloadSimple, ShareNetwork } from '@phosphor-icons/react';
+import { Check, DownloadSimple, MagnifyingGlass, ShareNetwork } from '@phosphor-icons/react';
 import { BottomSheet } from '../BottomSheet';
 import { DIVISIONS, STUDENT_DIV_TABS } from '../../data/constants';
 import type { DivisionCode, ParishClass, Person } from '../../types/parish';
-import { getFullName, getInitials } from '../../utils/formatters';
+import { getFullName, getInitials, normalizeVi } from '../../utils/formatters';
 import {
   canShareQrImages,
   downloadBatchQrCardsPng,
@@ -36,6 +36,7 @@ export const QrBatchExportSheet: React.FC<QrBatchExportSheetProps> = ({
   const [filterDiv, setFilterDiv] = useState<DivisionCode>(initialDivision);
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
+  const [studentSearch, setStudentSearch] = useState('');
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [exporting, setExporting] = useState(false);
   const [generatedSheets, setGeneratedSheets] = useState<GeneratedQrImage[]>([]);
@@ -59,6 +60,14 @@ export const QrBatchExportSheet: React.FC<QrBatchExportSheetProps> = ({
       );
   }, [allStudents, cls, selectedClassIds]);
 
+  const visibleScopedStudents = useMemo(() => {
+    const q = normalizeVi(studentSearch);
+    if (!q) return scopedStudents;
+    return scopedStudents.filter((s) =>
+      normalizeVi(`${s.saintName} ${s.lastMiddleName} ${s.firstName} ${s.userId}`).includes(q),
+    );
+  }, [scopedStudents, studentSearch]);
+
   // Revoke generated preview URLs on close/unmount
   useEffect(() => {
     return () => {
@@ -70,6 +79,7 @@ export const QrBatchExportSheet: React.FC<QrBatchExportSheetProps> = ({
   useEffect(() => {
     if (!open) return;
     setGeneratedSheets([]);
+    setStudentSearch('');
     if (cls) {
       setFilterDiv(cls.division);
       setSelectedClassIds([cls.id]);
@@ -363,6 +373,22 @@ export const QrBatchExportSheet: React.FC<QrBatchExportSheetProps> = ({
             </div>
           </div>
 
+          {scopedStudents.length > 0 && (
+            <div className="relative">
+              <MagnifyingGlass
+                size={15}
+                className="p-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
+              <input
+                type="text"
+                value={studentSearch}
+                onChange={(e) => setStudentSearch(e.target.value)}
+                placeholder="Tìm tên thánh, họ tên hoặc mã em..."
+                className="p-input w-full rounded-full pl-9 pr-3 py-2 text-xs"
+              />
+            </div>
+          )}
+
           <div
             className="p-divider max-h-52 overflow-y-auto rounded-2xl"
             style={{ border: '1px solid var(--p-border)' }}
@@ -371,8 +397,12 @@ export const QrBatchExportSheet: React.FC<QrBatchExportSheetProps> = ({
               <div className="py-6 px-3 text-center text-xs p-muted">
                 Hãy chọn ít nhất 1 lớp có thiếu nhi để xuất thẻ QR.
               </div>
+            ) : visibleScopedStudents.length === 0 ? (
+              <div className="py-6 px-3 text-center text-xs p-muted">
+                Không tìm thấy thiếu nhi phù hợp với &ldquo;{studentSearch}&rdquo;.
+              </div>
             ) : (
-              scopedStudents.map((p) => {
+              visibleScopedStudents.map((p) => {
                 const checked = selectedStudentIds.includes(p.id);
                 const pCls = classes.find((c) => c.id === p.classId);
                 return (

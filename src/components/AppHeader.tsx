@@ -1,8 +1,8 @@
 import React from 'react';
 import {
+  Bell,
   CalendarSlash,
   DotsThree,
-  GearSix,
   SlidersHorizontal,
   UploadSimple,
   UserCircle,
@@ -13,9 +13,10 @@ import type { AppTab, UserAccountProfile } from '../types/parish';
 interface AppHeaderProps {
   activeTab: AppTab;
   userAccount: UserAccountProfile | null;
+  notificationCount?: number;
   onGoHome: () => void;
   onOpenAccount: () => void;
-  onOpenSettings: () => void;
+  onOpenNotifications: () => void;
   onOpenImport: () => void;
   onOpenFilter: () => void;
   onOpenHolidays: () => void;
@@ -31,9 +32,10 @@ const TAB_TITLES: Record<Exclude<AppTab, 'home'>, string> = {
 export const AppHeader: React.FC<AppHeaderProps> = ({
   activeTab,
   userAccount,
+  notificationCount = 0,
   onGoHome,
   onOpenAccount,
-  onOpenSettings,
+  onOpenNotifications,
   onOpenImport,
   onOpenFilter,
   onOpenHolidays,
@@ -74,7 +76,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     </button>
   );
 
-  // Home page ONLY shows official Xứ Đoàn logo
+  // Home page ONLY shows official Xứ Đoàn logo + More, Notifications Bell, and Account Avatar
   if (activeTab === 'home') {
     return (
       <header
@@ -103,17 +105,23 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             <DotsThree size={22} weight="bold" />
           </button>
 
-          {accountButton}
-
           <button
             type="button"
-            onClick={onOpenSettings}
-            className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
-            title="Cài đặt"
-            aria-label="Cài đặt"
+            onClick={onOpenNotifications}
+            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer relative"
+            title="Thông báo"
+            aria-label="Thông báo"
           >
-            <GearSix size={20} weight="bold" />
+            <Bell size={20} weight={notificationCount > 0 ? 'fill' : 'regular'} />
+            {notificationCount > 0 && (
+              <span
+                className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full ring-2 ring-white dark:ring-[#1C1C1E]"
+                style={{ background: 'var(--p-brand)' }}
+              />
+            )}
           </button>
+
+          {accountButton}
         </div>
       </header>
     );
