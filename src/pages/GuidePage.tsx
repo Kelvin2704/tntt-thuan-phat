@@ -134,7 +134,7 @@ export const GuidePage: React.FC<GuidePageProps> = ({
         steps: [
           {
             title: 'Tổng quan & Truy cập nhanh',
-            desc: 'Xem sĩ số toàn Xứ Đoàn, 5 khối ngành và 8 lối tắt nhanh (Thiếu nhi, Nhân sự, Ngày nghỉ, Nhập lớp, Tải QR...).',
+            desc: 'Xem sĩ số toàn Xứ Đoàn, 5 khối ngành và 8 lối tắt nhanh (Thiếu nhi, Ban Giáo Lý, Ngày nghỉ, Nhập lớp, Tải QR...).',
           },
           {
             title: 'Lớp học & Lịch học',

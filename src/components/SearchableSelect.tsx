@@ -280,7 +280,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = (props) => {
                 onClick={commitMulti}
                 className="btn-primary w-full py-3 text-[15px] font-semibold cursor-pointer"
               >
-                Xác nhận ({draftMulti.length})
+                Lưu chọn ({draftMulti.length})
               </button>
             </div>
           ) : (

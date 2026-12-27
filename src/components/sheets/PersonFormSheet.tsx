@@ -454,7 +454,7 @@ export const PersonFormSheet: React.FC<PersonFormSheetProps> = ({
           {isStaff && (
             <div className="space-y-1.5">
               <label className="block text-xs font-bold uppercase tracking-wider p-muted">
-                Vai trò nhân sự
+                Vai trò Ban Giáo Lý
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                 {STAFF_TYPE_LIST.map((k) => {

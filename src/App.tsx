@@ -1527,7 +1527,7 @@ export function App() {
         onClick: () => setImportOpen(true),
       },
       {
-        label: `Ban Giáo Lý · Nhân sự (${staffCount})`,
+        label: `Ban Giáo Lý (${staffCount})`,
         icon: <IdentificationBadge size={20} />,
         onClick: openStaff,
       },
@@ -1564,7 +1564,7 @@ export function App() {
             onClick: openGuide,
           },
           {
-            label: `Ban Giáo Lý · Nhân sự (${staffCount})`,
+            label: `Ban Giáo Lý (${staffCount})`,
             icon: <IdentificationBadge size={20} />,
             onClick: openStaff,
           },
@@ -1606,7 +1606,7 @@ export function App() {
             onClick: () => setClassFormState({ open: true, existing: null }),
           },
           {
-            label: `Ban Giáo Lý · Nhân sự (${staffCount})`,
+            label: `Ban Giáo Lý (${staffCount})`,
             icon: <IdentificationBadge size={20} />,
             onClick: openStaff,
           },
@@ -1876,7 +1876,7 @@ export function App() {
         const sch = schedules.find((s) => s.id === v.sessionId);
         return { label: sch ? sch.title : 'Chi tiết điểm danh', subtitle: 'Điểm danh' };
       }
-      if (v.type === 'staff') return { label: 'Ban Giáo Lý · Nhân sự' };
+      if (v.type === 'staff') return { label: 'Ban Giáo Lý' };
       if (v.type === 'holidays') return { label: 'Cấu hình ngày nghỉ' };
       if (v.type === 'settings') return { label: 'Cài đặt' };
       if (v.type === 'guide') return { label: 'Hướng dẫn sử dụng' };

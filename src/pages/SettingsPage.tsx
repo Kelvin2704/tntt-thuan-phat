@@ -154,7 +154,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
             <div>
               <div className="text-base font-bold tabular-nums">{staffCount}</div>
-              <div className="p-muted">Nhân sự</div>
+              <div className="p-muted">Ban Giáo Lý</div>
             </div>
           </div>
 

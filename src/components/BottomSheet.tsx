@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CaretLeft, X } from '@phosphor-icons/react';
 
 interface BottomSheetProps {
@@ -12,6 +13,10 @@ interface BottomSheetProps {
   zIndex?: number;
 }
 
+// Track open sheets so stacked sheets (e.g. SearchableSelect / ConfirmSheet over a form sheet)
+// share body scroll lock cleanly and Escape only closes the topmost sheet.
+const openSheetStack: string[] = [];
+
 export const BottomSheet: React.FC<BottomSheetProps> = ({
   open,
   onClose,
@@ -22,23 +27,34 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   footer,
   zIndex = 50,
 }) => {
+  const sheetId = useId();
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const [scrollable, setScrollable] = useState(false);
 
-  // Lock background page scroll & support Escape close
+  // Ref-counted body scroll lock & topmost-only Escape key close
   useEffect(() => {
     if (!open) return;
-    const prevOverflow = document.body.style.overflow;
+    openSheetStack.push(sheetId);
     document.body.style.overflow = 'hidden';
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && openSheetStack[openSheetStack.length - 1] === sheetId) {
+        e.stopPropagation();
+        onCloseRef.current();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      const idx = openSheetStack.lastIndexOf(sheetId);
+      if (idx >= 0) openSheetStack.splice(idx, 1);
+      if (openSheetStack.length === 0) {
+        document.body.style.overflow = '';
+      }
       window.removeEventListener('keydown', onKey);
     };
-  }, [open, onClose]);
+  }, [open, sheetId]);
 
   useEffect(() => {
     if (!open) return;
@@ -53,7 +69,12 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
   if (!open) return null;
 
-  return (
+  const portalTarget =
+    (typeof document !== 'undefined' &&
+      (document.getElementById('app-shell') || document.body)) ||
+    null;
+
+  const sheetNode = (
     <div
       className="bs-overlay bg-black/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4"
       style={{ zIndex }}
@@ -107,4 +128,6 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       </div>
     </div>
   );
+
+  return portalTarget ? createPortal(sheetNode, portalTarget) : sheetNode;
 };

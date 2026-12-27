@@ -1100,7 +1100,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       <BottomSheet
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}
-        title={isStaff ? 'Chuyển nhanh nhân sự' : `Đổi thiếu nhi · ${cls?.name || 'Danh sách'}`}
+        title={isStaff ? 'Chuyển nhanh Ban Giáo Lý' : `Đổi thiếu nhi · ${cls?.name || 'Danh sách'}`}
         footer={
           <button
             type="button"
@@ -1121,8 +1121,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               type="text"
               value={peerSearch}
               onChange={(e) => setPeerSearch(e.target.value)}
-              placeholder={isStaff ? 'Tìm tên thánh, họ tên nhân sự...' : 'Tìm tên thánh, họ tên hoặc mã em...'}
-              className="p-input w-full rounded-full pl-9 pr-3.5 py-2 text-sm"
+              placeholder={isStaff ? 'Tìm tên thánh, họ tên Ban Giáo Lý...' : 'Tìm tên thánh, họ tên hoặc mã em...'}
+              className="p-input w-full rounded-full pl-10 pr-3.5 py-2 text-sm"
             />
           </div>
 

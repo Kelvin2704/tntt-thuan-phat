@@ -155,7 +155,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
             <div className="min-w-0">
               <div className="text-[15px] font-semibold clamp-1">Chi tiết thông tin tài khoản</div>
               <div className="text-xs p-muted clamp-1">
-                {userAccount?.roleTitle || 'Tên Thánh, chức vụ, SĐT & liên kết nhân sự'}
+                {userAccount?.roleTitle || 'Tên Thánh, chức vụ, SĐT & liên kết Ban Giáo Lý'}
               </div>
             </div>
           </div>
@@ -193,8 +193,8 @@ export const AccountPage: React.FC<AccountPageProps> = ({
           <div className="flex items-center gap-3 min-w-0">
             <IdentificationBadge size={21} className="p-muted shrink-0" />
             <div className="min-w-0">
-              <div className="text-[15px] font-semibold clamp-1">Cha · Sơ · Thầy · GLV</div>
-              <div className="text-xs p-muted clamp-1">Danh sách nhân sự Ban Giáo Lý ({staffCount})</div>
+              <div className="text-[15px] font-semibold clamp-1">Ban Giáo Lý</div>
+              <div className="text-xs p-muted clamp-1">Cha xứ, quý Sơ, Thầy &amp; Huynh Trưởng ({staffCount})</div>
             </div>
           </div>
           <CaretRight size={16} className="p-muted shrink-0" />
@@ -500,15 +500,16 @@ export const AccountProfileSubpage: React.FC<AccountProfileSubpageProps> = ({
 
           {staffOptions.length > 0 && (
             <div>
-              <label className="block p-muted mb-1">Liên kết hồ sơ nhân sự (tùy chọn)</label>
+              <label className="block p-muted mb-1">Liên kết hồ sơ Ban Giáo Lý (tùy chọn)</label>
               <SearchableSelect
                 mode="single"
                 value={linkedStaffId}
                 onChange={setLinkedStaffId}
                 options={staffOptions}
+                sheetTitle="Chọn hồ sơ Ban Giáo Lý"
                 allowClear
                 clearLabel="Tự động đồng bộ từ tài khoản này"
-                placeholder="Gõ tên hoặc mã nhân sự để liên kết..."
+                placeholder="Chọn hồ sơ Ban Giáo Lý để liên kết..."
               />
             </div>
           )}

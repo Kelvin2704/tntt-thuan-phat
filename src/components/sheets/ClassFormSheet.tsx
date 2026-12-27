@@ -330,7 +330,9 @@ export const ClassFormSheet: React.FC<ClassFormSheetProps> = ({
                 values={selectedStaff}
                 onChange={setSelectedStaff}
                 options={staffOptions}
-                placeholder="Gõ tên hoặc mã GLV / Sơ / Thầy để thêm..."
+                sheetTitle="Chọn Giáo lý viên phụ trách"
+                searchPlaceholder="Tìm tên Thánh, họ tên hoặc mã..."
+                placeholder="Chọn Giáo lý viên / Sơ / Thầy phụ trách..."
               />
             </div>
           )}

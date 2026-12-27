@@ -77,14 +77,14 @@ export const StaffPage: React.FC<StaffPageProps> = ({
       >
         <div className="flex items-center gap-1 min-w-0">
           <BackButton onBack={onBack} onLongPress={onLongPressBack} />
-          <h1 className="text-lg font-bold tracking-tight clamp-1">Nhân sự</h1>
+          <h1 className="text-lg font-bold tracking-tight clamp-1">Ban Giáo Lý</h1>
         </div>
         <button
           type="button"
           onClick={onOpenCreatePerson}
           className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer shrink-0"
-          title="Thêm nhân sự"
-          aria-label="Thêm nhân sự"
+          title="Thêm thành viên Ban Giáo Lý"
+          aria-label="Thêm thành viên Ban Giáo Lý"
         >
           <Plus size={20} weight="bold" />
         </button>
@@ -143,14 +143,14 @@ export const StaffPage: React.FC<StaffPageProps> = ({
           style={{ backgroundColor: 'var(--d-pri)', color: 'var(--d-on-pri)' }}
         >
           <span className="clamp-1">{activeGrp.label} · Ban Giáo Lý</span>
-          <span className="tabular-nums shrink-0">{filtered.length} nhân sự</span>
+          <span className="tabular-nums shrink-0">{filtered.length} thành viên</span>
         </div>
 
         <div className="flex-1 p-surface pb-24">
           {filtered.length === 0 ? (
             isEmpty ? (
               <div className="py-12 px-4 text-center space-y-3">
-                <div className="text-base font-semibold">Chưa có dữ liệu nhân sự</div>
+                <div className="text-base font-semibold">Chưa có dữ liệu Ban Giáo Lý</div>
                 <p className="text-sm p-muted clamp-2">
                   Thêm mới hồ sơ hoặc nạp dữ liệu mẫu (14 Cha · Sơ · Thầy · GLV).
                 </p>
@@ -172,7 +172,7 @@ export const StaffPage: React.FC<StaffPageProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="py-12 px-4 text-center text-sm p-muted">Không có nhân sự phù hợp.</div>
+              <div className="py-12 px-4 text-center text-sm p-muted">Không có thành viên phù hợp.</div>
             )
           ) : (
             <div className="p-divider">

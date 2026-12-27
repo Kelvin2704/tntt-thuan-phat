@@ -67,7 +67,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     },
     {
       id: 'staff',
-      label: 'Nhân sự',
+      label: 'Ban Giáo Lý',
       icon: IdentificationBadge,
       bg: 'rgba(220, 38, 38, 0.12)',
       fg: '#DC2626',
