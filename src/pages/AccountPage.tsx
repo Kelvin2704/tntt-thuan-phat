@@ -1,0 +1,477 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowSquareOut,
+  Books,
+  CalendarSlash,
+  CaretLeft,
+  CaretRight,
+  Check,
+  CloudCheck,
+  GearSix,
+  GoogleLogo,
+  IdentificationBadge,
+  SignOut,
+  UserCircle,
+} from '@phosphor-icons/react';
+import { DIVISIONS, PERSON_TYPES } from '../data/constants';
+import { getStandaloneSignInUrl, isEmbeddedWebview } from '../lib/firebase';
+import type { ParishClass, Person, UserAccountProfile } from '../types/parish';
+import { getDisplayWithSaint } from '../utils/formatters';
+
+/* 1. Main Account Tab Page */
+interface AccountPageProps {
+  userAccount: UserAccountProfile | null;
+  authLoading: boolean;
+  authNotice: { message: string; showExternalLink?: boolean } | null;
+  classes: ParishClass[];
+  people: Person[];
+  onSignInGoogle: () => void;
+  onSignOut: () => void;
+  onOpenAccountProfile: () => void;
+  onOpenAccountClasses: () => void;
+  onOpenStaff: () => void;
+  onOpenHolidays: () => void;
+  onOpenSettings: () => void;
+}
+
+export const AccountPage: React.FC<AccountPageProps> = ({
+  userAccount,
+  authLoading,
+  authNotice,
+  classes,
+  people,
+  onSignInGoogle,
+  onSignOut,
+  onOpenAccountProfile,
+  onOpenAccountClasses,
+  onOpenStaff,
+  onOpenHolidays,
+  onOpenSettings,
+}) => {
+  const assignedCount = (userAccount?.assignedClassIds || []).filter((id) =>
+    classes.some((c) => c.id === id),
+  ).length;
+  const staffCount = people.filter((p) => PERSON_TYPES[p.personType].isStaff).length;
+  const embedded = isEmbeddedWebview();
+
+  return (
+    <div className="page-enter px-4 pb-28 space-y-4">
+      {/* Google Cloud Account Hero Card */}
+      <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3.5">
+        {userAccount ? (
+          <>
+            <div className="flex items-center gap-3.5">
+              {userAccount.photoURL ? (
+                <img
+                  src={userAccount.photoURL}
+                  alt={userAccount.displayName}
+                  className="w-14 h-14 rounded-full object-cover shrink-0 ring-2 ring-black/5"
+                />
+              ) : (
+                <div
+                  className="w-14 h-14 rounded-full flex items-center justify-center font-bold text-lg shrink-0"
+                  style={{ background: 'var(--p-brand-soft)', color: 'var(--p-brand-text)' }}
+                >
+                  {(userAccount.displayName || 'U').slice(0, 2).toUpperCase()}
+                </div>
+              )}
+              <div className="min-w-0 flex-1 space-y-0.5">
+                {userAccount.saintName && (
+                  <div className="text-xs p-muted clamp-1">{userAccount.saintName}</div>
+                )}
+                <div className="text-base font-bold clamp-1">{userAccount.displayName}</div>
+                <div className="text-xs p-muted clamp-1">{userAccount.email}</div>
+                <div className="pt-1">
+                  <span className="st-pill st-success inline-flex items-center gap-1">
+                    <CloudCheck size={12} weight="bold" /> Google Cloud Firestore
+                  </span>
+                </div>
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex items-center gap-3">
+              <div
+                className="w-12 h-12 rounded-full flex items-center justify-center shrink-0"
+                style={{ background: 'var(--p-brand-soft)', color: 'var(--p-brand-text)' }}
+              >
+                <GoogleLogo size={24} weight="bold" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-base font-bold clamp-1">Đăng nhập Google Cloud</div>
+                <div className="text-xs p-muted clamp-2">
+                  Lưu trữ miễn phí toàn bộ danh sách lớp, hồ sơ 360° &amp; lịch học trên Firestore.
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={authLoading}
+              onClick={onSignInGoogle}
+              className="btn-primary w-full py-3 text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <GoogleLogo size={18} weight="bold" />
+              <span>{authLoading ? 'Đang kết nối Google...' : 'Đăng nhập bằng Google'}</span>
+            </button>
+
+            {(embedded || authNotice?.showExternalLink) && (
+              <a
+                href={getStandaloneSignInUrl()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-secondary w-full py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+              >
+                <ArrowSquareOut size={15} />
+                <span>Mở trên trình duyệt để đăng nhập Google</span>
+              </a>
+            )}
+          </div>
+        )}
+
+        {authNotice && (
+          <div
+            className="rounded-2xl p-3 text-xs leading-relaxed"
+            style={{ background: 'var(--p-brand-soft)', color: 'var(--p-brand-text)' }}
+          >
+            {authNotice.message}
+          </div>
+        )}
+      </section>
+
+      {/* Account Subpages Menu */}
+      <section className="p-surface rounded-[22px] p-2 p-shadow p-divider">
+        <button
+          type="button"
+          onClick={onOpenAccountProfile}
+          className="list-row w-full px-3 py-3.5 rounded-2xl flex items-center justify-between gap-3 text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <UserCircle size={22} style={{ color: 'var(--p-brand-text)' }} className="shrink-0" />
+            <div className="min-w-0">
+              <div className="text-[15px] font-semibold clamp-1">Chi tiết thông tin tài khoản</div>
+              <div className="text-xs p-muted clamp-1">
+                {userAccount?.roleTitle || 'Tên Thánh, chức vụ, SĐT & liên kết nhân sự'}
+              </div>
+            </div>
+          </div>
+          <CaretRight size={16} className="p-muted shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenAccountClasses}
+          className="list-row w-full px-3 py-3.5 rounded-2xl flex items-center justify-between gap-3 text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <Books size={22} style={{ color: 'var(--p-brand-text)' }} className="shrink-0" />
+            <div className="min-w-0">
+              <div className="text-[15px] font-semibold clamp-1">Lớp đang phụ trách</div>
+              <div className="text-xs p-muted clamp-1">
+                {assignedCount > 0 ? `Đang phụ trách ${assignedCount} lớp` : 'Chọn các lớp bạn phụ trách'}
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {assignedCount > 0 && <span className="st-pill st-info">{assignedCount}</span>}
+            <CaretRight size={16} className="p-muted" />
+          </div>
+        </button>
+      </section>
+
+      {/* Management Shortcuts */}
+      <section className="p-surface rounded-[22px] p-2 p-shadow p-divider">
+        <button
+          type="button"
+          onClick={onOpenStaff}
+          className="list-row w-full px-3 py-3.5 rounded-2xl flex items-center justify-between gap-3 text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <IdentificationBadge size={21} className="p-muted shrink-0" />
+            <div className="min-w-0">
+              <div className="text-[15px] font-semibold clamp-1">Cha · Sơ · Thầy · GLV</div>
+              <div className="text-xs p-muted clamp-1">Danh sách nhân sự Ban Giáo Lý ({staffCount})</div>
+            </div>
+          </div>
+          <CaretRight size={16} className="p-muted shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenHolidays}
+          className="list-row w-full px-3 py-3.5 rounded-2xl flex items-center justify-between gap-3 text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <CalendarSlash size={21} className="p-muted shrink-0" />
+            <div className="min-w-0">
+              <div className="text-[15px] font-semibold clamp-1">Cấu hình ngày nghỉ</div>
+              <div className="text-xs p-muted clamp-1">Loại ngày nghỉ &amp; miễn điểm danh</div>
+            </div>
+          </div>
+          <CaretRight size={16} className="p-muted shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          className="list-row w-full px-3 py-3.5 rounded-2xl flex items-center justify-between gap-3 text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <GearSix size={21} className="p-muted shrink-0" />
+            <div className="min-w-0">
+              <div className="text-[15px] font-semibold clamp-1">Cài đặt &amp; Cấu hình dữ liệu</div>
+              <div className="text-xs p-muted clamp-1">Dữ liệu mẫu, đồng bộ Cloud, giao diện</div>
+            </div>
+          </div>
+          <CaretRight size={16} className="p-muted shrink-0" />
+        </button>
+      </section>
+
+      {userAccount && (
+        <div className="flex justify-center pt-1">
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="btn-destructive-ghost px-4 py-2 text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <SignOut size={16} /> Đăng xuất tài khoản Google
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/* 2. Subpage: Chi tiết thông tin tài khoản */
+interface AccountProfileSubpageProps {
+  userAccount: UserAccountProfile | null;
+  localProfile: Partial<UserAccountProfile>;
+  people: Person[];
+  onBack: () => void;
+  onSignInGoogle: () => void;
+  onSaveProfile: (patch: Partial<UserAccountProfile>) => void;
+}
+
+export const AccountProfileSubpage: React.FC<AccountProfileSubpageProps> = ({
+  userAccount,
+  localProfile,
+  people,
+  onBack,
+  onSignInGoogle,
+  onSaveProfile,
+}) => {
+  const source = userAccount || localProfile;
+  const [displayName, setDisplayName] = useState(source.displayName || '');
+  const [saintName, setSaintName] = useState(source.saintName || '');
+  const [roleTitle, setRoleTitle] = useState(source.roleTitle || '');
+  const [phone, setPhone] = useState(source.phone || '');
+  const [linkedStaffId, setLinkedStaffId] = useState(source.linkedStaffId || '');
+
+  const staffList = people.filter((p) => PERSON_TYPES[p.personType].isStaff);
+
+  useEffect(() => {
+    setDisplayName(source.displayName || '');
+    setSaintName(source.saintName || '');
+    setRoleTitle(source.roleTitle || '');
+    setPhone(source.phone || '');
+    setLinkedStaffId(source.linkedStaffId || '');
+  }, [source.displayName, source.saintName, source.roleTitle, source.phone, source.linkedStaffId]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSaveProfile({
+      displayName: displayName.trim(),
+      saintName: saintName.trim(),
+      roleTitle: roleTitle.trim(),
+      phone: phone.trim(),
+      linkedStaffId,
+    });
+  };
+
+  return (
+    <div className="page-enter flex-1 flex flex-col pb-24">
+      <div
+        className="sticky top-0 z-20 px-4 pt-4 pb-3 flex items-center justify-between gap-2 backdrop-blur-md"
+        style={{ background: 'color-mix(in srgb, var(--p-canvas) 88%, transparent)' }}
+      >
+        <button
+          type="button"
+          onClick={onBack}
+          className="btn-ghost px-2.5 py-1.5 text-sm font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+        >
+          <CaretLeft size={18} weight="bold" />
+          <span>Quay lại</span>
+        </button>
+        <h1 className="text-base font-bold clamp-1">Thông tin tài khoản</h1>
+        <div className="w-16" />
+      </div>
+
+      <div className="px-4 pt-1 space-y-4">
+        {!userAccount && (
+          <section className="p-surface rounded-[20px] p-4 p-shadow flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-sm font-bold clamp-1">Chưa đăng nhập Google</div>
+              <div className="text-xs p-muted clamp-1">Đăng nhập để lưu hồ sơ lên Google Cloud</div>
+            </div>
+            <button
+              type="button"
+              onClick={onSignInGoogle}
+              className="btn-primary px-3.5 py-2 text-xs font-semibold shrink-0 cursor-pointer"
+            >
+              Đăng nhập
+            </button>
+          </section>
+        )}
+
+        <form onSubmit={handleSubmit} className="p-surface rounded-[22px] p-4 p-shadow space-y-3.5 text-sm">
+          {userAccount && (
+            <div className="pb-2" style={{ borderBottom: '1px solid var(--p-divider)' }}>
+              <div className="text-xs p-muted">Email Google</div>
+              <div className="text-[15px] font-semibold mt-0.5 clamp-1">{userAccount.email}</div>
+            </div>
+          )}
+
+          <div>
+            <label className="block p-muted mb-1">Tên Thánh</label>
+            <input value={saintName} onChange={(e) => setSaintName(e.target.value)} placeholder="Giuse, Maria..." className="p-input" />
+          </div>
+          <div>
+            <label className="block p-muted mb-1">Họ &amp; Tên hiển thị</label>
+            <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Nguyễn Minh Khang" className="p-input" />
+          </div>
+          <div>
+            <label className="block p-muted mb-1">Chức vụ / Vai trò</label>
+            <input value={roleTitle} onChange={(e) => setRoleTitle(e.target.value)} placeholder="Huynh Trưởng / Giáo Lý Viên" className="p-input" />
+          </div>
+          <div>
+            <label className="block p-muted mb-1">Số điện thoại</label>
+            <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="090xxxxxxx" className="p-input font-mono" />
+          </div>
+
+          {staffList.length > 0 && (
+            <div>
+              <label className="block p-muted mb-1">Liên kết hồ sơ nhân sự (tùy chọn)</label>
+              <select value={linkedStaffId} onChange={(e) => setLinkedStaffId(e.target.value)} className="p-input">
+                <option value="">Không liên kết</option>
+                {staffList.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {getDisplayWithSaint(st)} ({st.userId})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <button type="submit" className="btn-primary w-full py-3 text-[15px] font-semibold cursor-pointer mt-2">
+            Lưu thông tin tài khoản
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+/* 3. Subpage: Lớp đang phụ trách */
+interface AccountClassesSubpageProps {
+  assignedClassIds: string[];
+  classes: ParishClass[];
+  people: Person[];
+  onBack: () => void;
+  onToggleAssignedClass: (classId: string) => void;
+  onOpenClassDetail: (classId: string) => void;
+}
+
+export const AccountClassesSubpage: React.FC<AccountClassesSubpageProps> = ({
+  assignedClassIds,
+  classes,
+  people,
+  onBack,
+  onToggleAssignedClass,
+  onOpenClassDetail,
+}) => {
+  const students = people.filter((p) => !PERSON_TYPES[p.personType].isStaff);
+  const assignedClasses = classes.filter((c) => assignedClassIds.includes(c.id));
+
+  return (
+    <div className="page-enter flex-1 flex flex-col pb-24">
+      <div
+        className="sticky top-0 z-20 px-4 pt-4 pb-3 flex items-center justify-between gap-2 backdrop-blur-md"
+        style={{ background: 'color-mix(in srgb, var(--p-canvas) 88%, transparent)' }}
+      >
+        <button
+          type="button"
+          onClick={onBack}
+          className="btn-ghost px-2.5 py-1.5 text-sm font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+        >
+          <CaretLeft size={18} weight="bold" />
+          <span>Quay lại</span>
+        </button>
+        <h1 className="text-base font-bold clamp-1">Lớp đang phụ trách</h1>
+        <span className="st-pill st-info shrink-0">{assignedClasses.length} lớp</span>
+      </div>
+
+      <div className="px-4 pt-1 space-y-4">
+        {/* Quick Access to Assigned Classes */}
+        <section className="p-surface rounded-[22px] p-4 p-shadow space-y-2.5">
+          <h2 className="text-sm font-bold uppercase tracking-wider p-muted">Truy cập nhanh lớp của bạn</h2>
+          {assignedClasses.length === 0 ? (
+            <p className="text-sm p-muted">Chưa chọn lớp phụ trách. Hãy chọn các lớp bên dưới.</p>
+          ) : (
+            <div className="p-divider">
+              {assignedClasses.map((cls) => {
+                const count = students.filter((s) => s.classId === cls.id).length;
+                return (
+                  <div
+                    key={cls.id}
+                    onClick={() => onOpenClassDetail(cls.id)}
+                    className={`div-${cls.division} list-row py-3 flex items-center justify-between gap-3 cursor-pointer`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-full d-avatar flex items-center justify-center font-bold text-xs shrink-0">
+                        {cls.short}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[15px] font-semibold clamp-1">{cls.name}</div>
+                        <div className="text-xs p-muted clamp-1">{DIVISIONS[cls.division].shortName}</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="d-pill px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums">{count} em</span>
+                      <CaretRight size={16} className="p-muted" />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* 3-Column Chip Grid to Select/Unselect Assigned Classes */}
+        <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3">
+          <h2 className="text-sm font-bold uppercase tracking-wider p-muted">Chọn lớp phụ trách</h2>
+          {classes.length === 0 ? (
+            <p className="text-sm p-muted">Chưa có danh sách lớp. Vào Cài đặt để nạp dữ liệu mẫu hoặc nhập lớp mới.</p>
+          ) : (
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+              {classes.map((cls) => {
+                const active = assignedClassIds.includes(cls.id);
+                return (
+                  <button
+                    key={cls.id}
+                    type="button"
+                    onClick={() => onToggleAssignedClass(cls.id)}
+                    className={`div-${cls.division} filter-grid-chip ${active ? 'is-active' : ''}`}
+                  >
+                    {active && <Check size={13} weight="bold" className="shrink-0" />}
+                    <span className="clamp-1">{cls.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+};

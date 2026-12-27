@@ -2,7 +2,6 @@ import React, { useEffect, useRef } from 'react';
 import {
   CaretRight,
   MagnifyingGlass,
-  Plus,
   Sparkle,
   UploadSimple,
 } from '@phosphor-icons/react';
@@ -19,7 +18,6 @@ interface ClassesPageProps {
   onSearchChange: (val: string) => void;
   onOpenClassDetail: (classId: string) => void;
   onOpenImport: () => void;
-  onOpenCreateClass: () => void;
   onLoadDemo: () => void;
 }
 
@@ -32,7 +30,6 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
   onSearchChange,
   onOpenClassDetail,
   onOpenImport,
-  onOpenCreateClass,
   onLoadDemo,
 }) => {
   const stripRef = useRef<HTMLDivElement | null>(null);
@@ -67,43 +64,18 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
 
   return (
     <div className="page-enter flex-1 flex flex-col">
-      <div className="px-4 pb-3.5 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Danh sách Lớp học</h1>
-            <p className="text-sm p-muted">Phân theo Ngành &amp; Khối · Chạm lớp để xem chi tiết</p>
-          </div>
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={onOpenImport}
-              className="btn-ghost px-3 py-1.5 text-sm font-semibold inline-flex items-center gap-1 cursor-pointer"
-              style={{ color: 'var(--p-brand-text)' }}
-            >
-              <UploadSimple size={16} />
-              <span>Nhập lớp</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenCreateClass}
-              className="btn-ghost px-2.5 py-1.5 text-sm font-semibold inline-flex items-center gap-1 cursor-pointer"
-            >
-              <Plus size={16} />
-              <span>Tạo</span>
-            </button>
-          </div>
-        </div>
-
+      {/* Compact Search Bar (Header title already in AppHeader) */}
+      <div className="px-4 pb-3">
         <div className="relative">
           <MagnifyingGlass
-            size={18}
+            size={17}
             className="p-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
           />
           <input
             type="text"
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Tìm tên lớp, ngành hoặc giáo lý viên..."
+            placeholder="Tìm tên lớp, ngành hoặc GLV..."
             className="w-full pl-10 pr-4 py-2.5 rounded-full p-surface p-shadow text-base outline-none"
             style={{ color: 'var(--p-fg)' }}
           />
@@ -144,10 +116,10 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
 
         {/* Colored Folder Lip (0px radius) */}
         <div
-          className="px-4 py-2.5 flex items-center justify-between gap-2 text-sm font-semibold"
+          className="px-4 py-2 flex items-center justify-between gap-2 text-xs font-semibold"
           style={{ backgroundColor: 'var(--d-pri)', color: 'var(--d-on-pri)' }}
         >
-          <span className="truncate">{activeDiv.desc}</span>
+          <span className="clamp-1">{activeDiv.desc}</span>
           <span className="shrink-0 tabular-nums">{filteredClasses.length} lớp</span>
         </div>
 
@@ -157,35 +129,35 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
             isEmpty ? (
               <div className="py-12 px-4 text-center space-y-3">
                 <div className="text-base font-semibold">Chưa có lớp học nào</div>
-                <p className="text-sm p-muted">
-                  Tải lên file PDF/CSV hoặc dán đường dẫn để tự động tạo lớp, hoặc nạp dữ liệu mẫu 23 lớp để demo ngay.
+                <p className="text-sm p-muted clamp-2">
+                  Tải file PDF/CSV, dán đường dẫn hoặc nạp dữ liệu mẫu để bắt đầu ngay.
                 </p>
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1 max-w-xs mx-auto">
                   <button
                     type="button"
                     onClick={onLoadDemo}
-                    className="btn-primary w-full py-3 px-4 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="btn-primary w-full py-2.5 px-4 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Sparkle size={16} weight="bold" /> Nạp dữ liệu mẫu
                   </button>
                   <button
                     type="button"
                     onClick={onOpenImport}
-                    className="btn-secondary w-full py-3 px-4 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="btn-secondary w-full py-2.5 px-4 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <UploadSimple size={16} /> Nhập file / Link
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="py-12 px-4 text-center text-[15px] p-muted">Không tìm thấy lớp học phù hợp.</div>
+              <div className="py-12 px-4 text-center text-sm p-muted">Không tìm thấy lớp học phù hợp.</div>
             )
           ) : (
             groupedByGrade.map(({ grade, items }) => (
               <div key={grade.id} className={`div-${grade.division}`}>
-                <div className="class-hdr px-4 py-2.5 flex items-center justify-between text-sm font-bold">
-                  <span>Khối {grade.name}</span>
-                  <span className="tabular-nums opacity-80">{items.length} lớp</span>
+                <div className="class-hdr px-4 py-2 flex items-center justify-between text-xs font-bold">
+                  <span className="clamp-1">Khối {grade.name}</span>
+                  <span className="tabular-nums opacity-80 shrink-0">{items.length} lớp</span>
                 </div>
                 <div className="p-divider">
                   {items.map((cls) => {
@@ -198,24 +170,24 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
                       <div
                         key={cls.id}
                         onClick={() => onOpenClassDetail(cls.id)}
-                        className="list-row px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer"
+                        className="list-row px-4 py-3 flex items-center justify-between gap-3 cursor-pointer"
                       >
                         <div className="flex items-center gap-3 min-w-0 flex-1">
-                          <div className="w-10 h-10 rounded-full d-avatar flex items-center justify-center font-bold text-sm shrink-0">
+                          <div className="w-9 h-9 rounded-full d-avatar flex items-center justify-center font-bold text-xs shrink-0">
                             {cls.short}
                           </div>
                           <div className="min-w-0 flex-1">
-                            <div className="text-base font-semibold leading-snug">{cls.name}</div>
-                            <div className="text-sm p-muted truncate mt-0.5">
+                            <div className="text-[15px] font-semibold leading-snug clamp-1">{cls.name}</div>
+                            <div className="text-xs p-muted clamp-1 mt-0.5">
                               {staffNames || 'Chưa phân công GLV'}
                             </div>
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                          <span className="d-pill px-3 py-1 rounded-full text-sm font-bold tabular-nums">
+                          <span className="d-pill px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums">
                             {count} em
                           </span>
-                          <CaretRight size={17} className="p-muted" />
+                          <CaretRight size={16} className="p-muted" />
                         </div>
                       </div>
                     );

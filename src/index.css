@@ -12,20 +12,20 @@ html {
 
 body {
   margin: 0;
-  font-size: 15px;
-  line-height: 1.5;
+  font-size: 14.5px;
+  line-height: 1.48;
   -webkit-font-smoothing: antialiased;
 }
 
 /* "Thiên Chúa là Tình Yêu" (Deus Caritas Est) Color System — Warm Sanctuary Ivory, Sacred Rose-Crimson & Candlelight Gold */
 #app-shell {
   font-family: 'Google Sans', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  font-size: 15px;
+  font-size: 14.5px;
   --p-canvas: #FAF5F0;
   --p-surface: #FFFFFF;
-  --p-subtle: #F4ECE6;
+  --p-subtle: #F3EAE4;
   --p-fg: #261B1D;
-  --p-muted: #756266;
+  --p-muted: #6C5A5E;
   --p-border: rgba(74, 42, 48, 0.12);
   --p-divider: rgba(74, 42, 48, 0.09);
   --p-brand: #B83A4B;
@@ -52,16 +52,16 @@ body {
 #app-shell.theme-dark {
   --p-canvas: #140F11;
   --p-surface: #1F171A;
-  --p-subtle: #2A2024;
+  --p-subtle: #2C2226;
   --p-fg: #FAF5F0;
-  --p-muted: #B8A4A8;
-  --p-border: rgba(250, 245, 240, 0.13);
+  --p-muted: #BCA8AC;
+  --p-border: rgba(250, 245, 240, 0.14);
   --p-divider: rgba(250, 245, 240, 0.09);
   --p-brand: #D65365;
   --p-brand-hover: #C24355;
   --p-on-brand: #FFFFFF;
-  --p-brand-soft: rgba(214, 83, 101, 0.20);
-  --p-brand-text: #F29CA7;
+  --p-brand-soft: rgba(214, 83, 101, 0.22);
+  --p-brand-text: #F5A3AE;
   --p-gold: #E4B258;
   --p-dock-bg: #2A1D21;
   --p-dock-active-bg: #FAF5F0;
@@ -74,6 +74,19 @@ body {
   background-image:
     radial-gradient(120% 48% at 14% 0%, rgba(214, 83, 101, 0.14) 0%, rgba(228, 178, 88, 0.05) 48%, transparent 76%),
     radial-gradient(90% 42% at 90% 6%, rgba(228, 178, 88, 0.10) 0%, transparent 62%);
+}
+
+/* Universal 1-line and 2-line truncation utilities */
+.clamp-1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .p-surface { background-color: var(--p-surface); }
@@ -92,25 +105,25 @@ body {
 .div-HUYNH_TRUONG { --d-pri: #DC2626; --d-on-pri: #FFFFFF; --d-soft: #FEE2E2; --d-fg: #991B1B; --d-badge-bg: #FFFFFF; --d-badge-fg: #991B1B; }
 .div-CLERGY       { --d-pri: #2B1A1E; --d-on-pri: #FFFFFF; --d-soft: #E9E2E0; --d-fg: #261B1D; --d-badge-bg: #FFFFFF; --d-badge-fg: #261B1D; }
 
-#app-shell.theme-dark .div-ALL          { --d-pri: #D65365; --d-on-pri: #FFFFFF; --d-soft: rgba(214, 83, 101, 0.22); --d-fg: #F5A3AE; --d-badge-bg: #1F171A; --d-badge-fg: #FAF5F0; }
-#app-shell.theme-dark .div-CHIEN_CON    { --d-soft: rgba(219, 39, 119, 0.24); --d-fg: #F9A8D4; }
-#app-shell.theme-dark .div-AU_NHI       { --d-soft: rgba(22, 163, 74, 0.22);  --d-fg: #86EFAC; }
-#app-shell.theme-dark .div-THIEU_NHI    { --d-soft: rgba(37, 99, 235, 0.24);  --d-fg: #93C5FD; }
-#app-shell.theme-dark .div-NGHIA_SI     { --d-soft: rgba(234, 179, 8, 0.22);  --d-fg: #FDE047; }
-#app-shell.theme-dark .div-HIEP_SI      { --d-soft: rgba(146, 64, 14, 0.28);  --d-fg: #FCD34D; }
-#app-shell.theme-dark .div-HUYNH_TRUONG { --d-soft: rgba(220, 38, 38, 0.24);  --d-fg: #FCA5A5; }
-#app-shell.theme-dark .div-CLERGY       { --d-pri: #3D2D31; --d-on-pri: #FAF5F0; --d-soft: rgba(250, 245, 240, 0.12); --d-fg: #E7DCDE; --d-badge-bg: #FAF5F0; --d-badge-fg: #1F171A; }
+#app-shell.theme-dark .div-ALL          { --d-pri: #D65365; --d-on-pri: #FFFFFF; --d-soft: rgba(214, 83, 101, 0.24); --d-fg: #F5A3AE; --d-badge-bg: #1F171A; --d-badge-fg: #FAF5F0; }
+#app-shell.theme-dark .div-CHIEN_CON    { --d-soft: rgba(219, 39, 119, 0.26); --d-fg: #F9A8D4; }
+#app-shell.theme-dark .div-AU_NHI       { --d-soft: rgba(22, 163, 74, 0.24);  --d-fg: #86EFAC; }
+#app-shell.theme-dark .div-THIEU_NHI    { --d-soft: rgba(37, 99, 235, 0.26);  --d-fg: #93C5FD; }
+#app-shell.theme-dark .div-NGHIA_SI     { --d-soft: rgba(234, 179, 8, 0.24);  --d-fg: #FDE047; }
+#app-shell.theme-dark .div-HIEP_SI      { --d-soft: rgba(146, 64, 14, 0.30);  --d-fg: #FCD34D; }
+#app-shell.theme-dark .div-HUYNH_TRUONG { --d-soft: rgba(220, 38, 38, 0.26);  --d-fg: #FCA5A5; }
+#app-shell.theme-dark .div-CLERGY       { --d-pri: #3D2D31; --d-on-pri: #FAF5F0; --d-soft: rgba(250, 245, 240, 0.14); --d-fg: #EFE7E9; --d-badge-bg: #FAF5F0; --d-badge-fg: #1F171A; }
 
 .d-avatar { background-color: var(--d-soft); color: var(--d-fg); }
 .d-pill   { background-color: var(--d-soft); color: var(--d-fg); }
 
-/* Folder / File-Divider Tabs (15px comfortable mobile readability) */
+/* Folder / File-Divider Tabs */
 .folder-tab {
   position: relative;
   border-top-left-radius: 16px;
   border-top-right-radius: 16px;
-  padding: 11px 15px 12px;
-  font-size: 14.5px;
+  padding: 10px 14px 11px;
+  font-size: 13.5px;
   font-weight: 600;
   background-color: var(--d-soft);
   color: var(--d-fg);
@@ -120,20 +133,20 @@ body {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   margin-right: 4px;
 }
 .folder-tab.is-active {
   background-color: var(--d-pri);
   color: var(--d-on-pri);
   z-index: 3;
-  padding-bottom: 13px;
+  padding-bottom: 12px;
 }
 .tab-badge {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   line-height: 1;
-  padding: 3px 8px;
+  padding: 3px 7px;
   border-radius: 9999px;
   font-variant-numeric: tabular-nums;
   background-color: var(--p-surface);
@@ -163,14 +176,14 @@ body {
 .drill-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
+  gap: 5px;
+  padding: 6px 11px;
   border-radius: 9999px;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   border: none;
   background-color: transparent;
-  color: var(--p-muted);
+  color: var(--p-fg);
   white-space: nowrap;
   flex-shrink: 0;
   cursor: pointer;
@@ -186,10 +199,10 @@ body {
   border: none;
 }
 .drill-badge {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   line-height: 1;
-  padding: 2px 7px;
+  padding: 2px 6px;
   border-radius: 9999px;
   font-variant-numeric: tabular-nums;
   background-color: var(--p-subtle);
@@ -198,6 +211,51 @@ body {
 .drill-chip.is-active .drill-badge {
   background-color: var(--d-pri);
   color: var(--d-on-pri);
+}
+
+/* High-Contrast Uniform 3/4-Column Grid Filter Chips inside Bottom Sheet */
+.filter-grid-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 8px;
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 600;
+  border: none;
+  background-color: var(--p-subtle);
+  color: var(--p-fg);
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease, transform 120ms ease;
+  text-align: center;
+  min-width: 0;
+}
+.filter-grid-chip:active {
+  transform: scale(0.97);
+}
+.filter-grid-chip.is-active {
+  background-color: var(--d-pri);
+  color: var(--d-on-pri);
+}
+.filter-grid-chip .chip-count {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 5px;
+  border-radius: 9999px;
+  background-color: rgba(0, 0, 0, 0.08);
+  color: inherit;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+#app-shell.theme-dark .filter-grid-chip .chip-count {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+.filter-grid-chip.is-active .chip-count {
+  background-color: var(--d-badge-bg);
+  color: var(--d-badge-fg);
 }
 
 /* Borderless Soft Division-Tinted Class Group Header */
@@ -216,9 +274,9 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 10px;
+  padding: 3.5px 9px;
   border-radius: 9999px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1.15;
   white-space: nowrap;
@@ -229,11 +287,13 @@ body {
 .st-warning { background-color: #FFEDD5; color: #C2410C; }
 .st-error   { background-color: #FEE2E2; color: #B91C1C; }
 .st-info    { background-color: #DBEAFE; color: #1D4ED8; }
+.st-purple  { background-color: #F3E8FF; color: #6B21A8; }
 
 #app-shell.theme-dark .st-success { background-color: rgba(22, 163, 74, 0.24); color: #86EFAC; }
 #app-shell.theme-dark .st-warning { background-color: rgba(234, 88, 12, 0.26); color: #FDBA74; }
 #app-shell.theme-dark .st-error   { background-color: rgba(220, 38, 38, 0.26); color: #FCA5A5; }
 #app-shell.theme-dark .st-info    { background-color: rgba(37, 99, 235, 0.26); color: #93C5FD; }
+#app-shell.theme-dark .st-purple  { background-color: rgba(147, 51, 234, 0.28); color: #D8B4FE; }
 
 /* Ghost-First Button System */
 .btn-ghost {
@@ -365,11 +425,11 @@ body {
 .fab-btn:hover { background-color: var(--p-brand-hover); transform: scale(1.04); }
 .fab-btn:active { transform: scale(0.95); }
 
-/* Form inputs: 16px prevents iOS Safari auto-zoom AND uniform height for input & select! */
+/* Form inputs: 16px prevents iOS Safari auto-zoom AND uniform height for input & select */
 .p-input {
   width: 100%;
-  min-height: 46px;
-  padding: 10px 14px;
+  min-height: 44px;
+  padding: 9px 13px;
   border-radius: 14px;
   background-color: transparent;
   border: 1px solid var(--p-border);
@@ -384,8 +444,8 @@ body {
 .p-input:focus { border-color: var(--p-brand); }
 
 select.p-input {
-  padding-right: 38px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 256 256' fill='none' stroke='%23756266' stroke-width='22' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='48 96 128 176 208 96'/%3E%3C/svg%3E");
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 256 256' fill='none' stroke='%236C5A5E' stroke-width='22' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='48 96 128 176 208 96'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 12px center;
   background-size: 16px 16px;
@@ -393,13 +453,13 @@ select.p-input {
 }
 
 #app-shell.theme-dark select.p-input {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 256 256' fill='none' stroke='%23B8A4A8' stroke-width='22' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='48 96 128 176 208 96'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 256 256' fill='none' stroke='%23BCA8AC' stroke-width='22' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='48 96 128 176 208 96'/%3E%3C/svg%3E");
 }
 
 select.p-input option { background-color: var(--p-surface); color: var(--p-fg); }
 
 textarea.p-input {
-  min-height: 76px;
+  min-height: 74px;
   resize: vertical;
 }
 

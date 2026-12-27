@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { CaretRight, MagnifyingGlass, Plus, Sparkle } from '@phosphor-icons/react';
+import { CaretLeft, CaretRight, MagnifyingGlass, Plus, Sparkle } from '@phosphor-icons/react';
 import { PERSON_TYPES, STAFF_GROUPS, STAFF_TABS } from '../data/constants';
 import type { Person, StaffTabKey } from '../types/parish';
 import { formatActivePeriod, getFullName, getInitials, normalizeVi } from '../utils/formatters';
@@ -9,6 +9,7 @@ interface StaffPageProps {
   people: Person[];
   selectedTab: StaffTabKey;
   search: string;
+  onBack: () => void;
   onSelectTab: (tab: StaffTabKey) => void;
   onSearchChange: (val: string) => void;
   onOpenProfile: (personId: string) => void;
@@ -21,6 +22,7 @@ export const StaffPage: React.FC<StaffPageProps> = ({
   people,
   selectedTab,
   search,
+  onBack,
   onSelectTab,
   onSearchChange,
   onOpenProfile,
@@ -62,15 +64,36 @@ export const StaffPage: React.FC<StaffPageProps> = ({
 
   return (
     <div className="page-enter flex-1 flex flex-col">
-      <div className="px-4 pb-3.5 space-y-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Cha · Sơ · Thầy · GLV</h1>
-          <p className="text-sm p-muted">Nhân sự Ban Giáo Lý &amp; thời gian phục vụ</p>
-        </div>
+      {/* Standardized Subpage Header */}
+      <div
+        className="sticky top-0 z-20 px-4 pt-4 pb-3 flex items-center justify-between gap-2 backdrop-blur-md"
+        style={{ background: 'color-mix(in srgb, var(--p-canvas) 88%, transparent)' }}
+      >
+        <button
+          type="button"
+          onClick={onBack}
+          className="btn-ghost px-2.5 py-1.5 text-sm font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+        >
+          <CaretLeft size={18} weight="bold" />
+          <span>Quay lại</span>
+        </button>
+        <h1 className="text-base font-bold clamp-1">Nhân sự</h1>
+        <button
+          type="button"
+          onClick={onOpenCreatePerson}
+          className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer shrink-0"
+          style={{ color: 'var(--p-brand-text)' }}
+          title="Thêm nhân sự"
+          aria-label="Thêm nhân sự"
+        >
+          <Plus size={20} weight="bold" />
+        </button>
+      </div>
 
+      <div className="px-4 pb-3">
         <div className="relative">
           <MagnifyingGlass
-            size={18}
+            size={17}
             className="p-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
           />
           <input
@@ -116,20 +139,20 @@ export const StaffPage: React.FC<StaffPageProps> = ({
         </div>
 
         <div
-          className="px-4 py-2.5 flex items-center justify-between text-sm font-semibold"
+          className="px-4 py-2 flex items-center justify-between text-xs font-semibold"
           style={{ backgroundColor: 'var(--d-pri)', color: 'var(--d-on-pri)' }}
         >
-          <span>{activeGrp.label} · Ban Giáo Lý</span>
-          <span className="tabular-nums">{filtered.length} nhân sự</span>
+          <span className="clamp-1">{activeGrp.label} · Ban Giáo Lý</span>
+          <span className="tabular-nums shrink-0">{filtered.length} nhân sự</span>
         </div>
 
-        <div className="flex-1 p-surface pb-28">
+        <div className="flex-1 p-surface pb-24">
           {filtered.length === 0 ? (
             isEmpty ? (
               <div className="py-12 px-4 text-center space-y-3">
                 <div className="text-base font-semibold">Chưa có dữ liệu nhân sự</div>
-                <p className="text-sm p-muted">
-                  Bắt đầu thêm mới hồ sơ hoặc nạp nhanh dữ liệu mẫu (14 Cha · Sơ · Thầy · GLV) để trải nghiệm demo.
+                <p className="text-sm p-muted clamp-2">
+                  Thêm mới hồ sơ hoặc nạp dữ liệu mẫu (14 Cha · Sơ · Thầy · GLV).
                 </p>
                 <div className="flex items-center justify-center gap-2 pt-1">
                   <button
@@ -149,7 +172,7 @@ export const StaffPage: React.FC<StaffPageProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="py-12 px-4 text-center text-[15px] p-muted">Không có nhân sự phù hợp.</div>
+              <div className="py-12 px-4 text-center text-sm p-muted">Không có nhân sự phù hợp.</div>
             )
           ) : (
             <div className="p-divider">
@@ -159,28 +182,28 @@ export const StaffPage: React.FC<StaffPageProps> = ({
                   <div
                     key={p.id}
                     onClick={() => onOpenProfile(p.id)}
-                    className={`div-${p.division} list-row px-4 py-3.5 flex items-center justify-between gap-2.5 cursor-pointer`}
+                    className={`div-${p.division} list-row px-4 py-3 flex items-center justify-between gap-2.5 cursor-pointer`}
                   >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <span className="w-6 text-right font-mono text-sm p-muted tabular-nums shrink-0">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <span className="w-5 text-right font-mono text-xs p-muted tabular-nums shrink-0">
                         {String(idx + 1).padStart(2, '0')}
                       </span>
-                      <div className="w-10 h-10 rounded-full d-avatar flex items-center justify-center font-bold text-sm shrink-0">
+                      <div className="w-9 h-9 rounded-full d-avatar flex items-center justify-center font-bold text-xs shrink-0">
                         {getInitials(p)}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="text-[13px] p-muted leading-tight">
+                        <div className="text-xs p-muted leading-tight clamp-1">
                           {p.saintName || PERSON_TYPES[p.personType].label}
                         </div>
-                        <div className="text-base font-semibold leading-snug mt-0.5 break-words">{getFullName(p)}</div>
-                        <div className="text-sm p-muted mt-0.5 truncate">{sub}</div>
+                        <div className="text-[15px] font-semibold leading-snug mt-0.5 clamp-1">{getFullName(p)}</div>
+                        <div className="text-xs p-muted mt-0.5 clamp-1">{sub}</div>
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <span className={`st-pill ${p.isCurrentActive ? 'st-success' : 'st-info'}`}>
                         {p.isCurrentActive ? 'Đang phục vụ' : `Đến ${p.activeTo || '—'}`}
                       </span>
-                      <CaretRight size={17} className="p-muted" />
+                      <CaretRight size={16} className="p-muted" />
                     </div>
                   </div>
                 );

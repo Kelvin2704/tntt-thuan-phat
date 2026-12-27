@@ -1,0 +1,182 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection users (ID: {userId}): uid (string == userId, immutable), displayName (string <= 120), email (string <= 320), photoURL (optional string <= 2048), saintName (optional string <= 80), roleTitle (optional string <= 160), phone (optional string <= 30), linkedStaffId (optional string <= 64), assignedClassIds (optional list <= 50), updatedAt (timestamp)
+// - Collection parish_classes (ID: {ownerId}_{classId}): ownerId (string == auth.uid, immutable), classId (string <= 64), gradeId (string <= 64), division (string <= 32), name (string <= 100), short (string <= 12), room (optional string <= 120), updatedAt (timestamp)
+// - Collection parish_rosters (ID: {ownerId}_{bucketId}): ownerId (string == auth.uid, immutable), bucketId (string <= 64), recordsJson (string <= 250000), recordCount (int 0..300), updatedAt (timestamp)
+// - Collection parish_schedules (ID: {ownerId}_{sessionId}): ownerId (string == auth.uid, immutable), sessionId (string <= 64), title (string <= 160), date (string YYYY-MM-DD), startTime (string <= 10), endTime (string <= 10), sessionType (string enum), scope (string enum), classIds (list <= 50), note (optional string <= 500), updatedAt (timestamp)
+// - Collection parish_holiday_types (ID: {ownerId}_{typeId}): ownerId (string == auth.uid, immutable), typeId (string <= 64), name (string <= 100), color (string <= 24), skipAttendance (bool), description (optional string <= 300), updatedAt (timestamp)
+// - Collection parish_holidays (ID: {ownerId}_{holidayId}): ownerId (string == auth.uid, immutable), holidayId (string <= 64), title (string <= 160), typeId (string <= 64), startDate (string YYYY-MM-DD), endDate (string YYYY-MM-DD), scope (string enum), classIds (list <= 50), skipAttendance (bool), note (optional string <= 500), updatedAt (timestamp)
+//
+// Access Matrix:
+// - All collections are strictly owner-scoped (isOwner(userId) or resource.data.ownerId == request.auth.uid) for get, list, create, update, and delete. No unauthenticated access and no cross-user PII exposure.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && resource != null && resource.data.ownerId == request.auth.uid;
+    }
+
+    function isOwnDocPrefix(docId) {
+      return isAuthenticated() && resource == null && docId.matches('^' + request.auth.uid + '_.*');
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidDateStr(val) {
+      return val is string && val.size() == 10 && val.matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}$");
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.size() <= 320 && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$");
+    }
+
+    function isValidOptionalUrl(url) {
+      return url == '' || (url is string && url.size() <= 2048 && (url.matches("^https://.*") || url.matches("^http://.*")));
+    }
+
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'saintName', 'roleTitle', 'phone', 'linkedStaffId', 'assignedClassIds', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() <= 120
+        && isValidEmail(data.email)
+        && (!('photoURL' in data) || isValidOptionalUrl(data.photoURL))
+        && (!('saintName' in data) || (data.saintName is string && data.saintName.size() <= 80))
+        && (!('roleTitle' in data) || (data.roleTitle is string && data.roleTitle.size() <= 160))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 30))
+        && (!('linkedStaffId' in data) || (data.linkedStaffId is string && data.linkedStaffId.size() <= 64))
+        && (!('assignedClassIds' in data) || (data.assignedClassIds is list && data.assignedClassIds.size() <= 50 && data.assignedClassIds.toSet().size() == data.assignedClassIds.size()))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidParishClass(data) {
+      return data.keys().hasAll(['ownerId', 'classId', 'gradeId', 'division', 'name', 'short', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'classId', 'gradeId', 'division', 'name', 'short', 'room', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 64
+        && data.gradeId is string && data.gradeId.size() >= 1 && data.gradeId.size() <= 64
+        && data.division is string && data.division in ['CHIEN_CON', 'AU_NHI', 'THIEU_NHI', 'NGHIA_SI', 'HIEP_SI']
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.short is string && data.short.size() >= 1 && data.short.size() <= 12
+        && (!('room' in data) || (data.room is string && data.room.size() <= 120))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRosterBucket(data) {
+      return data.keys().hasAll(['ownerId', 'bucketId', 'recordsJson', 'recordCount', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'bucketId', 'recordsJson', 'recordCount', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.bucketId is string && data.bucketId.size() >= 1 && data.bucketId.size() <= 64
+        && data.recordsJson is string && data.recordsJson.size() <= 250000
+        && data.recordCount is int && data.recordCount >= 0 && data.recordCount <= 300
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSchedule(data) {
+      return data.keys().hasAll(['ownerId', 'sessionId', 'title', 'date', 'startTime', 'endTime', 'sessionType', 'scope', 'classIds', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'sessionId', 'title', 'date', 'startTime', 'endTime', 'sessionType', 'scope', 'classIds', 'note', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.sessionId is string && data.sessionId.size() >= 1 && data.sessionId.size() <= 64
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && isValidDateStr(data.date)
+        && data.startTime is string && data.startTime.size() <= 10
+        && data.endTime is string && data.endTime.size() <= 10
+        && data.sessionType is string && data.sessionType in ['CATECHISM', 'SUNDAY_MASS', 'WEEKDAY_MASS', 'EVENT']
+        && data.scope is string && data.scope in ['ALL', 'CLASSES']
+        && data.classIds is list && data.classIds.size() <= 50 && data.classIds.toSet().size() == data.classIds.size()
+        && (!('note' in data) || (data.note is string && data.note.size() <= 500))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHolidayType(data) {
+      return data.keys().hasAll(['ownerId', 'typeId', 'name', 'color', 'skipAttendance', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'typeId', 'name', 'color', 'skipAttendance', 'description', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.typeId is string && data.typeId.size() >= 1 && data.typeId.size() <= 64
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.color is string && data.color in ['rose', 'amber', 'blue', 'green', 'purple', 'slate']
+        && data.skipAttendance is bool
+        && (!('description' in data) || (data.description is string && data.description.size() <= 300))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHoliday(data) {
+      return data.keys().hasAll(['ownerId', 'holidayId', 'title', 'typeId', 'startDate', 'endDate', 'scope', 'classIds', 'skipAttendance', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'holidayId', 'title', 'typeId', 'startDate', 'endDate', 'scope', 'classIds', 'skipAttendance', 'note', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.holidayId is string && data.holidayId.size() >= 1 && data.holidayId.size() <= 64
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.typeId is string && data.typeId.size() >= 1 && data.typeId.size() <= 64
+        && isValidDateStr(data.startDate)
+        && isValidDateStr(data.endDate)
+        && data.endDate >= data.startDate
+        && data.scope is string && data.scope in ['ALL', 'CLASSES']
+        && data.classIds is list && data.classIds.size() <= 50 && data.classIds.toSet().size() == data.classIds.size()
+        && data.skipAttendance is bool
+        && (!('note' in data) || (data.note is string && data.note.size() <= 500))
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get, delete: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidUser(request.resource.data, userId);
+      allow update: if isOwner(userId) && isValidUser(request.resource.data, userId) && areImmutableFieldsUnchanged(['uid']);
+    }
+
+    match /parish_classes/{docId} {
+      allow get: if isDocOwner() || isOwnDocPrefix(docId);
+      allow list: if isDocOwner();
+      allow create: if isAuthenticated() && isValidParishClass(request.resource.data) && docId == request.auth.uid + '_' + request.resource.data.classId;
+      allow update: if isDocOwner() && isValidParishClass(request.resource.data) && areImmutableFieldsUnchanged(['ownerId', 'classId']);
+      allow delete: if isDocOwner();
+    }
+
+    match /parish_rosters/{docId} {
+      allow get: if isDocOwner() || isOwnDocPrefix(docId);
+      allow list: if isDocOwner();
+      allow create: if isAuthenticated() && isValidRosterBucket(request.resource.data) && docId == request.auth.uid + '_' + request.resource.data.bucketId;
+      allow update: if isDocOwner() && isValidRosterBucket(request.resource.data) && areImmutableFieldsUnchanged(['ownerId', 'bucketId']);
+      allow delete: if isDocOwner();
+    }
+
+    match /parish_schedules/{docId} {
+      allow get: if isDocOwner() || isOwnDocPrefix(docId);
+      allow list: if isDocOwner();
+      allow create: if isAuthenticated() && isValidSchedule(request.resource.data) && docId == request.auth.uid + '_' + request.resource.data.sessionId;
+      allow update: if isDocOwner() && isValidSchedule(request.resource.data) && areImmutableFieldsUnchanged(['ownerId', 'sessionId']);
+      allow delete: if isDocOwner();
+    }
+
+    match /parish_holiday_types/{docId} {
+      allow get: if isDocOwner() || isOwnDocPrefix(docId);
+      allow list: if isDocOwner();
+      allow create: if isAuthenticated() && isValidHolidayType(request.resource.data) && docId == request.auth.uid + '_' + request.resource.data.typeId;
+      allow update: if isDocOwner() && isValidHolidayType(request.resource.data) && areImmutableFieldsUnchanged(['ownerId', 'typeId']);
+      allow delete: if isDocOwner();
+    }
+
+    match /parish_holidays/{docId} {
+      allow get: if isDocOwner() || isOwnDocPrefix(docId);
+      allow list: if isDocOwner();
+      allow create: if isAuthenticated() && isValidHoliday(request.resource.data) && docId == request.auth.uid + '_' + request.resource.data.holidayId;
+      allow update: if isDocOwner() && isValidHoliday(request.resource.data) && areImmutableFieldsUnchanged(['ownerId', 'holidayId']);
+      allow delete: if isDocOwner();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

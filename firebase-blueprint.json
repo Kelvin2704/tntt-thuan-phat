@@ -1,0 +1,135 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "User Account Profile",
+      "description": "Private Google-authenticated catechist or leader account profile and assigned classes.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID", "maxLength": 128 },
+        "displayName": { "type": "string", "description": "Display name", "maxLength": 120 },
+        "email": { "type": "string", "description": "Verified account email", "maxLength": 320 },
+        "photoURL": { "type": "string", "description": "Avatar URL", "maxLength": 2048 },
+        "saintName": { "type": "string", "description": "Catholic Saint Name", "maxLength": 80 },
+        "roleTitle": { "type": "string", "description": "Ministry role title", "maxLength": 160 },
+        "phone": { "type": "string", "description": "Contact phone number", "maxLength": 30 },
+        "linkedStaffId": { "type": "string", "description": "Optional linked staff userId", "maxLength": 64 },
+        "assignedClassIds": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Class IDs taught by this user",
+          "maxItems": 50
+        },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp" }
+      },
+      "required": ["uid", "displayName", "email", "updatedAt"]
+    },
+    "ParishClassDoc": {
+      "title": "Parish Catechism Class",
+      "description": "A TNTT catechism class owned by the signed-in workspace user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "classId": { "type": "string", "maxLength": 64 },
+        "gradeId": { "type": "string", "maxLength": 64 },
+        "division": { "type": "string", "maxLength": 32 },
+        "name": { "type": "string", "maxLength": 100 },
+        "short": { "type": "string", "maxLength": 12 },
+        "room": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "classId", "gradeId", "division", "name", "short", "updatedAt"]
+    },
+    "ParishRosterBucket": {
+      "title": "Parish Roster Bucket",
+      "description": "Per-class or staff bucket storing People 360 records for efficient cloud sync.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "bucketId": { "type": "string", "maxLength": 64 },
+        "recordsJson": { "type": "string", "maxLength": 250000 },
+        "recordCount": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "bucketId", "recordsJson", "recordCount", "updatedAt"]
+    },
+    "ClassScheduleDoc": {
+      "title": "Class Schedule Session",
+      "description": "Scheduled catechism session or Mass attendance date.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "sessionId": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 160 },
+        "date": { "type": "string", "maxLength": 20 },
+        "startTime": { "type": "string", "maxLength": 10 },
+        "endTime": { "type": "string", "maxLength": 10 },
+        "sessionType": { "type": "string", "maxLength": 32 },
+        "scope": { "type": "string", "maxLength": 20 },
+        "classIds": { "type": "array", "items": { "type": "string" }, "maxItems": 50 },
+        "note": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "sessionId", "title", "date", "startTime", "endTime", "sessionType", "scope", "classIds", "updatedAt"]
+    },
+    "HolidayTypeDoc": {
+      "title": "Holiday Type Configuration",
+      "description": "Configurable category of parish holidays (e.g., Feast Day, Tet, Summer Break).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "typeId": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 100 },
+        "color": { "type": "string", "maxLength": 24 },
+        "skipAttendance": { "type": "boolean" },
+        "description": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "typeId", "name", "color", "skipAttendance", "updatedAt"]
+    },
+    "HolidayEventDoc": {
+      "title": "Holiday Calendar Entry",
+      "description": "Date or date range marked as a holiday where attendance is automatically skipped.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "holidayId": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 160 },
+        "typeId": { "type": "string", "maxLength": 64 },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "endDate": { "type": "string", "maxLength": 20 },
+        "scope": { "type": "string", "maxLength": 20 },
+        "classIds": { "type": "array", "items": { "type": "string" }, "maxItems": 50 },
+        "skipAttendance": { "type": "boolean" },
+        "note": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "holidayId", "title", "typeId", "startDate", "endDate", "scope", "classIds", "skipAttendance", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserAccount",
+      "description": "Owner-only authenticated account profile and assigned classes."
+    },
+    "/parish_classes/{docId}": {
+      "schema": "ParishClassDoc",
+      "description": "Owner-scoped catechism classes."
+    },
+    "/parish_rosters/{docId}": {
+      "schema": "ParishRosterBucket",
+      "description": "Owner-scoped student and staff roster buckets."
+    },
+    "/parish_schedules/{docId}": {
+      "schema": "ClassScheduleDoc",
+      "description": "Owner-scoped class and Mass schedule sessions."
+    },
+    "/parish_holiday_types/{docId}": {
+      "schema": "HolidayTypeDoc",
+      "description": "Owner-scoped holiday type definitions."
+    },
+    "/parish_holidays/{docId}": {
+      "schema": "HolidayEventDoc",
+      "description": "Owner-scoped holiday dates that automatically waive class attendance."
+    }
+  }
+}

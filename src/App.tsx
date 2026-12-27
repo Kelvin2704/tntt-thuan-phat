@@ -1,4 +1,24 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import {
+  CalendarPlus,
+  CalendarSlash,
+  CaretLeft,
+  DownloadSimple,
+  GearSix,
+  GraduationCap,
+  IdentificationBadge,
+  Info,
+  Moon,
+  PencilSimple,
+  Plus,
+  QrCode,
+  ShareNetwork,
+  Sparkle,
+  Sun,
+  Trash,
+  UploadSimple,
+} from '@phosphor-icons/react';
 import { AppHeader } from './components/AppHeader';
 import { FloatingNav } from './components/FloatingNav';
 import { Toast } from './components/Toast';
@@ -6,56 +26,130 @@ import { AddStudentsToClassSheet } from './components/sheets/AddStudentsToClassS
 import { ClassFormSheet } from './components/sheets/ClassFormSheet';
 import { ImportSheet } from './components/sheets/ImportSheet';
 import { PersonFormSheet } from './components/sheets/PersonFormSheet';
+import { QrBatchExportSheet } from './components/sheets/QrBatchExportSheet';
 import {
-  DataControlSheet,
+  HolidayEventFormSheet,
+  HolidayTypeFormSheet,
+  SessionFormSheet,
+} from './components/sheets/ScheduleSheets';
+import {
+  ActionMenuSheet,
   ExportClassSheet,
   FilterSheet,
   InfoSheet,
   QrSheet,
   ShareClassSheet,
+  type MoreActionItem,
 } from './components/sheets/UtilitySheets';
 import { YearEndSheet } from './components/sheets/YearEndSheet';
 import { DEFAULT_CLASSES, PERSON_TYPES } from './data/constants';
 import { createDemoPeople } from './data/demoGenerator';
+import {
+  DEFAULT_HOLIDAY_TYPES,
+  createDemoSchedulesAndHolidays,
+  toIsoDate,
+} from './data/scheduleDefaults';
+import { useEdgeSwipeBack } from './hooks/useEdgeSwipeBack';
+import {
+  clearCloudWorkspace,
+  ensureUserAccountDoc,
+  fetchCloudWorkspace,
+  pushCloudWorkspace,
+  saveUserAccountProfile,
+  subscribeUserAccount,
+} from './lib/cloudSync';
+import { auth, signInWithGoogle, signOutAccount } from './lib/firebase';
+import {
+  AccountClassesSubpage,
+  AccountPage,
+  AccountProfileSubpage,
+} from './pages/AccountPage';
 import { ClassDetailPage } from './pages/ClassDetailPage';
 import { ClassesPage } from './pages/ClassesPage';
+import { HolidayConfigPage } from './pages/HolidayConfigPage';
 import { HomePage } from './pages/HomePage';
 import { ProfilePage } from './pages/ProfilePage';
+import { SchedulePage } from './pages/SchedulePage';
+import { SettingsPage } from './pages/SettingsPage';
 import { StaffPage } from './pages/StaffPage';
 import { StudentsPage } from './pages/StudentsPage';
 import type {
   AppTab,
+  ClassScheduleSession,
   DivisionCode,
   EnrichedImportData,
+  HolidayEvent,
+  HolidayType,
   InfoKey,
   ParishClass,
   Person,
   StaffTabKey,
   StudentDivisionCode,
   StudentSort,
+  SubView,
+  UserAccountProfile,
   YearEndOutcome,
 } from './types/parish';
 import { generateNextUserId, getFullName } from './utils/formatters';
+import { downloadSingleQrCardPng } from './utils/qrCardExporter';
 import {
   loadStoredClasses,
   loadStoredDarkTheme,
+  loadStoredHolidayTypes,
+  loadStoredHolidays,
+  loadStoredLocalAccount,
   loadStoredPeople,
+  loadStoredSchedules,
   saveStoredClasses,
   saveStoredDarkTheme,
+  saveStoredHolidayTypes,
+  saveStoredHolidays,
+  saveStoredLocalAccount,
   saveStoredPeople,
+  saveStoredSchedules,
 } from './utils/storage';
 
+type ActiveSubView = Exclude<SubView, null>;
+
+function formatNowTime(): string {
+  return new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+}
+
 export function App() {
+  // Core domain state
   const [classes, setClasses] = useState<ParishClass[]>(() => loadStoredClasses());
   const [people, setPeople] = useState<Person[]>(() => loadStoredPeople());
+  const [schedules, setSchedules] = useState<ClassScheduleSession[]>(() => loadStoredSchedules());
+  const [holidayTypes, setHolidayTypes] = useState<HolidayType[]>(() => {
+    const stored = loadStoredHolidayTypes();
+    return stored.length > 0 ? stored : DEFAULT_HOLIDAY_TYPES;
+  });
+  const [holidays, setHolidays] = useState<HolidayEvent[]>(() => loadStoredHolidays());
   const [dark, setDark] = useState<boolean>(() => loadStoredDarkTheme());
 
-  // Navigation state
+  // Google Cloud Auth & Account state
+  const [userAccount, setUserAccount] = useState<UserAccountProfile | null>(null);
+  const [localAccount, setLocalAccount] = useState<Partial<UserAccountProfile>>(() =>
+    loadStoredLocalAccount(),
+  );
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authNotice, setAuthNotice] = useState<{
+    message: string;
+    showExternalLink?: boolean;
+  } | null>(null);
+  const [cloudSyncing, setCloudSyncing] = useState(false);
+  const [lastSyncedLabel, setLastSyncedLabel] = useState<string | null>(null);
+  const cloudHydratedUidRef = useRef<string | null>(null);
+  const skipNextAutoPushRef = useRef(false);
+  const autoPushTimerRef = useRef<number | null>(null);
+
+  // Latest workspace snapshot ref for clean initial cloud hydration
+  const workspaceRef = useRef({ classes, people, schedules, holidayTypes, holidays });
+  workspaceRef.current = { classes, people, schedules, holidayTypes, holidays };
+
+  // Navigation stack
   const [activeTab, setActiveTab] = useState<AppTab>('home');
-  const [classPageId, setClassPageId] = useState<string | null>(null);
-  const [profileId, setProfileId] = useState<string | null>(null);
-  const [returnTab, setReturnTab] = useState<AppTab>('classes');
-  const [returnClassId, setReturnClassId] = useState<string | null>(null);
+  const [viewStack, setViewStack] = useState<ActiveSubView[]>([]);
 
   // Filters & Search state
   const [classesDiv, setClassesDiv] = useState<DivisionCode>('ALL');
@@ -77,10 +171,25 @@ export function App() {
     presetClassId: string | null;
   }>({ open: false, existing: null, defaultIsStaff: false, presetClassId: null });
 
-  const [classFormState, setClassFormState] = useState<{ open: boolean; existing: ParishClass | null }>({
-    open: false,
-    existing: null,
-  });
+  const [classFormState, setClassFormState] = useState<{
+    open: boolean;
+    existing: ParishClass | null;
+  }>({ open: false, existing: null });
+
+  const [sessionFormState, setSessionFormState] = useState<{
+    open: boolean;
+    existing: ClassScheduleSession | null;
+  }>({ open: false, existing: null });
+
+  const [holidayTypeFormState, setHolidayTypeFormState] = useState<{
+    open: boolean;
+    existing: HolidayType | null;
+  }>({ open: false, existing: null });
+
+  const [holidayEventFormState, setHolidayEventFormState] = useState<{
+    open: boolean;
+    existing: HolidayEvent | null;
+  }>({ open: false, existing: null });
 
   const [importOpen, setImportOpen] = useState(false);
   const [yearEndState, setYearEndState] = useState<{
@@ -92,21 +201,27 @@ export function App() {
   const [addStudentsClassId, setAddStudentsClassId] = useState<string | null>(null);
   const [filterOpen, setFilterOpen] = useState(false);
   const [exportClassId, setExportClassId] = useState<string | null>(null);
+  const [qrBatchClassId, setQrBatchClassId] = useState<string | null>(null);
   const [shareClassId, setShareClassId] = useState<string | null>(null);
   const [qrPersonId, setQrPersonId] = useState<string | null>(null);
-  const [dataControlOpen, setDataControlOpen] = useState(false);
+  const [moreMenuState, setMoreMenuState] = useState<{
+    open: boolean;
+    title: string;
+    items: MoreActionItem[];
+  }>({ open: false, title: '', items: [] });
   const [infoKey, setInfoKey] = useState<InfoKey | null>(null);
 
   // Toast
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToastMsg(null), 2600);
-  };
+  }, []);
 
+  // Local storage persistence
   useEffect(() => {
     saveStoredClasses(classes);
   }, [classes]);
@@ -116,10 +231,229 @@ export function App() {
   }, [people]);
 
   useEffect(() => {
+    saveStoredSchedules(schedules);
+  }, [schedules]);
+
+  useEffect(() => {
+    saveStoredHolidayTypes(holidayTypes);
+  }, [holidayTypes]);
+
+  useEffect(() => {
+    saveStoredHolidays(holidays);
+  }, [holidays]);
+
+  useEffect(() => {
+    saveStoredLocalAccount(localAccount);
+  }, [localAccount]);
+
+  useEffect(() => {
     saveStoredDarkTheme(dark);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', dark ? '#140F11' : '#FAF5F0');
   }, [dark]);
+
+  // Firebase Auth listener + initial Cloud Firestore sync
+  useEffect(() => {
+    let unsubAccount: (() => void) | null = null;
+    const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
+      if (unsubAccount) {
+        unsubAccount();
+        unsubAccount = null;
+      }
+
+      if (!fbUser) {
+        cloudHydratedUidRef.current = null;
+        setUserAccount(null);
+        setLastSyncedLabel(null);
+        return;
+      }
+
+      setAuthLoading(true);
+      setCloudSyncing(true);
+      try {
+        const profile = await ensureUserAccountDoc(fbUser);
+        setUserAccount(profile);
+        setAuthNotice(null);
+
+        unsubAccount = subscribeUserAccount(fbUser.uid, (updated) => {
+          setUserAccount(updated);
+        });
+
+        const cloudData = await fetchCloudWorkspace(fbUser.uid);
+        const cloudHasData =
+          cloudData.classes.length > 0 ||
+          cloudData.people.length > 0 ||
+          cloudData.schedules.length > 0 ||
+          cloudData.holidays.length > 0;
+
+        if (cloudHasData) {
+          skipNextAutoPushRef.current = true;
+          setClasses(cloudData.classes);
+          setPeople(cloudData.people);
+          setSchedules(cloudData.schedules);
+          if (cloudData.holidayTypes.length > 0) setHolidayTypes(cloudData.holidayTypes);
+          setHolidays(cloudData.holidays);
+          setLastSyncedLabel(`Đã tải từ Cloud · ${formatNowTime()}`);
+        } else {
+          const localSnap = workspaceRef.current;
+          const localHasData =
+            localSnap.classes.length > 0 ||
+            localSnap.people.length > 0 ||
+            localSnap.schedules.length > 0 ||
+            localSnap.holidays.length > 0;
+          if (localHasData) {
+            await pushCloudWorkspace(fbUser.uid, localSnap);
+            setLastSyncedLabel(`Đã sao lưu lên Cloud · ${formatNowTime()}`);
+          } else {
+            setLastSyncedLabel(`Sẵn sàng đồng bộ · ${formatNowTime()}`);
+          }
+        }
+        cloudHydratedUidRef.current = fbUser.uid;
+      } catch (err) {
+        console.error(err);
+        setAuthNotice({
+          message: 'Đã đăng nhập nhưng tạm thời chưa đồng bộ được Firestore. Hãy thử tải lại.',
+        });
+      } finally {
+        setAuthLoading(false);
+        setCloudSyncing(false);
+      }
+    });
+
+    return () => {
+      unsubAuth();
+      if (unsubAccount) unsubAccount();
+    };
+  }, []);
+
+  // Debounced auto-push to Firestore whenever workspace data changes while signed in
+  useEffect(() => {
+    const uid = userAccount?.uid;
+    if (!uid || cloudHydratedUidRef.current !== uid) return;
+
+    if (skipNextAutoPushRef.current) {
+      skipNextAutoPushRef.current = false;
+      return;
+    }
+
+    if (autoPushTimerRef.current) window.clearTimeout(autoPushTimerRef.current);
+    autoPushTimerRef.current = window.setTimeout(async () => {
+      setCloudSyncing(true);
+      try {
+        await pushCloudWorkspace(uid, { classes, people, schedules, holidayTypes, holidays });
+        setLastSyncedLabel(`Đã đồng bộ · ${formatNowTime()}`);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setCloudSyncing(false);
+      }
+    }, 1100);
+
+    return () => {
+      if (autoPushTimerRef.current) window.clearTimeout(autoPushTimerRef.current);
+    };
+  }, [userAccount?.uid, classes, people, schedules, holidayTypes, holidays]);
+
+  const handleSignInGoogle = async () => {
+    setAuthLoading(true);
+    setAuthNotice(null);
+    const res = await signInWithGoogle();
+    if (res.errorMessage) {
+      setAuthNotice({
+        message: res.errorMessage,
+        showExternalLink: res.needsExternalBrowser,
+      });
+      setAuthLoading(false);
+    } else if (res.user) {
+      showToast(`Chào mừng ${res.user.displayName || 'Huynh Trưởng'}!`);
+    } else {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await signOutAccount();
+    setUserAccount(null);
+    setLastSyncedLabel(null);
+    showToast('Đã đăng xuất tài khoản Google.');
+  };
+
+  const handleManualPushCloud = async () => {
+    if (!userAccount) return;
+    setCloudSyncing(true);
+    try {
+      await pushCloudWorkspace(userAccount.uid, {
+        classes,
+        people,
+        schedules,
+        holidayTypes,
+        holidays,
+      });
+      setLastSyncedLabel(`Đã lưu lên Cloud · ${formatNowTime()}`);
+      showToast('Đã đẩy toàn bộ dữ liệu lên Google Cloud Firestore!');
+    } catch {
+      showToast('Không thể lưu lên Cloud lúc này. Hãy thử lại.');
+    } finally {
+      setCloudSyncing(false);
+    }
+  };
+
+  const handleManualPullCloud = async () => {
+    if (!userAccount) return;
+    setCloudSyncing(true);
+    try {
+      const cloudData = await fetchCloudWorkspace(userAccount.uid);
+      skipNextAutoPushRef.current = true;
+      setClasses(cloudData.classes);
+      setPeople(cloudData.people);
+      setSchedules(cloudData.schedules);
+      if (cloudData.holidayTypes.length > 0) setHolidayTypes(cloudData.holidayTypes);
+      setHolidays(cloudData.holidays);
+      setLastSyncedLabel(`Đã tải từ Cloud · ${formatNowTime()}`);
+      showToast(
+        `Đã tải từ Cloud: ${cloudData.classes.length} lớp · ${cloudData.people.length} hồ sơ.`,
+      );
+    } catch {
+      showToast('Không thể tải dữ liệu từ Cloud lúc này.');
+    } finally {
+      setCloudSyncing(false);
+    }
+  };
+
+  const handleSaveAccountProfile = async (patch: Partial<UserAccountProfile>) => {
+    if (userAccount) {
+      const merged: UserAccountProfile = { ...userAccount, ...patch };
+      setUserAccount(merged);
+      try {
+        await saveUserAccountProfile(merged);
+        showToast('Đã lưu hồ sơ tài khoản lên Google Cloud!');
+      } catch {
+        showToast('Đã lưu cục bộ, sẽ đồng bộ khi kết nối ổn định.');
+      }
+    } else {
+      setLocalAccount((prev) => ({ ...prev, ...patch }));
+      showToast('Đã lưu thông tin tài khoản cục bộ.');
+    }
+  };
+
+  const handleToggleAssignedClass = async (classId: string) => {
+    const currentIds = userAccount?.assignedClassIds ?? localAccount.assignedClassIds ?? [];
+    const nextIds = currentIds.includes(classId)
+      ? currentIds.filter((id) => id !== classId)
+      : [...currentIds, classId];
+
+    if (userAccount) {
+      const merged: UserAccountProfile = { ...userAccount, assignedClassIds: nextIds };
+      setUserAccount(merged);
+      try {
+        await saveUserAccountProfile(merged);
+      } catch {
+        // ignore transient error
+      }
+    } else {
+      setLocalAccount((prev) => ({ ...prev, assignedClassIds: nextIds }));
+    }
+  };
 
   const isEmpty = classes.length === 0 && people.length === 0;
   const studentCount = people.filter((p) => !PERSON_TYPES[p.personType].isStaff).length;
@@ -134,64 +468,98 @@ export function App() {
   const handleLoadDemo = () => {
     const nextClasses = DEFAULT_CLASSES.map((c) => ({ ...c }));
     const nextPeople = createDemoPeople(nextClasses);
+    const demoCal = createDemoSchedulesAndHolidays();
     setClasses(nextClasses);
     setPeople(nextPeople);
-    setProfileId(null);
-    setClassPageId(null);
+    setHolidayTypes(demoCal.holidayTypes);
+    setHolidays(demoCal.holidays);
+    setSchedules(demoCal.schedules);
+    setViewStack([]);
     setStudentDiv('NGHIA_SI');
     const sCount = nextPeople.filter((p) => !PERSON_TYPES[p.personType].isStaff).length;
-    showToast(`Đã nạp dữ liệu mẫu: ${nextClasses.length} lớp · ${sCount} thiếu nhi!`);
+    showToast(
+      `Đã nạp dữ liệu mẫu: ${nextClasses.length} lớp · ${sCount} thiếu nhi · ${demoCal.schedules.length} buổi học!`,
+    );
   };
 
-  const handleClearAll = () => {
+  const handleClearAll = async () => {
     setClasses([]);
     setPeople([]);
-    setProfileId(null);
-    setClassPageId(null);
+    setSchedules([]);
+    setHolidays([]);
+    setHolidayTypes(DEFAULT_HOLIDAY_TYPES);
+    setViewStack([]);
     setClassesDiv('ALL');
     setStudentDiv('ALL');
     setStudentGrade('ALL');
     setStudentClass('ALL');
+    if (userAccount) {
+      skipNextAutoPushRef.current = true;
+      setCloudSyncing(true);
+      try {
+        await clearCloudWorkspace(userAccount.uid);
+        setLastSyncedLabel(`Đã làm sạch Cloud · ${formatNowTime()}`);
+      } catch {
+        // ignore
+      } finally {
+        setCloudSyncing(false);
+      }
+    }
     showToast('Đã xóa sạch toàn bộ dữ liệu.');
   };
 
-  // Navigation helpers
+  // Navigation stack helpers
+  const currentSubView: SubView = viewStack.length > 0 ? viewStack[viewStack.length - 1] : null;
+
   const selectMainTab = (tab: AppTab) => {
     setActiveTab(tab);
-    setProfileId(null);
-    setClassPageId(null);
+    setViewStack([]);
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
-  const openClassDetail = (cid: string) => {
-    setReturnTab(activeTab);
-    setProfileId(null);
-    setClassPageId(cid);
-    setClassSearch('');
+  const pushSubView = useCallback((view: ActiveSubView) => {
+    setViewStack((prev) => {
+      const top = prev[prev.length - 1];
+      if (top && JSON.stringify(top) === JSON.stringify(view)) return prev;
+      return [...prev, view];
+    });
+    if (view.type === 'classDetail') setClassSearch('');
     window.scrollTo({ top: 0, behavior: 'auto' });
-  };
+  }, []);
 
-  const backFromClassDetail = () => {
-    setClassPageId(null);
-    setActiveTab(returnTab);
+  const popSubView = useCallback(() => {
+    setViewStack((prev) => prev.slice(0, -1));
     window.scrollTo({ top: 0, behavior: 'auto' });
-  };
+  }, []);
 
-  const openProfile = (pid: string) => {
-    if (!profileId) {
-      setReturnTab(activeTab);
-      setReturnClassId(classPageId);
-    }
-    setProfileId(pid);
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  };
+  const openClassDetail = (cid: string) => pushSubView({ type: 'classDetail', classId: cid });
+  const openProfile = (pid: string) => pushSubView({ type: 'profile', personId: pid });
+  const openStaff = () => pushSubView({ type: 'staff' });
+  const openHolidays = () => pushSubView({ type: 'holidays' });
+  const openSettings = () => pushSubView({ type: 'settings' });
 
-  const backFromProfile = () => {
-    setProfileId(null);
-    if (returnClassId) setClassPageId(returnClassId);
-    else setActiveTab(returnTab);
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  };
+  // Edge swipe-right from left edge to go back (disabled when any BottomSheet is open)
+  const anySheetOpen =
+    personFormState.open ||
+    classFormState.open ||
+    sessionFormState.open ||
+    holidayTypeFormState.open ||
+    holidayEventFormState.open ||
+    importOpen ||
+    yearEndState.open ||
+    Boolean(addStudentsClassId) ||
+    filterOpen ||
+    Boolean(exportClassId) ||
+    Boolean(qrBatchClassId) ||
+    Boolean(shareClassId) ||
+    Boolean(qrPersonId) ||
+    moreMenuState.open ||
+    Boolean(infoKey);
+
+  const swipeProgress = useEdgeSwipeBack({
+    enabled: viewStack.length > 0 && !anySheetOpen,
+    onBack: popSubView,
+  });
 
   // CRUD: People
   const handleSavePerson = (
@@ -200,7 +568,11 @@ export function App() {
   ) => {
     if (existingId) {
       setPeople((prev) =>
-        prev.map((p) => (p.id === existingId ? { ...p, ...draft, id: p.id, userId: p.userId, memberCode: p.memberCode } : p)),
+        prev.map((p) =>
+          p.id === existingId
+            ? { ...p, ...draft, id: p.id, userId: p.userId, memberCode: p.memberCode }
+            : p,
+        ),
       );
       setPersonFormState((s) => ({ ...s, open: false }));
       openProfile(existingId);
@@ -219,7 +591,7 @@ export function App() {
     const target = people.find((p) => p.id === id);
     if (!target) return;
     setPeople((prev) => prev.filter((p) => p.id !== id));
-    backFromProfile();
+    popSubView();
     showToast(`Đã xóa hồ sơ ${getFullName(target)}.`);
   };
 
@@ -282,8 +654,119 @@ export function App() {
     );
     setClasses((prev) => prev.filter((c) => c.id !== cid));
     setClassFormState({ open: false, existing: null });
-    backFromClassDetail();
+    popSubView();
     showToast(`Đã xóa lớp ${cls.name}.`);
+  };
+
+  // CRUD: Schedule Sessions
+  const handleSaveSession = (
+    draft: Omit<ClassScheduleSession, 'id'>,
+    existingId: string | null,
+  ) => {
+    if (existingId) {
+      setSchedules((prev) => prev.map((s) => (s.id === existingId ? { ...draft, id: existingId } : s)));
+      showToast('Đã cập nhật buổi học!');
+    } else {
+      const created: ClassScheduleSession = { ...draft, id: `sch-${Date.now()}` };
+      setSchedules((prev) => [...prev, created]);
+      showToast('Đã thêm buổi học mới!');
+    }
+    setSessionFormState({ open: false, existing: null });
+  };
+
+  const handleDeleteSession = (id: string) => {
+    setSchedules((prev) => prev.filter((s) => s.id !== id));
+    setSessionFormState({ open: false, existing: null });
+    showToast('Đã xóa buổi học.');
+  };
+
+  const handleQuickGenerateSundays = () => {
+    const now = new Date();
+    const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const diff = base.getDay() === 0 ? 0 : 7 - base.getDay();
+    const firstSun = new Date(base);
+    firstSun.setDate(base.getDate() + diff);
+
+    const newSessions: ClassScheduleSession[] = [];
+    for (let i = 0; i < 4; i++) {
+      const d = new Date(firstSun);
+      d.setDate(firstSun.getDate() + i * 7);
+      const iso = toIsoDate(d);
+      const massId = `sch-sun-mass-${iso}`;
+      const catId = `sch-sun-cat-${iso}`;
+      if (!schedules.some((s) => s.id === massId || (s.date === iso && s.sessionType === 'SUNDAY_MASS'))) {
+        newSessions.push({
+          id: massId,
+          title: 'Thánh lễ Thiếu Nhi Chúa Nhật',
+          date: iso,
+          startTime: '07:30',
+          endTime: '08:30',
+          sessionType: 'SUNDAY_MASS',
+          scope: 'ALL',
+          classIds: [],
+          note: 'Tập trung sân nhà thờ lúc 07:15 · Đồng phục khăn TNTT',
+        });
+      }
+      if (!schedules.some((s) => s.id === catId || (s.date === iso && s.sessionType === 'CATECHISM'))) {
+        newSessions.push({
+          id: catId,
+          title: 'Giáo lý Chúa Nhật',
+          date: iso,
+          startTime: '08:45',
+          endTime: '10:00',
+          sessionType: 'CATECHISM',
+          scope: 'ALL',
+          classIds: [],
+          note: 'Học giáo lý tại các phòng Nhà Mục Vụ',
+        });
+      }
+    }
+    if (newSessions.length === 0) {
+      showToast('Lịch 4 Chúa Nhật sắp tới đã có đầy đủ.');
+      return;
+    }
+    setSchedules((prev) => [...prev, ...newSessions]);
+    showToast(`Đã tạo nhanh ${newSessions.length} buổi Lễ & Giáo lý cho 4 Chúa Nhật tới!`);
+  };
+
+  // CRUD: Holiday Types
+  const handleSaveHolidayType = (draft: Omit<HolidayType, 'id'>, existingId: string | null) => {
+    if (existingId) {
+      setHolidayTypes((prev) =>
+        prev.map((t) => (t.id === existingId ? { ...draft, id: existingId } : t)),
+      );
+      showToast('Đã cập nhật loại ngày nghỉ!');
+    } else {
+      setHolidayTypes((prev) => [...prev, { ...draft, id: `ht-${Date.now()}` }]);
+      showToast('Đã tạo loại ngày nghỉ mới!');
+    }
+    setHolidayTypeFormState({ open: false, existing: null });
+  };
+
+  const handleDeleteHolidayType = (id: string) => {
+    setHolidayTypes((prev) => prev.filter((t) => t.id !== id));
+    setHolidayTypeFormState({ open: false, existing: null });
+    showToast('Đã xóa loại ngày nghỉ.');
+  };
+
+  // CRUD: Holiday Events
+  const handleSaveHolidayEvent = (draft: Omit<HolidayEvent, 'id'>, existingId: string | null) => {
+    if (existingId) {
+      setHolidays((prev) =>
+        prev.map((h) => (h.id === existingId ? { ...draft, id: existingId } : h)),
+      );
+      showToast('Đã cập nhật ngày nghỉ!');
+    } else {
+      setHolidays((prev) => [...prev, { ...draft, id: `hol-${Date.now()}` }]);
+      showToast('Đã thêm ngày nghỉ — các buổi học trùng ngày sẽ tự động miễn điểm danh!');
+    }
+    setHolidayEventFormState({ open: false, existing: null });
+  };
+
+  const handleDeleteHolidayEvent = (id: string) => {
+    setHolidays((prev) => prev.filter((h) => h.id !== id));
+    setHolidayEventFormState({ open: false, existing: null });
+    showToast('Đã xóa ngày nghỉ.');
   };
 
   // Add existing students to class
@@ -316,7 +799,8 @@ export function App() {
     applyMoveNow: boolean;
   }) => {
     const { selectedIds, outcome, nextClassId, reason, applyMoveNow } = payload;
-    const nextClsObj = nextClassId === 'GRADUATED' ? null : classes.find((c) => c.id === nextClassId) ?? null;
+    const nextClsObj =
+      nextClassId === 'GRADUATED' ? null : classes.find((c) => c.id === nextClassId) ?? null;
     const nextClassName =
       nextClassId === 'GRADUATED' ? 'Hoàn tất Hiệp Sĩ / Dự Trưởng' : nextClsObj?.name || '—';
     const todayStr = new Date().toLocaleDateString('vi-VN');
@@ -363,11 +847,12 @@ export function App() {
     );
 
     setYearEndState({ open: false, classId: null, singlePersonId: null });
-    const label = outcome === 'PROMOTED' ? `Lên lớp → ${nextClassName}` : `Ở lại (${nextClassName})`;
+    const label =
+      outcome === 'PROMOTED' ? `Lên lớp → ${nextClassName}` : `Ở lại (${nextClassName})`;
     showToast(`Đã ghi nhận "${label}" cho ${selectedIds.length} thiếu nhi!`);
   };
 
-  // PDF / CSV Import Confirm
+  // PDF / CSV / URL Import Confirm
   const handleConfirmImport = (
     data: EnrichedImportData,
     config: {
@@ -400,9 +885,10 @@ export function App() {
 
     const nextPeople: Person[] = people.map((p) => ({ ...p }));
 
-    // 1. Staff
     data.staffPreview.forEach((st) => {
-      const existing = st.matchedUserId ? nextPeople.find((p) => p.userId === st.matchedUserId) : null;
+      const existing = st.matchedUserId
+        ? nextPeople.find((p) => p.userId === st.matchedUserId)
+        : null;
       if (existing) {
         const list = existing.assignedClasses ? [...existing.assignedClasses] : [];
         if (!list.includes(resolvedClass.id) && !list.includes('ALL')) list.push(resolvedClass.id);
@@ -437,16 +923,17 @@ export function App() {
             firstCommunion: { date: '', parish: '' },
             confirmation: { date: '', parish: '' },
           },
-          notes: `Tự động nhập từ file ${data.sourceFile}.`,
+          notes: `Tự động nhập từ ${data.sourceFile}.`,
         });
       }
     });
 
-    // 2. Students
     let added = 0;
     let updated = 0;
     data.studentPreview.forEach((s) => {
-      const existing = s.matchedUserId ? nextPeople.find((p) => p.userId === s.matchedUserId) : null;
+      const existing = s.matchedUserId
+        ? nextPeople.find((p) => p.userId === s.matchedUserId)
+        : null;
       if (existing) {
         existing.classId = resolvedClass.id;
         existing.division = resolvedClass.division;
@@ -456,7 +943,9 @@ export function App() {
         if (s.address && !existing.address) existing.address = s.address;
         if (s.previousClass && !existing.previousClass) existing.previousClass = s.previousClass;
         if (s.guardians) {
-          const g = existing.guardians ? { ...existing.guardians } : { father: '', mother: '', phones: [] };
+          const g = existing.guardians
+            ? { ...existing.guardians }
+            : { father: '', mother: '', phones: [] };
           if (s.guardians.father && !g.father) g.father = s.guardians.father;
           if (s.guardians.mother && !g.mother) g.mother = s.guardians.mother;
           if (s.guardians.phones?.length && !g.phones?.length) g.phones = s.guardians.phones;
@@ -464,7 +953,9 @@ export function App() {
         }
         if (s.sacraments) {
           existing.sacraments = {
-            baptism: existing.sacraments.baptism.date ? existing.sacraments.baptism : s.sacraments.baptism,
+            baptism: existing.sacraments.baptism.date
+              ? existing.sacraments.baptism
+              : s.sacraments.baptism,
             firstCommunion: existing.sacraments.firstCommunion.date
               ? existing.sacraments.firstCommunion
               : s.sacraments.firstCommunion,
@@ -509,42 +1000,298 @@ export function App() {
     setImportOpen(false);
     setClassesDiv(resolvedClass.division);
     openClassDetail(resolvedClass.id);
-    showToast(`Đã nhập lớp ${resolvedClass.name}: +${added} mới${updated ? `, ${updated} cập nhật` : ''}!`);
+    showToast(
+      `Đã nhập lớp ${resolvedClass.name}: +${added} mới${updated ? `, ${updated} cập nhật` : ''}!`,
+    );
   };
 
-  // Active sub-page lookup
-  const activeProfile = profileId ? people.find((p) => p.id === profileId) ?? null : null;
-  const activeClass = !activeProfile && classPageId ? classes.find((c) => c.id === classPageId) ?? null : null;
-  const showHeader = !activeProfile && !activeClass;
-  const navMode: 'main' | 'class' | 'hidden' = activeProfile ? 'hidden' : activeClass ? 'class' : 'main';
+  // Resolve active subview entities
+  const activeProfile =
+    currentSubView?.type === 'profile'
+      ? people.find((p) => p.id === currentSubView.personId) ?? null
+      : null;
+
+  const activeClass =
+    currentSubView?.type === 'classDetail'
+      ? classes.find((c) => c.id === currentSubView.classId) ?? null
+      : null;
+
+  const showTopHeader = currentSubView === null;
+  const navMode: 'main' | 'class' | 'profile' | 'hidden' =
+    currentSubView === null
+      ? 'main'
+      : currentSubView.type === 'classDetail' && activeClass
+        ? 'class'
+        : currentSubView.type === 'profile' && activeProfile
+          ? 'profile'
+          : 'hidden';
+
+  // Contextual "More (...)" Menus
+  const openTopTabMoreMenu = () => {
+    if (activeTab === 'home') {
+      setMoreMenuState({
+        open: true,
+        title: 'Tùy chọn Tổng quan',
+        items: [
+          {
+            label: 'Ban Giáo Lý · Nhân sự',
+            desc: `Quản lý Cha Xứ, Quý Sơ, Thầy & GLV (${staffCount})`,
+            icon: <IdentificationBadge size={20} />,
+            onClick: openStaff,
+          },
+          {
+            label: 'Cấu hình ngày nghỉ',
+            desc: 'Thiết lập lễ trọng & miễn điểm danh',
+            icon: <CalendarSlash size={20} />,
+            onClick: openHolidays,
+          },
+          {
+            label: dark ? 'Chuyển giao diện Sáng' : 'Chuyển giao diện Tối',
+            desc: 'Thay đổi màu nền hiện tại',
+            icon: dark ? <Sun size={20} /> : <Moon size={20} />,
+            onClick: () => setDark((d) => !d),
+          },
+          {
+            label: 'Giới thiệu hệ thống',
+            desc: 'Thông tin Đoàn TNTT Thuận Phát',
+            icon: <Info size={20} />,
+            onClick: () => setInfoKey('about'),
+          },
+        ],
+      });
+    } else if (activeTab === 'classes') {
+      setMoreMenuState({
+        open: true,
+        title: 'Tùy chọn Lớp học',
+        items: [
+          {
+            label: 'Tạo lớp học mới',
+            desc: 'Mở lớp giáo lý và phân công GLV',
+            icon: <Plus size={20} />,
+            onClick: () => setClassFormState({ open: true, existing: null }),
+          },
+          {
+            label: 'Nhập danh sách lớp (PDF / CSV / URL)',
+            desc: 'Tự động tạo lớp & gán User ID',
+            icon: <UploadSimple size={20} />,
+            onClick: () => setImportOpen(true),
+          },
+          {
+            label: 'Cài đặt & Dữ liệu mẫu',
+            desc: 'Nạp dữ liệu mẫu hoặc đồng bộ Cloud',
+            icon: <GearSix size={20} />,
+            onClick: openSettings,
+          },
+        ],
+      });
+    } else if (activeTab === 'students') {
+      setMoreMenuState({
+        open: true,
+        title: 'Tùy chọn Thiếu nhi',
+        items: [
+          {
+            label: 'Nhập danh sách từ PDF / CSV / URL',
+            desc: 'Nhập nhanh danh sách nhiều em',
+            icon: <UploadSimple size={20} />,
+            onClick: () => setImportOpen(true),
+          },
+          {
+            label: 'Tải thẻ QR định danh hàng loạt',
+            desc: 'Chọn 1 hoặc nhiều em để xuất thẻ Employee Card',
+            icon: <QrCode size={20} />,
+            onClick: () => setQrBatchClassId('ALL'),
+          },
+          {
+            label: 'Xem Ban Giáo Lý · Nhân sự',
+            desc: `${staffCount} Cha, Sơ, Thầy & GLV`,
+            icon: <IdentificationBadge size={20} />,
+            onClick: openStaff,
+          },
+        ],
+      });
+    } else if (activeTab === 'schedule') {
+      setMoreMenuState({
+        open: true,
+        title: 'Tùy chọn Lịch học',
+        items: [
+          {
+            label: 'Tạo nhanh lịch 4 Chúa Nhật tới',
+            desc: 'Tự động thêm Thánh lễ & Giáo lý CN',
+            icon: <Sparkle size={20} />,
+            onClick: handleQuickGenerateSundays,
+          },
+          {
+            label: 'Thêm buổi học / Thánh lễ',
+            desc: 'Tạo buổi học hoặc lễ trong tuần',
+            icon: <CalendarPlus size={20} />,
+            onClick: () => setSessionFormState({ open: true, existing: null }),
+          },
+          {
+            label: 'Cấu hình ngày nghỉ',
+            desc: `${holidays.length} ngày nghỉ · ${holidayTypes.length} loại nghỉ`,
+            icon: <CalendarSlash size={20} />,
+            onClick: openHolidays,
+          },
+        ],
+      });
+    }
+  };
+
+  const openClassDetailMoreMenu = (cls: ParishClass) => {
+    setMoreMenuState({
+      open: true,
+      title: `Lớp ${cls.name}`,
+      items: [
+        {
+          label: 'Chỉnh sửa thông tin lớp',
+          desc: 'Tên lớp, phòng học, GLV phụ trách hoặc xóa lớp',
+          icon: <PencilSimple size={20} />,
+          onClick: () => setClassFormState({ open: true, existing: cls }),
+        },
+        {
+          label: 'Tải thẻ QR định danh (1 hoặc nhiều em)',
+          desc: 'Xuất ảnh Employee Card phân màu theo ngành',
+          icon: <QrCode size={20} />,
+          onClick: () => setQrBatchClassId(cls.id),
+        },
+        {
+          label: 'Nhập thêm từ PDF / CSV / URL',
+          desc: 'Cập nhật danh sách lớp từ file mẫu hoặc link',
+          icon: <UploadSimple size={20} />,
+          onClick: () => setImportOpen(true),
+        },
+        {
+          label: 'Tải danh sách CSV / In PDF',
+          desc: 'Xuất bảng danh sách lớp học',
+          icon: <DownloadSimple size={20} />,
+          onClick: () => setExportClassId(cls.id),
+        },
+        {
+          label: 'Chia sẻ danh sách lớp',
+          desc: 'Sao chép nhanh để gửi Zalo',
+          icon: <ShareNetwork size={20} />,
+          onClick: () => setShareClassId(cls.id),
+        },
+      ],
+    });
+  };
+
+  const openProfileMoreMenu = (person: Person) => {
+    const isStaff = PERSON_TYPES[person.personType].isStaff;
+    const personCls = classes.find((c) => c.id === person.classId);
+    const items: MoreActionItem[] = [
+      {
+        label: 'Chỉnh sửa hồ sơ',
+        desc: 'Cập nhật thông tin cá nhân, Bí tích, phụ huynh',
+        icon: <PencilSimple size={20} />,
+        onClick: () =>
+          setPersonFormState({
+            open: true,
+            existing: person,
+            defaultIsStaff: isStaff,
+            presetClassId: person.classId,
+          }),
+      },
+      {
+        label: 'Tải thẻ QR định danh (.png)',
+        desc: 'Mẫu thẻ Employee Card phân màu nhẹ theo ngành',
+        icon: <DownloadSimple size={20} />,
+        onClick: async () => {
+          await downloadSingleQrCardPng(person, personCls);
+          showToast(`Đã tải thẻ QR của ${getFullName(person)}!`);
+        },
+      },
+    ];
+
+    if (!isStaff) {
+      items.push({
+        label: 'Xét lên lớp / Ở lại cuối năm',
+        desc: 'Ghi nhận kết quả năm học & lý do',
+        icon: <GraduationCap size={20} />,
+        onClick: () =>
+          setYearEndState({ open: true, classId: person.classId, singlePersonId: person.id }),
+      });
+    }
+
+    items.push({
+      label: 'Xóa hồ sơ này',
+      desc: 'Xóa vĩnh viễn khỏi danh sách hiện tại',
+      icon: <Trash size={20} />,
+      destructive: true,
+      onClick: () => handleDeletePerson(person.id),
+    });
+
+    setMoreMenuState({
+      open: true,
+      title: getFullName(person),
+      items,
+    });
+  };
 
   const exportCls = exportClassId ? classes.find((c) => c.id === exportClassId) ?? null : null;
+  const qrBatchCls =
+    qrBatchClassId && qrBatchClassId !== 'ALL'
+      ? classes.find((c) => c.id === qrBatchClassId) ?? null
+      : null;
+  const qrBatchStudents =
+    qrBatchClassId === 'ALL'
+      ? people.filter((p) => !PERSON_TYPES[p.personType].isStaff)
+      : qrBatchCls
+        ? people.filter((p) => !PERSON_TYPES[p.personType].isStaff && p.classId === qrBatchCls.id)
+        : [];
   const shareCls = shareClassId ? classes.find((c) => c.id === shareClassId) ?? null : null;
-  const addStudentsCls = addStudentsClassId ? classes.find((c) => c.id === addStudentsClassId) ?? null : null;
+  const addStudentsCls = addStudentsClassId
+    ? classes.find((c) => c.id === addStudentsClassId) ?? null
+    : null;
   const qrPerson = qrPersonId ? people.find((p) => p.id === qrPersonId) ?? null : null;
+  const qrPersonCls = qrPerson ? classes.find((c) => c.id === qrPerson.classId) : undefined;
+  const assignedClassIds =
+    userAccount?.assignedClassIds ?? localAccount.assignedClassIds ?? [];
 
   return (
     <div id="app-shell" className={`flex flex-col ${dark ? 'theme-dark' : ''}`}>
+      {/* Visual Left-Edge Swipe-Back Indicator */}
+      {swipeProgress > 0.05 && (
+        <div
+          className="fixed left-0 top-1/2 -translate-y-1/2 z-50 pointer-events-none transition-transform"
+          style={{
+            transform: `translate(${Math.round(swipeProgress * 22)}px, -50%)`,
+            opacity: Math.min(1, swipeProgress * 1.4),
+          }}
+        >
+          <div
+            className="w-10 h-10 rounded-full flex items-center justify-center shadow-lg"
+            style={{
+              background: swipeProgress >= 0.95 ? 'var(--p-brand)' : 'var(--p-surface)',
+              color: swipeProgress >= 0.95 ? '#FFFFFF' : 'var(--p-ink)',
+            }}
+          >
+            <CaretLeft size={20} weight="bold" />
+          </div>
+        </div>
+      )}
+
       <div className="w-full max-w-3xl mx-auto flex-1 flex flex-col">
-        {showHeader && (
+        {showTopHeader && (
           <AppHeader
-            isEmpty={isEmpty}
-            dark={dark}
-            onDemoBtnClick={() => (isEmpty ? handleLoadDemo() : setDataControlOpen(true))}
-            onToggleTheme={() => setDark((d) => !d)}
-            onOpenAbout={() => setInfoKey('about')}
+            activeTab={activeTab}
             onGoHome={() => selectMainTab('home')}
+            onOpenSettings={openSettings}
+            onOpenImport={() => setImportOpen(true)}
+            onOpenHolidays={openHolidays}
+            onOpenMoreMenu={openTopTabMoreMenu}
           />
         )}
 
         <main className="flex-1 flex flex-col">
-          {activeProfile ? (
+          {/* Subviews (with edge swipe-right back support) */}
+          {currentSubView?.type === 'profile' && activeProfile ? (
             <ProfilePage
               key={activeProfile.id}
               person={activeProfile}
               classes={classes}
               people={people}
-              onBack={backFromProfile}
+              onBack={popSubView}
               onEdit={() =>
                 setPersonFormState({
                   open: true,
@@ -553,45 +1300,122 @@ export function App() {
                   presetClassId: activeProfile.classId,
                 })
               }
-              onDelete={() => handleDeletePerson(activeProfile.id)}
-              onOpenQr={() => setQrPersonId(activeProfile.id)}
+              onOpenMoreMenu={() => openProfileMoreMenu(activeProfile)}
               onOpenYearEnd={() =>
-                setYearEndState({ open: true, classId: activeProfile.classId, singlePersonId: activeProfile.id })
+                setYearEndState({
+                  open: true,
+                  classId: activeProfile.classId,
+                  singlePersonId: activeProfile.id,
+                })
               }
               onOpenClassDetail={openClassDetail}
               onOpenProfile={openProfile}
               onOpenInfo={setInfoKey}
               onCopy={handleCopy}
             />
-          ) : activeClass ? (
+          ) : currentSubView?.type === 'classDetail' && activeClass ? (
             <ClassDetailPage
               key={activeClass.id}
               cls={activeClass}
               people={people}
               search={classSearch}
               onSearchChange={setClassSearch}
-              onBack={backFromClassDetail}
-              onEditClass={() => setClassFormState({ open: true, existing: activeClass })}
-              onOpenImport={() => setImportOpen(true)}
+              onBack={popSubView}
+              onOpenMoreMenu={() => openClassDetailMoreMenu(activeClass)}
               onOpenProfile={openProfile}
+            />
+          ) : currentSubView?.type === 'staff' ? (
+            <StaffPage
+              isEmpty={isEmpty}
+              people={people}
+              selectedTab={staffTab}
+              search={staffSearch}
+              onBack={popSubView}
+              onSelectTab={setStaffTab}
+              onSearchChange={setStaffSearch}
+              onOpenProfile={openProfile}
+              onLoadDemo={handleLoadDemo}
+              onOpenCreatePerson={() =>
+                setPersonFormState({
+                  open: true,
+                  existing: null,
+                  defaultIsStaff: true,
+                  presetClassId: null,
+                })
+              }
+            />
+          ) : currentSubView?.type === 'holidays' ? (
+            <HolidayConfigPage
+              classes={classes}
+              holidayTypes={holidayTypes}
+              holidays={holidays}
+              onBack={popSubView}
+              onAddHolidayEvent={() => setHolidayEventFormState({ open: true, existing: null })}
+              onEditHolidayEvent={(ev) => setHolidayEventFormState({ open: true, existing: ev })}
+              onAddHolidayType={() => setHolidayTypeFormState({ open: true, existing: null })}
+              onEditHolidayType={(ht) => setHolidayTypeFormState({ open: true, existing: ht })}
+            />
+          ) : currentSubView?.type === 'settings' ? (
+            <SettingsPage
+              dark={dark}
+              classCount={classes.length}
+              studentCount={studentCount}
+              staffCount={staffCount}
+              scheduleCount={schedules.length}
+              holidayCount={holidays.length}
+              userAccount={userAccount}
+              cloudSyncing={cloudSyncing}
+              lastSyncedLabel={lastSyncedLabel}
+              onBack={popSubView}
+              onToggleTheme={() => setDark((d) => !d)}
+              onOpenHolidays={openHolidays}
+              onLoadDemo={handleLoadDemo}
+              onClearAll={handleClearAll}
+              onSignInGoogle={handleSignInGoogle}
+              onPushCloud={handleManualPushCloud}
+              onPullCloud={handleManualPullCloud}
+            />
+          ) : currentSubView?.type === 'accountProfile' ? (
+            <AccountProfileSubpage
+              userAccount={userAccount}
+              localProfile={localAccount}
+              people={people}
+              onBack={popSubView}
+              onSignInGoogle={handleSignInGoogle}
+              onSaveProfile={handleSaveAccountProfile}
+            />
+          ) : currentSubView?.type === 'accountClasses' ? (
+            <AccountClassesSubpage
+              assignedClassIds={assignedClassIds}
+              classes={classes}
+              people={people}
+              onBack={popSubView}
+              onToggleAssignedClass={handleToggleAssignedClass}
+              onOpenClassDetail={openClassDetail}
             />
           ) : activeTab === 'home' ? (
             <HomePage
               classes={classes}
               people={people}
+              scheduleCount={schedules.length}
               onLoadDemo={handleLoadDemo}
-              onOpenDataControl={() => setDataControlOpen(true)}
               onOpenImport={() => setImportOpen(true)}
               onOpenCreateClass={() => setClassFormState({ open: true, existing: null })}
               onOpenCreatePerson={() =>
-                setPersonFormState({ open: true, existing: null, defaultIsStaff: false, presetClassId: null })
+                setPersonFormState({
+                  open: true,
+                  existing: null,
+                  defaultIsStaff: false,
+                  presetClassId: null,
+                })
               }
               onGoClasses={(div) => {
                 setClassesDiv(div);
                 selectMainTab('classes');
               }}
               onGoStudents={() => selectMainTab('students')}
-              onGoStaff={() => selectMainTab('staff')}
+              onGoStaff={openStaff}
+              onGoSchedule={() => selectMainTab('schedule')}
               onOpenClassDetail={openClassDetail}
               onOpenProfile={openProfile}
             />
@@ -605,7 +1429,6 @@ export function App() {
               onSearchChange={setClassesSearch}
               onOpenClassDetail={openClassDetail}
               onOpenImport={() => setImportOpen(true)}
-              onOpenCreateClass={() => setClassFormState({ open: true, existing: null })}
               onLoadDemo={handleLoadDemo}
             />
           ) : activeTab === 'students' ? (
@@ -634,46 +1457,76 @@ export function App() {
               onLoadDemo={handleLoadDemo}
               onOpenImport={() => setImportOpen(true)}
             />
+          ) : activeTab === 'schedule' ? (
+            <SchedulePage
+              classes={classes}
+              schedules={schedules}
+              holidayTypes={holidayTypes}
+              holidays={holidays}
+              onOpenHolidays={openHolidays}
+              onAddSession={() => setSessionFormState({ open: true, existing: null })}
+              onEditSession={(s) => setSessionFormState({ open: true, existing: s })}
+              onQuickGenerateSundays={handleQuickGenerateSundays}
+            />
           ) : (
-            <StaffPage
-              isEmpty={isEmpty}
+            <AccountPage
+              userAccount={userAccount}
+              authLoading={authLoading}
+              authNotice={authNotice}
+              classes={classes}
               people={people}
-              selectedTab={staffTab}
-              search={staffSearch}
-              onSelectTab={setStaffTab}
-              onSearchChange={setStaffSearch}
-              onOpenProfile={openProfile}
-              onLoadDemo={handleLoadDemo}
-              onOpenCreatePerson={() =>
-                setPersonFormState({ open: true, existing: null, defaultIsStaff: true, presetClassId: null })
-              }
+              onSignInGoogle={handleSignInGoogle}
+              onSignOut={handleSignOut}
+              onOpenAccountProfile={() => pushSubView({ type: 'accountProfile' })}
+              onOpenAccountClasses={() => pushSubView({ type: 'accountClasses' })}
+              onOpenStaff={openStaff}
+              onOpenHolidays={openHolidays}
+              onOpenSettings={openSettings}
             />
           )}
         </main>
       </div>
 
-      {/* Floating Split-Pill Navigation + Detached FAB */}
+      {/* Floating Split-Pill Navigation + Contextual Footer Actions */}
       <FloatingNav
         mode={navMode}
         activeTab={activeTab}
         onSelectTab={selectMainTab}
         onMainFab={() => {
           if (activeTab === 'classes') setClassFormState({ open: true, existing: null });
+          else if (activeTab === 'schedule') setSessionFormState({ open: true, existing: null });
           else {
             setPersonFormState({
               open: true,
               existing: null,
-              defaultIsStaff: activeTab === 'staff',
+              defaultIsStaff: false,
               presetClassId: studentClass !== 'ALL' ? studentClass : null,
             });
           }
         }}
         onClassYearEnd={() =>
-          activeClass && setYearEndState({ open: true, classId: activeClass.id, singlePersonId: null })
+          activeClass &&
+          setYearEndState({ open: true, classId: activeClass.id, singlePersonId: null })
         }
         onClassExport={() => activeClass && setExportClassId(activeClass.id)}
         onClassShare={() => activeClass && setShareClassId(activeClass.id)}
         onClassAddStudent={() => activeClass && setAddStudentsClassId(activeClass.id)}
+        onProfileQr={() => activeProfile && setQrPersonId(activeProfile.id)}
+        onProfileDownloadQr={async () => {
+          if (!activeProfile) return;
+          const cls = classes.find((c) => c.id === activeProfile.classId);
+          await downloadSingleQrCardPng(activeProfile, cls);
+          showToast(`Đã tải thẻ QR định danh của ${getFullName(activeProfile)}!`);
+        }}
+        onProfileEdit={() =>
+          activeProfile &&
+          setPersonFormState({
+            open: true,
+            existing: activeProfile,
+            defaultIsStaff: PERSON_TYPES[activeProfile.personType].isStaff,
+            presetClassId: activeProfile.classId,
+          })
+        }
       />
 
       {/* Interactive Bottom Sheets */}
@@ -695,6 +1548,33 @@ export function App() {
         people={people}
         onSave={handleSaveClass}
         onDelete={handleDeleteClass}
+      />
+
+      <SessionFormSheet
+        open={sessionFormState.open}
+        onClose={() => setSessionFormState({ open: false, existing: null })}
+        existing={sessionFormState.existing}
+        classes={classes}
+        onSave={handleSaveSession}
+        onDelete={handleDeleteSession}
+      />
+
+      <HolidayTypeFormSheet
+        open={holidayTypeFormState.open}
+        onClose={() => setHolidayTypeFormState({ open: false, existing: null })}
+        existing={holidayTypeFormState.existing}
+        onSave={handleSaveHolidayType}
+        onDelete={handleDeleteHolidayType}
+      />
+
+      <HolidayEventFormSheet
+        open={holidayEventFormState.open}
+        onClose={() => setHolidayEventFormState({ open: false, existing: null })}
+        existing={holidayEventFormState.existing}
+        holidayTypes={holidayTypes}
+        classes={classes}
+        onSave={handleSaveHolidayEvent}
+        onDelete={handleDeleteHolidayEvent}
       />
 
       <ImportSheet
@@ -725,7 +1605,12 @@ export function App() {
         onConfirmAdd={handleConfirmAddStudents}
         onCreateNewStudent={(cid) => {
           setAddStudentsClassId(null);
-          setPersonFormState({ open: true, existing: null, defaultIsStaff: false, presetClassId: cid });
+          setPersonFormState({
+            open: true,
+            existing: null,
+            defaultIsStaff: false,
+            presetClassId: cid,
+          });
         }}
       />
 
@@ -755,10 +1640,22 @@ export function App() {
         cls={exportCls}
         students={
           exportCls
-            ? people.filter((p) => !PERSON_TYPES[p.personType].isStaff && p.classId === exportCls.id)
+            ? people.filter(
+                (p) => !PERSON_TYPES[p.personType].isStaff && p.classId === exportCls.id,
+              )
             : []
         }
         onClose={() => setExportClassId(null)}
+        onOpenBatchQr={() => exportCls && setQrBatchClassId(exportCls.id)}
+        onToast={showToast}
+      />
+
+      <QrBatchExportSheet
+        open={Boolean(qrBatchClassId)}
+        onClose={() => setQrBatchClassId(null)}
+        cls={qrBatchCls}
+        students={qrBatchStudents}
+        classes={classes}
         onToast={showToast}
       />
 
@@ -772,7 +1669,9 @@ export function App() {
         staff={
           shareCls
             ? people.filter(
-                (p) => PERSON_TYPES[p.personType].isStaff && (p.assignedClasses || []).includes(shareCls.id),
+                (p) =>
+                  PERSON_TYPES[p.personType].isStaff &&
+                  (p.assignedClasses || []).includes(shareCls.id),
               )
             : []
         }
@@ -780,29 +1679,25 @@ export function App() {
         onCopy={handleCopy}
       />
 
-      <QrSheet person={qrPerson} onClose={() => setQrPersonId(null)} onCopy={handleCopy} />
-
-      <DataControlSheet
-        open={dataControlOpen}
-        onClose={() => setDataControlOpen(false)}
-        classCount={classes.length}
-        studentCount={studentCount}
-        staffCount={staffCount}
-        onLoadDemo={handleLoadDemo}
-        onClearAll={handleClearAll}
+      <QrSheet
+        person={qrPerson}
+        cls={qrPersonCls}
+        onClose={() => setQrPersonId(null)}
+        onCopy={handleCopy}
+        onToast={showToast}
       />
 
-      <InfoSheet
-        infoKey={infoKey}
-        onClose={() => setInfoKey(null)}
-        isEmpty={isEmpty}
-        onLoadDemo={handleLoadDemo}
-        onClearAll={handleClearAll}
+      <ActionMenuSheet
+        open={moreMenuState.open}
+        title={moreMenuState.title}
+        items={moreMenuState.items}
+        onClose={() => setMoreMenuState((s) => ({ ...s, open: false }))}
       />
+
+      <InfoSheet infoKey={infoKey} onClose={() => setInfoKey(null)} />
 
       <Toast message={toastMsg} />
     </div>
   );
 }
-
 export default App;

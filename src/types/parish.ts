@@ -17,11 +17,27 @@ export type PersonType =
 
 export type StaffTabKey = 'ALL' | 'PRIEST' | 'RELIGIOUS_SISTER' | 'SEMINARIAN' | 'CATECHIST_ALL';
 
-export type AppTab = 'home' | 'classes' | 'students' | 'staff';
+export type AppTab = 'home' | 'classes' | 'students' | 'schedule' | 'account';
+
+export type SubView =
+  | null
+  | { type: 'classDetail'; classId: string }
+  | { type: 'profile'; personId: string }
+  | { type: 'staff' }
+  | { type: 'holidays' }
+  | { type: 'settings' }
+  | { type: 'accountProfile' }
+  | { type: 'accountClasses' };
 
 export type StudentSort = 'NAME_ASC' | 'COMPLETENESS_ASC';
 
 export type YearEndOutcome = 'PROMOTED' | 'RETAINED';
+
+export type SessionType = 'CATECHISM' | 'SUNDAY_MASS' | 'WEEKDAY_MASS' | 'EVENT';
+
+export type ScheduleScope = 'ALL' | 'CLASSES';
+
+export type HolidayColor = 'rose' | 'amber' | 'blue' | 'green' | 'purple' | 'slate';
 
 export interface DivisionMeta {
   code: DivisionCode;
@@ -111,6 +127,50 @@ export interface Person {
   notes: string;
   yearEndDecision?: YearEndDecision;
   classHistory?: ClassHistoryEntry[];
+}
+
+export interface ClassScheduleSession {
+  id: string;
+  title: string;
+  date: string; // YYYY-MM-DD
+  startTime: string; // HH:MM
+  endTime: string; // HH:MM
+  sessionType: SessionType;
+  scope: ScheduleScope;
+  classIds: string[];
+  note: string;
+}
+
+export interface HolidayType {
+  id: string;
+  name: string;
+  color: HolidayColor;
+  skipAttendance: boolean;
+  description: string;
+}
+
+export interface HolidayEvent {
+  id: string;
+  title: string;
+  typeId: string;
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD
+  scope: ScheduleScope;
+  classIds: string[];
+  skipAttendance: boolean;
+  note: string;
+}
+
+export interface UserAccountProfile {
+  uid: string;
+  displayName: string;
+  email: string;
+  photoURL: string;
+  saintName: string;
+  roleTitle: string;
+  phone: string;
+  linkedStaffId: string;
+  assignedClassIds: string[];
 }
 
 export interface ProfileCheck {

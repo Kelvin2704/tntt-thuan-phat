@@ -1,18 +1,26 @@
-import type { ParishClass, Person } from '../types/parish';
+import type {
+  ClassScheduleSession,
+  HolidayEvent,
+  HolidayType,
+  ParishClass,
+  Person,
+  UserAccountProfile,
+} from '../types/parish';
 
 const STORAGE_PEOPLE_KEY = 'tntt_tp_people_v1';
 const STORAGE_CLASSES_KEY = 'tntt_tp_classes_v1';
+const STORAGE_SCHEDULES_KEY = 'tntt_tp_schedules_v1';
+const STORAGE_HOLIDAY_TYPES_KEY = 'tntt_tp_holiday_types_v1';
+const STORAGE_HOLIDAYS_KEY = 'tntt_tp_holidays_v1';
+const STORAGE_ACCOUNT_KEY = 'tntt_tp_account_local_v1';
 const STORAGE_THEME_KEY = 'tntt_tp_theme_v1';
 
-/**
- * Clean Empty Start: returns [] when no local data exists.
- */
-export function loadStoredClasses(): ParishClass[] {
+function readJsonArray<T>(key: string): T[] {
   try {
-    const raw = localStorage.getItem(STORAGE_CLASSES_KEY);
+    const raw = localStorage.getItem(key);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed as ParishClass[];
+      if (Array.isArray(parsed)) return parsed as T[];
     }
   } catch {
     // ignore corrupted storage
@@ -20,33 +28,60 @@ export function loadStoredClasses(): ParishClass[] {
   return [];
 }
 
-export function saveStoredClasses(classes: ParishClass[]): void {
+function writeJson(key: string, value: unknown): void {
   try {
-    localStorage.setItem(STORAGE_CLASSES_KEY, JSON.stringify(classes));
+    localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // ignore quota error
   }
+}
+
+export function loadStoredClasses(): ParishClass[] {
+  return readJsonArray<ParishClass>(STORAGE_CLASSES_KEY);
+}
+export function saveStoredClasses(classes: ParishClass[]): void {
+  writeJson(STORAGE_CLASSES_KEY, classes);
 }
 
 export function loadStoredPeople(): Person[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_PEOPLE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed as Person[];
-    }
-  } catch {
-    // ignore corrupted storage
-  }
-  return [];
+  return readJsonArray<Person>(STORAGE_PEOPLE_KEY);
+}
+export function saveStoredPeople(people: Person[]): void {
+  writeJson(STORAGE_PEOPLE_KEY, people);
 }
 
-export function saveStoredPeople(people: Person[]): void {
+export function loadStoredSchedules(): ClassScheduleSession[] {
+  return readJsonArray<ClassScheduleSession>(STORAGE_SCHEDULES_KEY);
+}
+export function saveStoredSchedules(schedules: ClassScheduleSession[]): void {
+  writeJson(STORAGE_SCHEDULES_KEY, schedules);
+}
+
+export function loadStoredHolidayTypes(): HolidayType[] {
+  return readJsonArray<HolidayType>(STORAGE_HOLIDAY_TYPES_KEY);
+}
+export function saveStoredHolidayTypes(types: HolidayType[]): void {
+  writeJson(STORAGE_HOLIDAY_TYPES_KEY, types);
+}
+
+export function loadStoredHolidays(): HolidayEvent[] {
+  return readJsonArray<HolidayEvent>(STORAGE_HOLIDAYS_KEY);
+}
+export function saveStoredHolidays(holidays: HolidayEvent[]): void {
+  writeJson(STORAGE_HOLIDAYS_KEY, holidays);
+}
+
+export function loadStoredLocalAccount(): Partial<UserAccountProfile> {
   try {
-    localStorage.setItem(STORAGE_PEOPLE_KEY, JSON.stringify(people));
+    const raw = localStorage.getItem(STORAGE_ACCOUNT_KEY);
+    if (raw) return JSON.parse(raw) as Partial<UserAccountProfile>;
   } catch {
-    // ignore quota error
+    // ignore
   }
+  return {};
+}
+export function saveStoredLocalAccount(acc: Partial<UserAccountProfile>): void {
+  writeJson(STORAGE_ACCOUNT_KEY, acc);
 }
 
 export function loadStoredDarkTheme(): boolean {

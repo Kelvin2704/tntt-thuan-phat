@@ -9,7 +9,7 @@ import {
 } from '@phosphor-icons/react';
 import { DIVISIONS, GRADES, PERSON_TYPES, STUDENT_DIV_TABS } from '../data/constants';
 import type { DivisionCode, ParishClass, Person, StudentSort } from '../types/parish';
-import { analyzeProfile, getFullName, normalizeVi } from '../utils/formatters';
+import { analyzeProfile, getFullName, getInitials, normalizeVi } from '../utils/formatters';
 
 interface StudentsPageProps {
   classes: ParishClass[];
@@ -108,7 +108,6 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
       return c !== 0 ? c : a.lastMiddleName.localeCompare(b.lastMiddleName, 'vi');
     });
 
-  // Group filtered students by class
   const byClass = new Map<string, Person[]>();
   classes.forEach((c) => byClass.set(c.id, []));
   filtered.forEach((p) => {
@@ -121,15 +120,11 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
 
   return (
     <div className="page-enter flex-1 flex flex-col">
-      <div className="px-4 pb-3.5 space-y-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Danh sách Thiếu nhi</h1>
-          <p className="text-sm p-muted">Chọn ngành hoặc mở trực tiếp từng lớp học</p>
-        </div>
-
+      {/* Compact Search Bar (Header title already in AppHeader) */}
+      <div className="px-4 pb-3">
         <div className="relative">
           <MagnifyingGlass
-            size={18}
+            size={17}
             className="p-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
           />
           <input
@@ -177,10 +172,10 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
 
         {/* Colored Folder Lip */}
         <div
-          className="px-4 py-2.5 flex items-center justify-between gap-2 text-sm font-semibold"
+          className="px-4 py-2 flex items-center justify-between gap-2 text-xs font-semibold"
           style={{ backgroundColor: 'var(--d-pri)', color: 'var(--d-on-pri)' }}
         >
-          <span className="truncate">{activeDiv.desc}</span>
+          <span className="clamp-1">{activeDiv.desc}</span>
           <span className="shrink-0 tabular-nums">{filtered.length} em</span>
         </div>
 
@@ -228,14 +223,14 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
                   )}
                 </>
               ) : (
-                <span className="text-sm font-medium p-muted truncate">Đang xem tất cả 5 ngành</span>
+                <span className="text-xs font-medium p-muted clamp-1">Đang xem tất cả 5 ngành</span>
               )}
             </div>
 
             <button
               type="button"
               onClick={onOpenFilterSheet}
-              className="btn-ghost px-3 py-1.5 text-sm font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+              className="btn-ghost px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
               style={{ color: hasExtraFilter ? 'var(--d-fg)' : 'var(--p-fg)' }}
             >
               <SlidersHorizontal size={16} />
@@ -244,24 +239,24 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
             </button>
           </div>
 
-          {/* Flat Hairline Student List Grouped by Class */}
+          {/* Flat Hairline Student List Grouped by Class (WITH AVATARS!) */}
           {filtered.length === 0 ? (
             isEmpty ? (
               <div className="py-12 px-4 text-center space-y-3">
                 <div className="text-base font-semibold">Chưa có thiếu nhi nào</div>
-                <p className="text-sm p-muted">Nạp dữ liệu mẫu để demo ngay hoặc tải lên từ file / đường dẫn.</p>
+                <p className="text-sm p-muted clamp-2">Nạp dữ liệu mẫu để demo hoặc tải lên từ file / đường dẫn.</p>
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1 max-w-xs mx-auto">
                   <button
                     type="button"
                     onClick={onLoadDemo}
-                    className="btn-primary w-full py-3 px-4 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="btn-primary w-full py-2.5 px-4 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Sparkle size={16} weight="bold" /> Nạp dữ liệu mẫu
                   </button>
                   <button
                     type="button"
                     onClick={onOpenImport}
-                    className="btn-secondary w-full py-3 px-4 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="btn-secondary w-full py-2.5 px-4 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <UploadSimple size={16} /> Nhập file / Link
                   </button>
@@ -291,14 +286,14 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
                 <div key={cid} className={`div-${divCode}`}>
                   <div
                     onClick={() => cls && onOpenClassDetail(cls.id)}
-                    className={`class-hdr px-4 py-2.5 flex items-center justify-between gap-2 text-sm font-bold ${
+                    className={`class-hdr px-4 py-2 flex items-center justify-between gap-2 text-xs font-bold ${
                       cls ? 'cursor-pointer' : ''
                     }`}
                   >
-                    <span>{cls ? cls.name : 'Chưa xếp lớp'}</span>
-                    <span className="inline-flex items-center gap-1 tabular-nums">
+                    <span className="clamp-1">{cls ? cls.name : 'Chưa xếp lớp'}</span>
+                    <span className="inline-flex items-center gap-1 tabular-nums shrink-0">
                       <span>{list.length} em</span>
-                      {cls && <CaretRight size={15} weight="bold" />}
+                      {cls && <CaretRight size={14} weight="bold" />}
                     </span>
                   </div>
 
@@ -311,15 +306,18 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
                         <div
                           key={p.id}
                           onClick={() => onOpenProfile(p.id)}
-                          className="list-row px-4 py-3.5 flex items-center justify-between gap-2.5 cursor-pointer"
+                          className="list-row px-4 py-3 flex items-center justify-between gap-2.5 cursor-pointer"
                         >
-                          <div className="flex items-center gap-3 min-w-0 flex-1">
-                            <span className="w-6 text-right font-mono text-sm p-muted tabular-nums shrink-0">
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <span className="w-5 text-right font-mono text-xs p-muted tabular-nums shrink-0">
                               {String(idx + 1).padStart(2, '0')}
                             </span>
+                            <div className="w-9 h-9 rounded-full d-avatar flex items-center justify-center font-bold text-xs shrink-0">
+                              {getInitials(p)}
+                            </div>
                             <div className="min-w-0 flex-1">
-                              <div className="text-[13px] p-muted leading-tight">{p.saintName || '—'}</div>
-                              <div className="text-base font-semibold leading-snug mt-0.5 break-words">
+                              <div className="text-xs p-muted leading-tight clamp-1">{p.saintName || '—'}</div>
+                              <div className="text-[15px] font-semibold leading-snug mt-0.5 clamp-2">
                                 {getFullName(p)}
                               </div>
                             </div>
@@ -333,7 +331,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
                             <span className={`st-pill ${isComplete ? 'st-success' : 'st-warning'}`}>
                               {isComplete ? 'Đủ' : 'Thiếu'}
                             </span>
-                            <CaretRight size={17} className="p-muted" />
+                            <CaretRight size={16} className="p-muted" />
                           </div>
                         </div>
                       );
@@ -343,7 +341,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpenClassDetail(cls.id)}
-                        className="w-full py-3 px-4 text-center text-sm font-semibold p-muted hover:underline cursor-pointer"
+                        className="w-full py-2.5 px-4 text-center text-xs font-semibold p-muted hover:underline cursor-pointer"
                       >
                         Xem đầy đủ {list.length} em lớp {cls.name} →
                       </button>
