@@ -1,12 +1,15 @@
 import React from 'react';
 import {
   Bell,
+  Books,
+  CalendarBlank,
   CalendarSlash,
   DotsThree,
   Plus,
   SlidersHorizontal,
   UploadSimple,
   UserCircle,
+  UsersThree,
 } from '@phosphor-icons/react';
 import { BrandLogo } from './BrandLogo';
 import type { AppTab, UserAccountProfile } from '../types/parish';
@@ -29,6 +32,12 @@ const TAB_TITLES: Record<Exclude<AppTab, 'home'>, string> = {
   classes: 'Lớp học',
   students: 'Thiếu nhi',
   schedule: 'Lịch học',
+};
+
+const TAB_ICONS: Record<Exclude<AppTab, 'home'>, typeof Books> = {
+  classes: Books,
+  students: UsersThree,
+  schedule: CalendarBlank,
 };
 
 const TAB_ADD_LABELS: Record<Exclude<AppTab, 'home'>, string> = {
@@ -136,8 +145,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     );
   }
 
-  // Other main tabs: Left pure Page Title | Right: More + Account Avatar + Secondary + Highlighted + Primary (rightmost)
+  // Other main tabs: Left [Module Icon + Page Title] | Right: More + Account Avatar + Secondary + Highlighted + Primary (rightmost)
   const title = TAB_TITLES[activeTab];
+  const SectionIcon = TAB_ICONS[activeTab];
   const addLabel = TAB_ADD_LABELS[activeTab];
 
   return (
@@ -145,7 +155,16 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       className="sticky top-0 z-20 px-4 py-3 flex items-center justify-between gap-3 backdrop-blur-md"
       style={headerStyle}
     >
-      <h1 className="text-xl font-bold tracking-tight clamp-1">{title}</h1>
+      <div className="flex items-center gap-2.5 min-w-0">
+        <span
+          className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+          style={{ background: 'var(--p-brand-soft)', color: 'var(--p-brand-text)' }}
+          aria-hidden="true"
+        >
+          <SectionIcon size={20} weight="fill" />
+        </span>
+        <h1 className="text-xl font-bold tracking-tight clamp-1">{title}</h1>
+      </div>
 
       <div className="flex items-center gap-1 shrink-0">
         <button
