@@ -7,9 +7,9 @@ import {
   SlidersHorizontal,
   Sparkle,
   UploadSimple,
-  X,
 } from '@phosphor-icons/react';
 import { BackButton } from '../components/BackButton';
+import { SearchableSelect } from '../components/SearchableSelect';
 import { DIVISIONS, GRADES, PERSON_TYPES, STUDENT_DIV_TABS } from '../data/constants';
 import type { DivisionCode, ParishClass, Person, StudentSort } from '../types/parish';
 import { analyzeProfile, getFullName, getInitials, normalizeVi } from '../utils/formatters';
@@ -60,13 +60,11 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
   onOpenImport,
 }) => {
   const divStripRef = useRef<HTMLDivElement | null>(null);
-  const gradeStripRef = useRef<HTMLDivElement | null>(null);
   const isEmpty = classes.length === 0 && people.length === 0;
 
   const allStudents = people.filter((p) => !PERSON_TYPES[p.personType].isStaff);
   const activeDiv = DIVISIONS[selectedDiv];
   const divGrades = selectedDiv === 'ALL' ? [] : GRADES.filter((g) => g.division === selectedDiv);
-  const activeClsObj = selectedClass !== 'ALL' ? classes.find((c) => c.id === selectedClass) : undefined;
   const hasExtraFilter = selectedClass !== 'ALL' || sort !== 'NAME_ASC';
 
   useEffect(() => {
@@ -77,15 +75,6 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
     const left = Math.max(0, target.offsetLeft - strip.clientWidth / 2 + target.offsetWidth / 2);
     strip.scrollTo({ left, behavior: 'auto' });
   }, [selectedDiv]);
-
-  useEffect(() => {
-    const strip = gradeStripRef.current;
-    if (!strip) return;
-    const target = strip.querySelector<HTMLElement>(`[data-grade="${selectedGrade}"]`);
-    if (!target) return;
-    const left = Math.max(0, target.offsetLeft - strip.clientWidth / 2 + target.offsetWidth / 2);
-    strip.scrollTo({ left, behavior: 'auto' });
-  }, [selectedGrade, selectedDiv]);
 
   const q = normalizeVi(search);
   const filtered = allStudents
@@ -235,50 +224,67 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
 
         {/* Zero-Radius White List Section */}
         <div className="flex-1 p-surface pb-28">
-          {/* Single-Row Compact Filter Bar */}
+          {/* Single-Row Compact Dropdown Filter Bar */}
           <div className="drill-bar px-4 py-2 flex items-center justify-between gap-2">
-            <div ref={gradeStripRef} className="flex items-center gap-1 overflow-x-auto no-scrollbar flex-1 min-w-0">
-              {divGrades.length ? (
-                <>
-                  <button
-                    type="button"
-                    data-grade="ALL"
-                    onClick={() => onSelectGrade('ALL')}
-                    className={`drill-chip ${selectedGrade === 'ALL' && !activeClsObj ? 'is-active' : ''}`}
-                  >
-                    <span>Tất cả</span>
-                  </button>
-                  {divGrades.map((g) => {
-                    const gClassIds = classes.filter((c) => c.gradeId === g.id).map((c) => c.id);
-                    const cnt = allStudents.filter((p) => p.classId && gClassIds.includes(p.classId)).length;
-                    return (
-                      <button
-                        key={g.id}
-                        type="button"
-                        data-grade={g.id}
-                        onClick={() => onSelectGrade(g.id)}
-                        className={`drill-chip ${selectedGrade === g.id && !activeClsObj ? 'is-active' : ''}`}
-                      >
-                        <span>{g.name}</span>
-                        <span className="drill-badge">{cnt}</span>
-                      </button>
-                    );
-                  })}
-                  {activeClsObj && (
-                    <button
-                      type="button"
-                      onClick={() => onSelectClass('ALL')}
-                      className="drill-chip is-active"
-                      title="Bấm để bỏ lọc lớp"
-                    >
-                      <span>{activeClsObj.name}</span>
-                      <X size={13} weight="bold" />
-                    </button>
-                  )}
-                </>
-              ) : (
-                <span className="text-xs font-medium p-muted clamp-1">Đang xem tất cả 5 ngành</span>
+            <div className="flex items-center gap-2 flex-1 min-w-0">
+              {divGrades.length > 0 && (
+                <div className="min-w-0 max-w-[48%]">
+                  <SearchableSelect
+                    mode="single"
+                    compact
+                    prefixLabel="Khối:"
+                    value={selectedGrade}
+                    onChange={onSelectGrade}
+                    sheetTitle="Chọn khối lọc"
+                    searchPlaceholder="Tìm nhanh tên khối..."
+                    options={[
+                      { value: 'ALL', label: 'Tất cả' },
+                      ...divGrades.map((g) => {
+                        const gClsIds = classes.filter((c) => c.gradeId === g.id).map((c) => c.id);
+                        const cnt = allStudents.filter((p) => p.classId && gClsIds.includes(p.classId)).length;
+                        return {
+                          value: g.id,
+                          label: g.name,
+                          badgeText: `${cnt} em`,
+                          avatarText: DIVISIONS[g.division].abbr,
+                          divClass: `div-${g.division}`,
+                        };
+                      }),
+                    ]}
+                  />
+                </div>
               )}
+
+              <div className="min-w-0 flex-1 max-w-[52%]">
+                <SearchableSelect
+                  mode="single"
+                  compact
+                  prefixLabel="Lớp:"
+                  value={selectedClass}
+                  onChange={onSelectClass}
+                  sheetTitle="Chọn lớp học"
+                  searchPlaceholder="Tìm nhanh tên lớp..."
+                  options={[
+                    { value: 'ALL', label: 'Tất cả' },
+                    ...(selectedGrade !== 'ALL'
+                      ? classes.filter((c) => c.gradeId === selectedGrade)
+                      : selectedDiv === 'ALL'
+                        ? classes
+                        : classes.filter((c) => c.division === selectedDiv)
+                    ).map((c) => {
+                      const cnt = allStudents.filter((p) => p.classId === c.id).length;
+                      return {
+                        value: c.id,
+                        label: c.name,
+                        subtitle: DIVISIONS[c.division].shortName,
+                        badgeText: `${cnt} em`,
+                        avatarText: c.short,
+                        divClass: `div-${c.division}`,
+                      };
+                    }),
+                  ]}
+                />
+              </div>
             </div>
 
             <button

@@ -478,42 +478,44 @@ body {
 }
 .fab-btn:active { transform: scale(0.95); background-color: var(--p-brand-hover); }
 
-/* Form inputs: 16px prevents iOS Safari auto-zoom AND uniform height for input & select */
-.p-input {
-  width: 100%;
-  min-height: 44px;
-  padding: 9px 13px;
-  border-radius: 14px;
-  background-color: transparent;
-  border: 1px solid var(--p-border);
-  color: var(--p-fg);
-  font-size: 16px;
-  line-height: 1.4;
-  outline: none;
-  appearance: none;
-  -webkit-appearance: none;
-  transition: border-color 160ms ease;
-}
-.p-input:focus { border-color: var(--p-brand); }
+/* Form inputs in @layer components so Tailwind v4 pl-9/pl-10/rounded-full utilities always override cleanly */
+@layer components {
+  .p-input {
+    width: 100%;
+    min-height: 44px;
+    padding: 9px 13px;
+    border-radius: 14px;
+    background-color: transparent;
+    border: 1px solid var(--p-border);
+    color: var(--p-fg);
+    font-size: 16px;
+    line-height: 1.4;
+    outline: none;
+    appearance: none;
+    -webkit-appearance: none;
+    transition: border-color 160ms ease;
+  }
+  .p-input:focus { border-color: var(--p-brand); }
 
-select.p-input {
-  padding-right: 36px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 256 256' fill='none' stroke='%236C5A5E' stroke-width='22' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='48 96 128 176 208 96'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 12px center;
-  background-size: 16px 16px;
-  text-overflow: ellipsis;
-}
+  select.p-input {
+    padding-right: 36px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 256 256' fill='none' stroke='%236C5A5E' stroke-width='22' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='48 96 128 176 208 96'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    background-size: 16px 16px;
+    text-overflow: ellipsis;
+  }
 
-#app-shell.theme-dark select.p-input {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 256 256' fill='none' stroke='%23BCA8AC' stroke-width='22' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='48 96 128 176 208 96'/%3E%3C/svg%3E");
-}
+  #app-shell.theme-dark select.p-input {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 256 256' fill='none' stroke='%23BCA8AC' stroke-width='22' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='48 96 128 176 208 96'/%3E%3C/svg%3E");
+  }
 
-select.p-input option { background-color: var(--p-surface); color: var(--p-fg); }
+  select.p-input option { background-color: var(--p-surface); color: var(--p-fg); }
 
-textarea.p-input {
-  min-height: 74px;
-  resize: vertical;
+  textarea.p-input {
+    min-height: 74px;
+    resize: vertical;
+  }
 }
 
 .no-scrollbar::-webkit-scrollbar { display: none; }

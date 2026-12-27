@@ -33,6 +33,7 @@ export type SubView =
   | { type: 'staff'; scrollY?: number }
   | { type: 'holidays'; scrollY?: number }
   | { type: 'settings'; scrollY?: number }
+  | { type: 'guide'; scrollY?: number }
   | { type: 'accountProfile'; scrollY?: number }
   | { type: 'accountClasses'; scrollY?: number };
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, DownloadSimple, MagnifyingGlass, ShareNetwork } from '@phosphor-icons/react';
 import { BottomSheet } from '../BottomSheet';
+import { SearchableSelect } from '../SearchableSelect';
 import { DIVISIONS, STUDENT_DIV_TABS } from '../../data/constants';
 import type { DivisionCode, ParishClass, Person } from '../../types/parish';
 import { getFullName, getInitials, normalizeVi } from '../../utils/formatters';
@@ -33,7 +34,6 @@ export const QrBatchExportSheet: React.FC<QrBatchExportSheetProps> = ({
   initialDivision = 'ALL',
   onToast,
 }) => {
-  const [filterDiv, setFilterDiv] = useState<DivisionCode>(initialDivision);
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [studentSearch, setStudentSearch] = useState('');
@@ -41,12 +41,6 @@ export const QrBatchExportSheet: React.FC<QrBatchExportSheetProps> = ({
   const [exporting, setExporting] = useState(false);
   const [generatedSheets, setGeneratedSheets] = useState<GeneratedQrImage[]>([]);
   const supportsShare = useMemo(() => canShareQrImages(), []);
-
-  // Classes visible in the class-picker grid (only used when cls === null)
-  const visibleClasses = useMemo(
-    () => (filterDiv === 'ALL' ? classes : classes.filter((c) => c.division === filterDiv)),
-    [classes, filterDiv],
-  );
 
   // Students belonging to locked class OR selected classes
   const scopedStudents = useMemo(() => {
@@ -81,13 +75,11 @@ export const QrBatchExportSheet: React.FC<QrBatchExportSheetProps> = ({
     setGeneratedSheets([]);
     setStudentSearch('');
     if (cls) {
-      setFilterDiv(cls.division);
       setSelectedClassIds([cls.id]);
       const clsStudents = allStudents.filter((s) => s.classId === cls.id);
       setSelectedStudentIds(clsStudents.map((s) => s.id));
     } else {
       const startDiv = initialDivision;
-      setFilterDiv(startDiv);
       const avail = startDiv === 'ALL' ? classes : classes.filter((c) => c.division === startDiv);
       // Pre-select first non-empty class so user starts scoped rather than dumping all 600+ students
       const firstNonEmpty =
@@ -119,40 +111,6 @@ export const QrBatchExportSheet: React.FC<QrBatchExportSheetProps> = ({
       alive = false;
     };
   }, [open, scopedStudents, selectedStudentIds, classes]);
-
-  const toggleClass = (cid: string) => {
-    setGeneratedSheets([]);
-    const exists = selectedClassIds.includes(cid);
-    const nextClsIds = exists
-      ? selectedClassIds.filter((id) => id !== cid)
-      : [...selectedClassIds, cid];
-    setSelectedClassIds(nextClsIds);
-    // Automatically add/remove students of the toggled class
-    const classStudentIds = allStudents.filter((s) => s.classId === cid).map((s) => s.id);
-    if (exists) {
-      const removeSet = new Set(classStudentIds);
-      setSelectedStudentIds((prev) => prev.filter((id) => !removeSet.has(id)));
-    } else {
-      setSelectedStudentIds((prev) => Array.from(new Set([...prev, ...classStudentIds])));
-    }
-  };
-
-  const selectAllVisibleClasses = () => {
-    setGeneratedSheets([]);
-    const ids = visibleClasses.map((c) => c.id);
-    const nextClsIds = Array.from(new Set([...selectedClassIds, ...ids]));
-    setSelectedClassIds(nextClsIds);
-    const stuIds = allStudents
-      .filter((s) => s.classId && nextClsIds.includes(s.classId))
-      .map((s) => s.id);
-    setSelectedStudentIds(stuIds);
-  };
-
-  const clearClasses = () => {
-    setGeneratedSheets([]);
-    setSelectedClassIds([]);
-    setSelectedStudentIds([]);
-  };
 
   const toggleStudent = (id: string) => {
     setGeneratedSheets([]);
@@ -243,64 +201,43 @@ export const QrBatchExportSheet: React.FC<QrBatchExportSheetProps> = ({
       }
     >
       <div className="space-y-4 text-sm pb-2">
-        {/* Step 1 (Outside ClassDetail): Filter by Division & Pick Classes */}
+        {/* Step 1 (Outside ClassDetail): Clean Dropdown → Bottom Sheet Picker for Classes */}
         {!cls && (
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider p-muted">
-                1. Chọn lớp cần tải ({selectedClassIds.length} lớp)
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={selectAllVisibleClasses}
-                  className="btn-ghost px-2 py-1 text-xs font-semibold cursor-pointer"
-                >
-                  Chọn hết
-                </button>
-                <button
-                  type="button"
-                  onClick={clearClasses}
-                  className="btn-ghost px-2 py-1 text-xs font-semibold p-muted cursor-pointer"
-                >
-                  Bỏ chọn
-                </button>
-              </div>
-            </div>
-
-            {/* Division filter grid */}
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-              {STUDENT_DIV_TABS.map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => setFilterDiv(code)}
-                  className={`div-${code} filter-grid-chip ${filterDiv === code ? 'is-active' : ''}`}
-                  style={{ minHeight: 34, padding: '6px 6px', fontSize: 12 }}
-                >
-                  <span className="clamp-1">{DIVISIONS[code].shortName}</span>
-                </button>
-              ))}
-            </div>
-
-            {/* Uniform 3-4 column Class Grid */}
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 max-h-40 overflow-y-auto pr-0.5">
-              {visibleClasses.map((c) => {
-                const active = selectedClassIds.includes(c.id);
+          <div className="space-y-2">
+            <label className="block text-xs font-bold uppercase tracking-wider p-muted">
+              1. Chọn lớp cần tải ({selectedClassIds.length} lớp)
+            </label>
+            <SearchableSelect
+              mode="multi"
+              values={selectedClassIds}
+              onChange={(nextClsIds) => {
+                setGeneratedSheets([]);
+                setSelectedClassIds(nextClsIds);
+                const stuIds = allStudents
+                  .filter((s) => s.classId && nextClsIds.includes(s.classId))
+                  .map((s) => s.id);
+                setSelectedStudentIds(stuIds);
+              }}
+              placeholder="Chọn 1 hoặc nhiều lớp cần tải thẻ..."
+              sheetTitle="Chọn lớp tải thẻ QR"
+              searchPlaceholder="Tìm nhanh tên lớp hoặc ngành..."
+              groupFilters={STUDENT_DIV_TABS.map((code) => ({
+                value: code,
+                label: code === 'ALL' ? 'Tất cả 5 ngành' : DIVISIONS[code].shortName,
+              }))}
+              options={classes.map((c) => {
                 const cnt = allStudents.filter((s) => s.classId === c.id).length;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => toggleClass(c.id)}
-                    className={`div-${c.division} filter-grid-chip ${active ? 'is-active' : ''}`}
-                  >
-                    <span className="clamp-1">{c.name}</span>
-                    <span className="chip-count">{cnt}</span>
-                  </button>
-                );
+                return {
+                  value: c.id,
+                  label: c.name,
+                  subtitle: DIVISIONS[c.division].shortName,
+                  badgeText: `${cnt} em`,
+                  avatarText: c.short,
+                  divClass: `div-${c.division}`,
+                  group: c.division,
+                };
               })}
-            </div>
+            />
           </div>
         )}
 
@@ -351,22 +288,22 @@ export const QrBatchExportSheet: React.FC<QrBatchExportSheetProps> = ({
 
         {/* Step 2: Select / Unselect individual students in chosen class(es) */}
         <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider p-muted">
-              {cls ? 'Chọn thiếu nhi' : '2. Thiếu nhi trong lớp đã chọn'} ({pickedStudents.length}/{scopedStudents.length})
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider p-muted min-w-0 clamp-1">
+              {cls ? 'Chọn thiếu nhi' : '2. Thiếu nhi trong lớp'} ({pickedStudents.length}/{scopedStudents.length})
             </span>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
                 onClick={() => setSelectedStudentIds(scopedStudents.map((s) => s.id))}
-                className="btn-ghost px-2 py-1 text-xs font-semibold cursor-pointer"
+                className="btn-ghost px-2 py-1 text-xs font-semibold whitespace-nowrap cursor-pointer"
               >
                 Chọn hết
               </button>
               <button
                 type="button"
                 onClick={() => setSelectedStudentIds([])}
-                className="btn-ghost px-2 py-1 text-xs font-semibold p-muted cursor-pointer"
+                className="btn-ghost px-2 py-1 text-xs font-semibold p-muted whitespace-nowrap cursor-pointer"
               >
                 Bỏ chọn
               </button>
@@ -376,7 +313,7 @@ export const QrBatchExportSheet: React.FC<QrBatchExportSheetProps> = ({
           {scopedStudents.length > 0 && (
             <div className="relative">
               <MagnifyingGlass
-                size={15}
+                size={16}
                 className="p-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
               />
               <input
@@ -384,7 +321,7 @@ export const QrBatchExportSheet: React.FC<QrBatchExportSheetProps> = ({
                 value={studentSearch}
                 onChange={(e) => setStudentSearch(e.target.value)}
                 placeholder="Tìm tên thánh, họ tên hoặc mã em..."
-                className="p-input w-full rounded-full pl-9 pr-3 py-2 text-xs"
+                className="p-input w-full rounded-full pl-10 pr-3 py-2 text-sm"
               />
             </div>
           )}

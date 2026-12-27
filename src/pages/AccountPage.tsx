@@ -4,12 +4,10 @@ import {
   Books,
   CalendarSlash,
   CaretRight,
-  Check,
   CloudCheck,
   GearSix,
   GoogleLogo,
   IdentificationBadge,
-  MagnifyingGlass,
   SignOut,
   UserCircle,
 } from '@phosphor-icons/react';
@@ -19,7 +17,7 @@ import { SearchableSelect } from '../components/SearchableSelect';
 import { DIVISIONS, PERSON_TYPES } from '../data/constants';
 import { getStandaloneSignInUrl, isEmbeddedWebview } from '../lib/firebase';
 import type { ParishClass, Person, UserAccountProfile } from '../types/parish';
-import { getDisplayWithSaint, getInitials, normalizeVi } from '../utils/formatters';
+import { getDisplayWithSaint, getInitials } from '../utils/formatters';
 
 /* 1. Account Main Tab Page (rendered beneath AppHeader in bottom navigation) */
 interface AccountPageProps {
@@ -576,7 +574,6 @@ export const AccountClassesSubpage: React.FC<AccountClassesSubpageProps> = ({
   onOpenClassDetail,
 }) => {
   const [draftIds, setDraftIds] = useState<string[]>(assignedClassIds);
-  const [search, setSearch] = useState('');
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
   const [confirmExitOpen, setConfirmExitOpen] = useState(false);
 
@@ -592,22 +589,10 @@ export const AccountClassesSubpage: React.FC<AccountClassesSubpageProps> = ({
     return draftIds.some((id) => !savedSet.has(id));
   }, [draftIds, assignedClassIds]);
 
-  const toggleDraft = (cid: string) => {
-    setDraftIds((prev) => (prev.includes(cid) ? prev.filter((id) => id !== cid) : [...prev, cid]));
-  };
-
   const assignedClasses = useMemo(
     () => classes.filter((c) => draftIds.includes(c.id)),
     [classes, draftIds],
   );
-
-  const filteredClasses = useMemo(() => {
-    const q = normalizeVi(search);
-    if (!q) return classes;
-    return classes.filter((c) =>
-      normalizeVi(`${c.name} ${DIVISIONS[c.division].shortName} ${c.room || ''}`).includes(q),
-    );
-  }, [classes, search]);
 
   const commitSave = () => {
     setConfirmSaveOpen(false);
@@ -690,50 +675,44 @@ export const AccountClassesSubpage: React.FC<AccountClassesSubpageProps> = ({
           )}
         </section>
 
-        {/* Searchable Class Picker + Explicit Save Button */}
+        {/* Dropdown Class Picker → Dedicated Bottom Sheet + Explicit Save Button */}
         <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-bold uppercase tracking-wider p-muted">Chọn lớp phụ trách</h2>
-            <span className="text-xs p-muted tabular-nums">{filteredClasses.length} lớp</span>
+            <span className="text-xs p-muted tabular-nums">{draftIds.length}/{classes.length} lớp</span>
           </div>
-
-          {classes.length > 0 && (
-            <div className="relative">
-              <MagnifyingGlass
-                size={16}
-                className="p-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-              />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Tìm tên lớp hoặc ngành..."
-                className="p-input pl-9 rounded-full"
-              />
-            </div>
-          )}
 
           {classes.length === 0 ? (
             <p className="text-sm p-muted">Chưa có danh sách lớp. Vào Cài đặt để nạp dữ liệu mẫu hoặc nhập lớp mới.</p>
-          ) : filteredClasses.length === 0 ? (
-            <p className="text-sm p-muted text-center py-4">Không tìm thấy lớp phù hợp.</p>
           ) : (
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-              {filteredClasses.map((cls) => {
-                const active = draftIds.includes(cls.id);
-                return (
-                  <button
-                    key={cls.id}
-                    type="button"
-                    onClick={() => toggleDraft(cls.id)}
-                    className={`div-${cls.division} filter-grid-chip ${active ? 'is-active' : ''}`}
-                  >
-                    {active && <Check size={13} weight="bold" className="shrink-0" />}
-                    <span className="clamp-1">{cls.name}</span>
-                  </button>
-                );
+            <SearchableSelect
+              mode="multi"
+              values={draftIds}
+              onChange={setDraftIds}
+              placeholder="Chọn các lớp bạn phụ trách..."
+              sheetTitle="Chọn lớp phụ trách"
+              searchPlaceholder="Tìm nhanh tên lớp hoặc ngành..."
+              groupFilters={[
+                { value: 'ALL', label: 'Tất cả 5 ngành' },
+                { value: 'CHIEN_CON', label: DIVISIONS.CHIEN_CON.shortName },
+                { value: 'AU_NHI', label: DIVISIONS.AU_NHI.shortName },
+                { value: 'THIEU_NHI', label: DIVISIONS.THIEU_NHI.shortName },
+                { value: 'NGHIA_SI', label: DIVISIONS.NGHIA_SI.shortName },
+                { value: 'HIEP_SI', label: DIVISIONS.HIEP_SI.shortName },
+              ]}
+              options={classes.map((cls) => {
+                const cnt = students.filter((s) => s.classId === cls.id).length;
+                return {
+                  value: cls.id,
+                  label: cls.name,
+                  subtitle: DIVISIONS[cls.division].shortName,
+                  badgeText: `${cnt} em`,
+                  avatarText: cls.short,
+                  divClass: `div-${cls.division}`,
+                  group: cls.division,
+                };
               })}
-            </div>
+            />
           )}
 
           <div className="pt-2" style={{ borderTop: '1px solid var(--p-divider)' }}>

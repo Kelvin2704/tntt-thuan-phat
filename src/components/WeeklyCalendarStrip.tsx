@@ -326,6 +326,7 @@ export const WeeklyCalendarStrip: React.FC<WeeklyCalendarStripProps> = ({
     <>
       {/* Canvas-Native Weekly Calendar (No Section Card Background!) */}
       <div
+        data-no-tab-swipe="true"
         className="space-y-2 select-none"
         onTouchStart={(e) => {
           const t = e.touches[0];

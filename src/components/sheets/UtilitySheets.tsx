@@ -9,7 +9,8 @@ import {
 } from '@phosphor-icons/react';
 import { BottomSheet } from '../BottomSheet';
 import { BrandLogo } from '../BrandLogo';
-import { GRADES, INFO_CONTENT, PERSON_TYPES } from '../../data/constants';
+import { SearchableSelect } from '../SearchableSelect';
+import { DIVISIONS, GRADES, INFO_CONTENT, PERSON_TYPES } from '../../data/constants';
 import type { DivisionCode, InfoKey, ParishClass, Person, StudentSort } from '../../types/parish';
 import { downloadClassCsv, getDisplayWithSaint, getFullName } from '../../utils/formatters';
 import {
@@ -21,7 +22,7 @@ import {
   triggerBlobDownload,
 } from '../../utils/qrCardExporter';
 
-/* 1. High-Contrast 3-4 Column Chip Grid Filter Sheet */
+/* 1. Dropdown-First Filter Sheet (Grades & Classes open dedicated Searchable Bottom Sheets) */
 interface FilterSheetProps {
   open: boolean;
   onClose: () => void;
@@ -80,74 +81,79 @@ export const FilterSheet: React.FC<FilterSheetProps> = ({
         {/* Sort */}
         <div className="space-y-2">
           <div className="text-xs font-bold uppercase tracking-wider p-muted">Sắp xếp theo</div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 p-1 rounded-full p-subtle">
             <button
               type="button"
               onClick={() => onChangeSort('NAME_ASC')}
-              className={`filter-grid-chip ${sort === 'NAME_ASC' ? 'is-active' : ''}`}
+              className={`py-2 rounded-full text-sm font-semibold transition cursor-pointer ${
+                sort === 'NAME_ASC' ? 'p-surface p-shadow' : 'p-muted'
+              }`}
             >
-              <span className="clamp-1">Tên A → Z</span>
+              Tên A → Z
             </button>
             <button
               type="button"
               onClick={() => onChangeSort('COMPLETENESS_ASC')}
-              className={`filter-grid-chip ${sort === 'COMPLETENESS_ASC' ? 'is-active' : ''}`}
+              className={`py-2 rounded-full text-sm font-semibold transition cursor-pointer ${
+                sort === 'COMPLETENESS_ASC' ? 'p-surface p-shadow' : 'p-muted'
+              }`}
             >
-              <span className="clamp-1">Thiếu tin trước</span>
+              Thiếu tin trước
             </button>
           </div>
         </div>
 
-        {/* Grades: Uniform 3-col (mobile) / 4-col (sm+) high-contrast grid chips */}
-        <div className="space-y-2">
-          <div className="text-xs font-bold uppercase tracking-wider p-muted">Khối</div>
-          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-            <button
-              type="button"
-              onClick={() => onChangeGrade('ALL')}
-              className={`filter-grid-chip ${selectedGrade === 'ALL' ? 'is-active' : ''}`}
-            >
-              <span className="clamp-1">Tất cả</span>
-            </button>
-            {divGrades.map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                onClick={() => onChangeGrade(g.id)}
-                className={`div-${g.division} filter-grid-chip ${selectedGrade === g.id ? 'is-active' : ''}`}
-              >
-                <span className="clamp-1">{g.name}</span>
-              </button>
-            ))}
-          </div>
+        {/* Grades Dropdown → Dedicated Picker BottomSheet */}
+        <div className="space-y-1.5">
+          <label className="block text-xs font-bold uppercase tracking-wider p-muted">Khối</label>
+          <SearchableSelect
+            mode="single"
+            value={selectedGrade}
+            onChange={onChangeGrade}
+            sheetTitle="Chọn khối lọc"
+            searchPlaceholder="Tìm nhanh tên khối..."
+            options={[
+              { value: 'ALL', label: 'Tất cả khối', subtitle: 'Hiển thị toàn bộ khối trong ngành' },
+              ...divGrades.map((g) => {
+                const gClsIds = classes.filter((c) => c.gradeId === g.id).map((c) => c.id);
+                const cnt = allStudents.filter((p) => p.classId && gClsIds.includes(p.classId)).length;
+                return {
+                  value: g.id,
+                  label: g.name,
+                  subtitle: DIVISIONS[g.division].shortName,
+                  badgeText: `${cnt} em`,
+                  avatarText: DIVISIONS[g.division].abbr,
+                  divClass: `div-${g.division}`,
+                };
+              }),
+            ]}
+          />
         </div>
 
-        {/* Classes: Uniform 3-col (mobile) / 4-col (sm+) high-contrast grid chips */}
-        <div className="space-y-2">
-          <div className="text-xs font-bold uppercase tracking-wider p-muted">Lớp học</div>
-          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-            <button
-              type="button"
-              onClick={() => onChangeClass('ALL')}
-              className={`filter-grid-chip ${selectedClass === 'ALL' ? 'is-active' : ''}`}
-            >
-              <span className="clamp-1">Mọi lớp</span>
-            </button>
-            {availClasses.map((c) => {
-              const cnt = allStudents.filter((p) => p.classId === c.id).length;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => onChangeClass(c.id)}
-                  className={`div-${c.division} filter-grid-chip ${selectedClass === c.id ? 'is-active' : ''}`}
-                >
-                  <span className="clamp-1">{c.name}</span>
-                  <span className="chip-count">{cnt}</span>
-                </button>
-              );
-            })}
-          </div>
+        {/* Classes Dropdown → Dedicated Picker BottomSheet */}
+        <div className="space-y-1.5">
+          <label className="block text-xs font-bold uppercase tracking-wider p-muted">Lớp học</label>
+          <SearchableSelect
+            mode="single"
+            value={selectedClass}
+            onChange={onChangeClass}
+            sheetTitle="Chọn lớp học"
+            searchPlaceholder="Tìm nhanh tên lớp..."
+            options={[
+              { value: 'ALL', label: `Mọi lớp (${availClasses.length} lớp)`, subtitle: 'Hiển thị tất cả các lớp phù hợp' },
+              ...availClasses.map((c) => {
+                const cnt = allStudents.filter((p) => p.classId === c.id).length;
+                return {
+                  value: c.id,
+                  label: c.name,
+                  subtitle: DIVISIONS[c.division].shortName,
+                  badgeText: `${cnt} em`,
+                  avatarText: c.short,
+                  divClass: `div-${c.division}`,
+                };
+              }),
+            ]}
+          />
         </div>
       </div>
     </BottomSheet>

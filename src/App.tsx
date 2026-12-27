@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
+  BookOpenText,
   CalendarSlash,
   DownloadSimple,
   GearSix,
@@ -61,6 +62,7 @@ import {
   toIsoDate,
 } from './data/scheduleDefaults';
 import { useEdgeSwipeBack } from './hooks/useEdgeSwipeBack';
+import { useMainTabSwipe } from './hooks/useMainTabSwipe';
 import {
   clearCloudWorkspace,
   ensureUserAccountDoc,
@@ -78,6 +80,7 @@ import {
 import { AttendanceSessionPage } from './pages/AttendanceSessionPage';
 import { ClassDetailPage } from './pages/ClassDetailPage';
 import { ClassesPage } from './pages/ClassesPage';
+import { GuidePage } from './pages/GuidePage';
 import { HolidayConfigPage } from './pages/HolidayConfigPage';
 import { HomePage } from './pages/HomePage';
 import { ProfilePage } from './pages/ProfilePage';
@@ -971,6 +974,22 @@ export function App() {
     onBack: popSubViewFromSwipe,
   });
 
+  const [tabSlideDir, setTabSlideDir] = useState<'none' | 'next' | 'prev'>('none');
+  const tabSlideTimerRef = useRef<number | null>(null);
+
+  useMainTabSwipe({
+    enabled: viewStack.length === 0 && !anySheetOpen,
+    activeTab,
+    onChangeTab: (nextTab, dir) => {
+      mainTabScrollRef.current[activeTabRef.current] = window.scrollY;
+      setTabSlideDir(dir);
+      setActiveTab(nextTab);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      if (tabSlideTimerRef.current) window.clearTimeout(tabSlideTimerRef.current);
+      tabSlideTimerRef.current = window.setTimeout(() => setTabSlideDir('none'), 340);
+    },
+  });
+
   // CRUD: People
   const handleSavePerson = (
     draft: Omit<Person, 'id' | 'userId' | 'memberCode'>,
@@ -1491,6 +1510,7 @@ export function App() {
 
   const openAccount = () => selectMainTab('account');
   const openStudents = () => pushSubView({ type: 'students' });
+  const openGuide = () => pushSubView({ type: 'guide' });
   const showTopHeader = currentSubView === null;
   const showMainNav = currentSubView === null;
 
@@ -1538,6 +1558,11 @@ export function App() {
         open: true,
         title: 'Tùy chọn',
         items: [
+          {
+            label: 'Hướng dẫn sử dụng',
+            icon: <BookOpenText size={20} />,
+            onClick: openGuide,
+          },
           {
             label: `Ban Giáo Lý · Nhân sự (${staffCount})`,
             icon: <IdentificationBadge size={20} />,
@@ -1619,6 +1644,11 @@ export function App() {
         open: true,
         title: 'Tùy chọn Tài khoản',
         items: [
+          {
+            label: 'Hướng dẫn sử dụng',
+            icon: <BookOpenText size={20} />,
+            onClick: openGuide,
+          },
           {
             label: dark ? 'Chuyển giao diện Sáng' : 'Chuyển giao diện Tối',
             icon: dark ? <Sun size={20} /> : <Moon size={20} />,
@@ -1849,6 +1879,7 @@ export function App() {
       if (v.type === 'staff') return { label: 'Ban Giáo Lý · Nhân sự' };
       if (v.type === 'holidays') return { label: 'Cấu hình ngày nghỉ' };
       if (v.type === 'settings') return { label: 'Cài đặt' };
+      if (v.type === 'guide') return { label: 'Hướng dẫn sử dụng' };
       if (v.type === 'accountProfile') return { label: 'Thông tin tài khoản' };
       return { label: 'Lớp đang phụ trách' };
     };
@@ -1918,7 +1949,7 @@ export function App() {
           onOpenYearEnd={() =>
             setYearEndState({ open: true, classId: null, singlePersonId: null })
           }
-          onOpenSettings={openSettings}
+          onOpenGuide={openGuide}
         />
       );
     }
@@ -2228,6 +2259,24 @@ export function App() {
       );
     }
 
+    if (view.type === 'guide') {
+      return (
+        <GuidePage
+          onBack={popSubView}
+          onLongPressBack={openNavHistory}
+          onTryQrScanner={() => setScannerState({ open: true, sessionId: null, classId: null })}
+          onTryQrBatch={() => setQrBatchClassId('ALL')}
+          onTryImport={() => setImportOpen(true)}
+          onTryYearEnd={() =>
+            setYearEndState({ open: true, classId: null, singlePersonId: null })
+          }
+          onTryHolidays={openHolidays}
+          onTrySchedule={() => selectMainTab('schedule')}
+          onTryAccount={() => selectMainTab('account')}
+        />
+      );
+    }
+
     if (view.type === 'accountClasses') {
       return (
         <AccountClassesSubpage
@@ -2344,7 +2393,20 @@ export function App() {
             )}
 
             <main className="flex-1 flex flex-col">
-              {currentRenderedSubView ?? renderMainTabPage()}
+              {currentRenderedSubView ?? (
+                <div
+                  key={tabSlideDir !== 'none' ? `tab-${activeTab}-${tabSlideDir}` : `tab-${activeTab}`}
+                  className={`flex-1 flex flex-col ${
+                    tabSlideDir === 'next'
+                      ? 'anim-slide-next suppress-page-enter'
+                      : tabSlideDir === 'prev'
+                        ? 'anim-slide-prev suppress-page-enter'
+                        : ''
+                  }`}
+                >
+                  {renderMainTabPage()}
+                </div>
+              )}
             </main>
           </div>
         </div>

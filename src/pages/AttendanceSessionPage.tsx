@@ -10,6 +10,8 @@ import {
   QrCode,
 } from '@phosphor-icons/react';
 import { BackButton } from '../components/BackButton';
+import { SearchableSelect } from '../components/SearchableSelect';
+import { DIVISIONS } from '../data/constants';
 import {
   HOLIDAY_COLOR_META,
   SESSION_TYPE_META,
@@ -350,27 +352,30 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
           )}
         </section>
 
-        {/* Optional Class Filter Bar */}
+        {/* Optional Class Filter Dropdown → Dedicated Bottom Sheet Picker */}
         {!lockedClassId && eligibleClasses.length > 1 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            <button
-              type="button"
-              onClick={() => setSelectedClassId('ALL')}
-              className={`drill-chip shrink-0 ${selectedClassId === 'ALL' ? 'is-active' : ''}`}
-            >
-              <span>Tất cả lớp</span>
-            </button>
-            {eligibleClasses.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => setSelectedClassId(c.id)}
-                className={`div-${c.division} drill-chip shrink-0 ${selectedClassId === c.id ? 'is-active' : ''}`}
-              >
-                <span>{c.name}</span>
-              </button>
-            ))}
-          </div>
+          <SearchableSelect
+            mode="single"
+            value={selectedClassId}
+            onChange={setSelectedClassId}
+            prefixLabel="Lớp:"
+            sheetTitle="Lọc điểm danh theo lớp"
+            searchPlaceholder="Tìm nhanh tên lớp..."
+            options={[
+              {
+                value: 'ALL',
+                label: `Tất cả lớp (${eligibleClasses.length} lớp)`,
+                subtitle: 'Xem toàn bộ thiếu nhi tham gia buổi này',
+              },
+              ...eligibleClasses.map((c) => ({
+                value: c.id,
+                label: c.name,
+                subtitle: DIVISIONS[c.division].shortName,
+                avatarText: c.short,
+                divClass: `div-${c.division}`,
+              })),
+            ]}
+          />
         )}
 
         {/* Quick Search */}

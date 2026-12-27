@@ -1,9 +1,9 @@
 import React from 'react';
 import {
+  BookOpenText,
   BookmarkSimple,
   CalendarSlash,
   CaretRight,
-  GearSix,
   GraduationCap,
   IdentificationBadge,
   QrCode,
@@ -31,7 +31,7 @@ interface HomePageProps {
   onOpenQrBatch: () => void;
   onOpenMyClasses: () => void;
   onOpenYearEnd: () => void;
-  onOpenSettings: () => void;
+  onOpenGuide: () => void;
 }
 
 export const HomePage: React.FC<HomePageProps> = ({
@@ -49,7 +49,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   onOpenQrBatch,
   onOpenMyClasses,
   onOpenYearEnd,
-  onOpenSettings,
+  onOpenGuide,
 }) => {
   const isEmpty = classes.length === 0 && people.length === 0;
   const students = people.filter((p) => !PERSON_TYPES[p.personType].isStaff);
@@ -114,12 +114,12 @@ export const HomePage: React.FC<HomePageProps> = ({
       onClick: onOpenYearEnd,
     },
     {
-      id: 'settings',
-      label: 'Cài đặt',
-      icon: GearSix,
-      bg: 'var(--p-subtle)',
-      fg: 'var(--p-fg)',
-      onClick: onOpenSettings,
+      id: 'guide',
+      label: 'Hướng dẫn',
+      icon: BookOpenText,
+      bg: 'rgba(79, 70, 229, 0.12)',
+      fg: '#4F46E5',
+      onClick: onOpenGuide,
     },
   ];
 

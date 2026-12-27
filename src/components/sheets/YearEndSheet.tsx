@@ -287,18 +287,18 @@ export const YearEndSheet: React.FC<YearEndSheetProps> = ({
                 <span className="font-bold p-muted">
                   4. Áp dụng cho thiếu nhi ({selectedIds.length}/{classStudents.length})
                 </span>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
                     onClick={() => setSelectedIds(classStudents.map((s) => s.id))}
-                    className="btn-ghost px-2.5 py-1 text-xs font-semibold cursor-pointer"
+                    className="btn-ghost px-2 py-1 text-xs font-semibold whitespace-nowrap cursor-pointer"
                   >
                     Chọn hết
                   </button>
                   <button
                     type="button"
                     onClick={() => setSelectedIds([])}
-                    className="btn-ghost px-2.5 py-1 text-xs font-semibold p-muted cursor-pointer"
+                    className="btn-ghost px-2 py-1 text-xs font-semibold p-muted whitespace-nowrap cursor-pointer"
                   >
                     Bỏ chọn
                   </button>
@@ -307,15 +307,15 @@ export const YearEndSheet: React.FC<YearEndSheetProps> = ({
 
               <div className="relative">
                 <MagnifyingGlass
-                  size={15}
-                  className="p-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  size={16}
+                  className="p-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                 />
                 <input
                   type="text"
                   value={studentSearch}
                   onChange={(e) => setStudentSearch(e.target.value)}
                   placeholder="Tìm tên thiếu nhi trong lớp..."
-                  className="p-input pl-9 rounded-full"
+                  className="p-input pl-10 rounded-full"
                 />
               </div>
 
