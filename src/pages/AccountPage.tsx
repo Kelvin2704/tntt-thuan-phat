@@ -21,15 +21,13 @@ import { getStandaloneSignInUrl, isEmbeddedWebview } from '../lib/firebase';
 import type { ParishClass, Person, UserAccountProfile } from '../types/parish';
 import { getDisplayWithSaint, getInitials, normalizeVi } from '../utils/formatters';
 
-/* 1. Account Subpage (opened from Account Avatar in top Header) */
+/* 1. Account Main Tab Page (rendered beneath AppHeader in bottom navigation) */
 interface AccountPageProps {
   userAccount: UserAccountProfile | null;
   authLoading: boolean;
   authNotice: { message: string; showExternalLink?: boolean } | null;
   classes: ParishClass[];
   people: Person[];
-  onBack: () => void;
-  onLongPressBack?: () => void;
   onSignInGoogle: () => void;
   onSignOut: () => void;
   onOpenAccountProfile: () => void;
@@ -45,8 +43,6 @@ export const AccountPage: React.FC<AccountPageProps> = ({
   authNotice,
   classes,
   people,
-  onBack,
-  onLongPressBack,
   onSignInGoogle,
   onSignOut,
   onOpenAccountProfile,
@@ -62,30 +58,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
   const embedded = isEmbeddedWebview();
 
   return (
-    <div className="page-enter flex-1 flex flex-col pb-12">
-      {/* Standardized Subpage Header */}
-      <header
-        className="sticky top-0 z-20 px-4 py-3 flex items-center justify-between gap-2 backdrop-blur-md"
-        style={{
-          background: 'var(--p-surface)',
-          borderBottom: '1px solid var(--p-divider)',
-        }}
-      >
-        <div className="flex items-center gap-1 min-w-0">
-          <BackButton onBack={onBack} onLongPress={onLongPressBack} />
-          <h1 className="text-lg font-bold tracking-tight clamp-1">Tài khoản</h1>
-        </div>
-
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer shrink-0"
-          title="Cài đặt"
-          aria-label="Cài đặt"
-        >
-          <GearSix size={20} weight="bold" />
-        </button>
-      </header>
+    <div className="page-enter flex-1 flex flex-col pb-28">
 
       <div className="px-4 pt-4 space-y-4">
       {/* Google Cloud Account Hero Card */}

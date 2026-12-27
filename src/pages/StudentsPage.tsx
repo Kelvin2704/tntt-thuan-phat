@@ -1,12 +1,15 @@
 import React, { useEffect, useRef } from 'react';
 import {
   CaretRight,
+  DotsThree,
   MagnifyingGlass,
+  Plus,
   SlidersHorizontal,
   Sparkle,
   UploadSimple,
   X,
 } from '@phosphor-icons/react';
+import { BackButton } from '../components/BackButton';
 import { DIVISIONS, GRADES, PERSON_TYPES, STUDENT_DIV_TABS } from '../data/constants';
 import type { DivisionCode, ParishClass, Person, StudentSort } from '../types/parish';
 import { analyzeProfile, getFullName, getInitials, normalizeVi } from '../utils/formatters';
@@ -19,11 +22,15 @@ interface StudentsPageProps {
   selectedClass: string;
   search: string;
   sort: StudentSort;
+  onBack: () => void;
+  onLongPressBack?: () => void;
   onSelectDiv: (div: DivisionCode) => void;
   onSelectGrade: (gradeId: string) => void;
   onSelectClass: (classId: string) => void;
   onSearchChange: (val: string) => void;
   onOpenFilterSheet: () => void;
+  onOpenCreateStudent: () => void;
+  onOpenMoreMenu: () => void;
   onOpenClassDetail: (classId: string) => void;
   onOpenProfile: (personId: string) => void;
   onLoadDemo: () => void;
@@ -38,11 +45,15 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
   selectedClass,
   search,
   sort,
+  onBack,
+  onLongPressBack,
   onSelectDiv,
   onSelectGrade,
   onSelectClass,
   onSearchChange,
   onOpenFilterSheet,
+  onOpenCreateStudent,
+  onOpenMoreMenu,
   onOpenClassDetail,
   onOpenProfile,
   onLoadDemo,
@@ -120,6 +131,49 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
 
   return (
     <div className="page-enter flex-1 flex flex-col">
+      {/* Standardized Subpage Header */}
+      <header
+        className="sticky top-0 z-20 px-4 py-3 flex items-center justify-between gap-2 backdrop-blur-md"
+        style={{
+          background: 'var(--p-surface)',
+          borderBottom: '1px solid var(--p-divider)',
+        }}
+      >
+        <div className="flex items-center gap-1 min-w-0">
+          <BackButton onBack={onBack} onLongPress={onLongPressBack} />
+          <h1 className="text-lg font-bold tracking-tight clamp-1">Thiếu nhi</h1>
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenMoreMenu}
+            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+            title="Thêm tùy chọn"
+            aria-label="Thêm tùy chọn"
+          >
+            <DotsThree size={22} weight="bold" />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenFilterSheet}
+            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+            title="Lọc & Sắp xếp"
+            aria-label="Lọc & Sắp xếp"
+          >
+            <SlidersHorizontal size={20} weight="bold" />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenCreateStudent}
+            className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
+            title="Thêm thiếu nhi"
+            aria-label="Thêm thiếu nhi"
+          >
+            <Plus size={20} weight="bold" />
+          </button>
+        </div>
+      </header>
+
       {/* Compact Search Bar with clean breathing room below sticky header */}
       <div className="px-4 pt-4 pb-3">
         <div className="relative">

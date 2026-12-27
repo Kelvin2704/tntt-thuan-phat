@@ -1,9 +1,12 @@
 import React from 'react';
 import {
-  Books,
-  CalendarBlank,
+  BookmarkSimple,
+  CalendarSlash,
   CaretRight,
+  GearSix,
+  GraduationCap,
   IdentificationBadge,
+  QrCode,
   Sparkle,
   UploadSimple,
   UsersThree,
@@ -11,12 +14,12 @@ import {
 import { BrandLogo } from '../components/BrandLogo';
 import { DIVISIONS, PERSON_TYPES, STUDENT_DIV_CODES } from '../data/constants';
 import type { DivisionCode, ParishClass, Person } from '../types/parish';
-import { analyzeProfile, getFullName, getInitials } from '../utils/formatters';
+import { analyzeProfile } from '../utils/formatters';
 
 interface HomePageProps {
   classes: ParishClass[];
   people: Person[];
-  scheduleCount: number;
+  assignedClassCount: number;
   onLoadDemo: () => void;
   onOpenImport: () => void;
   onOpenCreateClass: () => void;
@@ -24,15 +27,17 @@ interface HomePageProps {
   onGoClasses: (div: DivisionCode) => void;
   onGoStudents: () => void;
   onGoStaff: () => void;
-  onGoSchedule: () => void;
-  onOpenClassDetail: (classId: string) => void;
-  onOpenProfile: (personId: string) => void;
+  onOpenHolidays: () => void;
+  onOpenQrBatch: () => void;
+  onOpenMyClasses: () => void;
+  onOpenYearEnd: () => void;
+  onOpenSettings: () => void;
 }
 
 export const HomePage: React.FC<HomePageProps> = ({
   classes,
   people,
-  scheduleCount,
+  assignedClassCount,
   onLoadDemo,
   onOpenImport,
   onOpenCreateClass,
@@ -40,14 +45,118 @@ export const HomePage: React.FC<HomePageProps> = ({
   onGoClasses,
   onGoStudents,
   onGoStaff,
-  onGoSchedule,
-  onOpenClassDetail,
-  onOpenProfile,
+  onOpenHolidays,
+  onOpenQrBatch,
+  onOpenMyClasses,
+  onOpenYearEnd,
+  onOpenSettings,
 }) => {
   const isEmpty = classes.length === 0 && people.length === 0;
   const students = people.filter((p) => !PERSON_TYPES[p.personType].isStaff);
   const staff = people.filter((p) => PERSON_TYPES[p.personType].isStaff);
   const completeStudents = students.filter((p) => analyzeProfile(p).pct === 100).length;
+
+  const quickItems = [
+    {
+      id: 'students',
+      label: 'Thiếu nhi',
+      icon: UsersThree,
+      bg: 'rgba(37, 99, 235, 0.12)',
+      fg: '#2563EB',
+      onClick: onGoStudents,
+    },
+    {
+      id: 'staff',
+      label: 'Nhân sự',
+      icon: IdentificationBadge,
+      bg: 'rgba(220, 38, 38, 0.12)',
+      fg: '#DC2626',
+      onClick: onGoStaff,
+    },
+    {
+      id: 'holidays',
+      label: 'Ngày nghỉ',
+      icon: CalendarSlash,
+      bg: 'rgba(147, 51, 234, 0.12)',
+      fg: '#9333EA',
+      onClick: onOpenHolidays,
+    },
+    {
+      id: 'import',
+      label: 'Nhập lớp',
+      icon: UploadSimple,
+      bg: 'rgba(22, 163, 74, 0.12)',
+      fg: '#16A34A',
+      onClick: onOpenImport,
+    },
+    {
+      id: 'qr-batch',
+      label: 'Tải thẻ QR',
+      icon: QrCode,
+      bg: 'var(--p-brand-soft)',
+      fg: 'var(--p-brand-text)',
+      onClick: onOpenQrBatch,
+    },
+    {
+      id: 'my-classes',
+      label: assignedClassCount > 0 ? `Lớp (${assignedClassCount})` : 'Lớp của tôi',
+      icon: BookmarkSimple,
+      bg: 'rgba(217, 119, 6, 0.14)',
+      fg: '#D97706',
+      onClick: onOpenMyClasses,
+    },
+    {
+      id: 'year-end',
+      label: 'Xét cuối năm',
+      icon: GraduationCap,
+      bg: 'rgba(13, 148, 136, 0.13)',
+      fg: '#0D9488',
+      onClick: onOpenYearEnd,
+    },
+    {
+      id: 'settings',
+      label: 'Cài đặt',
+      icon: GearSix,
+      bg: 'var(--p-subtle)',
+      fg: 'var(--p-fg)',
+      onClick: onOpenSettings,
+    },
+  ];
+
+  const renderQuickAccessSection = () => (
+    <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-bold clamp-1">Truy cập nhanh</h2>
+        {students.length > 0 && (
+          <span className="st-pill st-success shrink-0">
+            {completeStudents}/{students.length} hồ sơ đủ
+          </span>
+        )}
+      </div>
+
+      {/* 2 rows × 4 columns borderless icon-on-top grid */}
+      <div className="grid grid-cols-4 gap-x-2 gap-y-3.5 pt-0.5">
+        {quickItems.map(({ id, label, icon: Icon, bg, fg, onClick }) => (
+          <button
+            key={id}
+            type="button"
+            onClick={onClick}
+            className="flex flex-col items-center justify-start gap-1.5 py-1 rounded-2xl cursor-pointer active:scale-95 transition-transform"
+          >
+            <span
+              className="w-11 h-11 rounded-[16px] flex items-center justify-center shrink-0"
+              style={{ background: bg, color: fg }}
+            >
+              <Icon size={22} weight="fill" />
+            </span>
+            <span className="text-[12px] font-semibold leading-tight text-center clamp-2 px-0.5">
+              {label}
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
 
   if (isEmpty) {
     return (
@@ -104,6 +213,8 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         </section>
 
+        {renderQuickAccessSection()}
+
         <section className="p-surface rounded-[22px] p-4 p-shadow space-y-2.5">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold">5 Ngành TNTT</h2>
@@ -137,12 +248,6 @@ export const HomePage: React.FC<HomePageProps> = ({
     );
   }
 
-  const spotlightClass = classes.find((c) => c.id === 'bd-2a') || classes[0];
-  const spotlightCount = spotlightClass
-    ? students.filter((s) => s.classId === spotlightClass.id).length
-    : 0;
-  const sampleStudent = students.find((s) => s.classId === spotlightClass?.id) || students[0];
-
   return (
     <div className="page-enter px-4 pt-4 pb-28 space-y-4">
       {/* KPI Summary Card */}
@@ -167,6 +272,9 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div className="text-xs p-muted mt-0.5 clamp-1">Cha · Sơ · GLV</div>
         </button>
       </section>
+
+      {/* Borderless 4x2 Quick Access Icon Grid */}
+      {renderQuickAccessSection()}
 
       {/* 5 TNTT Divisions with 2-letter Abbr & Class Count Only */}
       <section className="p-surface rounded-[22px] p-4 p-shadow space-y-2">
@@ -210,88 +318,6 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
             );
           })}
-        </div>
-      </section>
-
-      {/* Quick Actions / Spotlight */}
-      <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-bold clamp-1">Truy cập nhanh</h2>
-          <span className="st-pill st-success shrink-0">
-            {completeStudents}/{students.length} hồ sơ đủ
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={onGoSchedule}
-            className="btn-ghost p-3 text-left flex items-center justify-between gap-2 cursor-pointer"
-            style={{ border: '1px solid var(--p-border)', borderRadius: 16 }}
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <CalendarBlank size={18} style={{ color: 'var(--p-brand-text)' }} className="shrink-0" />
-              <div className="min-w-0">
-                <div className="text-sm font-bold clamp-1">Lịch học</div>
-                <div className="text-xs p-muted clamp-1">{scheduleCount} buổi</div>
-              </div>
-            </div>
-            <CaretRight size={15} className="p-muted shrink-0" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onGoStaff}
-            className="btn-ghost p-3 text-left flex items-center justify-between gap-2 cursor-pointer"
-            style={{ border: '1px solid var(--p-border)', borderRadius: 16 }}
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <IdentificationBadge size={18} style={{ color: 'var(--p-brand-text)' }} className="shrink-0" />
-              <div className="min-w-0">
-                <div className="text-sm font-bold clamp-1">Nhân sự</div>
-                <div className="text-xs p-muted clamp-1">{staff.length} GLV</div>
-              </div>
-            </div>
-            <CaretRight size={15} className="p-muted shrink-0" />
-          </button>
-
-          {spotlightClass && (
-            <button
-              type="button"
-              onClick={() => onOpenClassDetail(spotlightClass.id)}
-              className="btn-ghost p-3 text-left flex items-center justify-between gap-2 cursor-pointer"
-              style={{ border: '1px solid var(--p-border)', borderRadius: 16 }}
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <Books size={18} style={{ color: 'var(--p-brand-text)' }} className="shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-sm font-bold clamp-1">{spotlightClass.name}</div>
-                  <div className="text-xs p-muted clamp-1">{spotlightCount} em</div>
-                </div>
-              </div>
-              <CaretRight size={15} className="p-muted shrink-0" />
-            </button>
-          )}
-
-          {sampleStudent && (
-            <button
-              type="button"
-              onClick={() => onOpenProfile(sampleStudent.id)}
-              className={`div-${sampleStudent.division} btn-ghost p-3 text-left flex items-center justify-between gap-2 cursor-pointer`}
-              style={{ border: '1px solid var(--p-border)', borderRadius: 16 }}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-full d-avatar flex items-center justify-center font-bold text-[11px] shrink-0">
-                  {getInitials(sampleStudent)}
-                </div>
-                <div className="min-w-0">
-                  <div className="text-sm font-bold clamp-1">{getFullName(sampleStudent)}</div>
-                  <div className="text-xs p-muted clamp-1">{sampleStudent.saintName || sampleStudent.userId}</div>
-                </div>
-              </div>
-              <CaretRight size={15} className="p-muted shrink-0" />
-            </button>
-          )}
         </div>
       </section>
     </div>

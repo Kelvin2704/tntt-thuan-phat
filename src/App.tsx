@@ -184,8 +184,8 @@ export function App() {
   const mainTabScrollRef = useRef<Record<AppTab, number>>({
     home: 0,
     classes: 0,
-    students: 0,
     schedule: 0,
+    account: 0,
   });
 
   // Filters, Schedule Calendar & Search state
@@ -1489,9 +1489,47 @@ export function App() {
     );
   };
 
-  const openAccount = () => pushSubView({ type: 'account' });
+  const openAccount = () => selectMainTab('account');
+  const openStudents = () => pushSubView({ type: 'students' });
   const showTopHeader = currentSubView === null;
   const showMainNav = currentSubView === null;
+
+  const openStudentsMoreMenu = () => {
+    const items: MoreActionItem[] = [
+      {
+        label: 'Tải thẻ QR theo lớp',
+        icon: <QrCode size={20} />,
+        onClick: () => setQrBatchClassId('ALL'),
+      },
+      {
+        label: 'Nhập danh sách (File / Link)',
+        icon: <UploadSimple size={20} />,
+        onClick: () => setImportOpen(true),
+      },
+      {
+        label: `Ban Giáo Lý · Nhân sự (${staffCount})`,
+        icon: <IdentificationBadge size={20} />,
+        onClick: openStaff,
+      },
+      {
+        label: 'Cài đặt',
+        icon: <GearSix size={20} />,
+        onClick: openSettings,
+      },
+    ];
+    if (viewStack.length >= 2) {
+      items.push({
+        label: 'Về trang chủ',
+        icon: <House size={20} />,
+        onClick: () => selectMainTab('home'),
+      });
+    }
+    setMoreMenuState({
+      open: true,
+      title: 'Tùy chọn Thiếu nhi',
+      items,
+    });
+  };
 
   // Concise "More (...)" Menus (short self-explanatory titles, no verbose subtext)
   const openTopTabMoreMenu = () => {
@@ -1554,33 +1592,6 @@ export function App() {
           },
         ],
       });
-    } else if (activeTab === 'students') {
-      setMoreMenuState({
-        open: true,
-        title: 'Tùy chọn Thiếu nhi',
-        items: [
-          {
-            label: 'Tải thẻ QR theo lớp',
-            icon: <QrCode size={20} />,
-            onClick: () => setQrBatchClassId('ALL'),
-          },
-          {
-            label: 'Nhập danh sách (File / Link)',
-            icon: <UploadSimple size={20} />,
-            onClick: () => setImportOpen(true),
-          },
-          {
-            label: `Ban Giáo Lý · Nhân sự (${staffCount})`,
-            icon: <IdentificationBadge size={20} />,
-            onClick: openStaff,
-          },
-          {
-            label: 'Cài đặt',
-            icon: <GearSix size={20} />,
-            onClick: openSettings,
-          },
-        ],
-      });
     } else if (activeTab === 'schedule') {
       setMoreMenuState({
         open: true,
@@ -1600,6 +1611,28 @@ export function App() {
             label: 'Cài đặt',
             icon: <GearSix size={20} />,
             onClick: openSettings,
+          },
+        ],
+      });
+    } else if (activeTab === 'account') {
+      setMoreMenuState({
+        open: true,
+        title: 'Tùy chọn Tài khoản',
+        items: [
+          {
+            label: dark ? 'Chuyển giao diện Sáng' : 'Chuyển giao diện Tối',
+            icon: dark ? <Sun size={20} /> : <Moon size={20} />,
+            onClick: () => setDark((d) => !d),
+          },
+          {
+            label: 'Cấu hình ngày nghỉ',
+            icon: <CalendarSlash size={20} />,
+            onClick: openHolidays,
+          },
+          {
+            label: 'Giới thiệu Xứ Đoàn',
+            icon: <Info size={20} />,
+            onClick: () => setInfoKey('about'),
           },
         ],
       });
@@ -1797,6 +1830,7 @@ export function App() {
   const navHistoryEntries: NavHistoryEntry[] = (() => {
     const out: NavHistoryEntry[] = [];
     const describeSubView = (v: ActiveSubView): { label: string; subtitle?: string } => {
+      if (v.type === 'students') return { label: 'Danh sách Thiếu nhi' };
       if (v.type === 'profile') {
         const person = people.find((p) => p.id === v.personId);
         return {
@@ -1815,7 +1849,6 @@ export function App() {
       if (v.type === 'staff') return { label: 'Ban Giáo Lý · Nhân sự' };
       if (v.type === 'holidays') return { label: 'Cấu hình ngày nghỉ' };
       if (v.type === 'settings') return { label: 'Cài đặt' };
-      if (v.type === 'account') return { label: 'Tài khoản' };
       if (v.type === 'accountProfile') return { label: 'Thông tin tài khoản' };
       return { label: 'Lớp đang phụ trách' };
     };
@@ -1834,9 +1867,9 @@ export function App() {
       const rootLabel =
         activeTab === 'classes'
           ? 'Danh sách Lớp học'
-          : activeTab === 'students'
-            ? 'Danh sách Thiếu nhi'
-            : 'Lịch học & Điểm danh';
+          : activeTab === 'schedule'
+            ? 'Lịch học & Điểm danh'
+            : 'Tài khoản';
       out.push({ key: 'root-tab', label: rootLabel, subtitle: 'Màn hình gốc hiện tại', depth: 0 });
     }
     return out;
@@ -1851,7 +1884,7 @@ export function App() {
     userAccount,
     onOpenSession: (sid) => openAttendanceSession(sid, null),
     onOpenHolidays: openHolidays,
-    onOpenStudents: () => selectMainTab('students'),
+    onOpenStudents: openStudents,
     onOpenAccount: openAccount,
   });
 
@@ -1861,7 +1894,7 @@ export function App() {
         <HomePage
           classes={classes}
           people={people}
-          scheduleCount={schedules.length}
+          assignedClassCount={assignedClassIds.filter((id) => classes.some((c) => c.id === id)).length}
           onLoadDemo={handleLoadDemo}
           onOpenImport={() => setImportOpen(true)}
           onOpenCreateClass={() => setClassFormState({ open: true, existing: null })}
@@ -1877,11 +1910,15 @@ export function App() {
             setClassesDiv(div);
             selectMainTab('classes');
           }}
-          onGoStudents={() => selectMainTab('students')}
+          onGoStudents={openStudents}
           onGoStaff={openStaff}
-          onGoSchedule={() => selectMainTab('schedule')}
-          onOpenClassDetail={openClassDetail}
-          onOpenProfile={openProfile}
+          onOpenHolidays={openHolidays}
+          onOpenQrBatch={() => setQrBatchClassId('ALL')}
+          onOpenMyClasses={() => pushSubView({ type: 'accountClasses' })}
+          onOpenYearEnd={() =>
+            setYearEndState({ open: true, classId: null, singlePersonId: null })
+          }
+          onOpenSettings={openSettings}
         />
       );
     }
@@ -1900,53 +1937,42 @@ export function App() {
         />
       );
     }
-    if (activeTab === 'students') {
+    if (activeTab === 'schedule') {
       return (
-        <StudentsPage
+        <SchedulePage
           classes={classes}
-          people={people}
-          selectedDiv={studentDiv}
-          selectedGrade={studentGrade}
-          selectedClass={studentClass}
-          search={studentSearch}
-          sort={studentSort}
-          onSelectDiv={(div) => {
-            setStudentDiv(div);
-            setStudentGrade('ALL');
-            setStudentClass('ALL');
-          }}
-          onSelectGrade={(g) => {
-            setStudentGrade(g);
-            setStudentClass('ALL');
-          }}
-          onSelectClass={setStudentClass}
-          onSearchChange={setStudentSearch}
-          onOpenFilterSheet={() => setFilterOpen(true)}
-          onOpenClassDetail={openClassDetail}
-          onOpenProfile={openProfile}
-          onLoadDemo={handleLoadDemo}
-          onOpenImport={() => setImportOpen(true)}
+          schedules={schedules}
+          holidayTypes={holidayTypes}
+          holidays={holidays}
+          attendance={attendance}
+          selectedDate={scheduleSelectedDate}
+          weekAnchor={scheduleWeekAnchor}
+          onSelectDate={setScheduleSelectedDate}
+          onChangeWeek={setScheduleWeekAnchor}
+          onOpenHolidays={openHolidays}
+          onAddSession={() => setSessionFormState({ open: true, existing: null })}
+          onEditSession={(s) => setSessionFormState({ open: true, existing: s })}
+          onMarkDateAsHoliday={openMarkDateAsHoliday}
+          onOpenAttendanceSession={(sid) => openAttendanceSession(sid, null)}
+          onOpenScannerForSession={(sid) => openScannerForSession(sid, null)}
+          onQuickGenerateSundays={handleQuickGenerateSundays}
         />
       );
     }
     return (
-      <SchedulePage
+      <AccountPage
+        userAccount={userAccount}
+        authLoading={authLoading}
+        authNotice={authNotice}
         classes={classes}
-        schedules={schedules}
-        holidayTypes={holidayTypes}
-        holidays={holidays}
-        attendance={attendance}
-        selectedDate={scheduleSelectedDate}
-        weekAnchor={scheduleWeekAnchor}
-        onSelectDate={setScheduleSelectedDate}
-        onChangeWeek={setScheduleWeekAnchor}
+        people={people}
+        onSignInGoogle={handleSignInGoogle}
+        onSignOut={handleSignOut}
+        onOpenAccountProfile={() => pushSubView({ type: 'accountProfile' })}
+        onOpenAccountClasses={() => pushSubView({ type: 'accountClasses' })}
+        onOpenStaff={openStaff}
         onOpenHolidays={openHolidays}
-        onAddSession={() => setSessionFormState({ open: true, existing: null })}
-        onEditSession={(s) => setSessionFormState({ open: true, existing: s })}
-        onMarkDateAsHoliday={openMarkDateAsHoliday}
-        onOpenAttendanceSession={(sid) => openAttendanceSession(sid, null)}
-        onOpenScannerForSession={(sid) => openScannerForSession(sid, null)}
-        onQuickGenerateSundays={handleQuickGenerateSundays}
+        onOpenSettings={openSettings}
       />
     );
   };
@@ -2147,23 +2173,43 @@ export function App() {
       );
     }
 
-    if (view.type === 'account') {
+    if (view.type === 'students') {
       return (
-        <AccountPage
-          userAccount={userAccount}
-          authLoading={authLoading}
-          authNotice={authNotice}
+        <StudentsPage
           classes={classes}
           people={people}
+          selectedDiv={studentDiv}
+          selectedGrade={studentGrade}
+          selectedClass={studentClass}
+          search={studentSearch}
+          sort={studentSort}
           onBack={popSubView}
           onLongPressBack={openNavHistory}
-          onSignInGoogle={handleSignInGoogle}
-          onSignOut={handleSignOut}
-          onOpenAccountProfile={() => pushSubView({ type: 'accountProfile' })}
-          onOpenAccountClasses={() => pushSubView({ type: 'accountClasses' })}
-          onOpenStaff={openStaff}
-          onOpenHolidays={openHolidays}
-          onOpenSettings={openSettings}
+          onSelectDiv={(div) => {
+            setStudentDiv(div);
+            setStudentGrade('ALL');
+            setStudentClass('ALL');
+          }}
+          onSelectGrade={(g) => {
+            setStudentGrade(g);
+            setStudentClass('ALL');
+          }}
+          onSelectClass={setStudentClass}
+          onSearchChange={setStudentSearch}
+          onOpenFilterSheet={() => setFilterOpen(true)}
+          onOpenCreateStudent={() =>
+            setPersonFormState({
+              open: true,
+              existing: null,
+              defaultIsStaff: false,
+              presetClassId: studentClass !== 'ALL' ? studentClass : null,
+            })
+          }
+          onOpenMoreMenu={openStudentsMoreMenu}
+          onOpenClassDetail={openClassDetail}
+          onOpenProfile={openProfile}
+          onLoadDemo={handleLoadDemo}
+          onOpenImport={() => setImportOpen(true)}
         />
       );
     }
@@ -2224,7 +2270,7 @@ export function App() {
           <div
             className="w-full max-w-3xl mx-auto min-h-[100dvh] flex flex-col"
             style={{
-              transform: `translate3d(${(-20 * (1 - swipe.ratio)).toFixed(2)}%, 0, 0)`,
+              transform: `translate3d(${(-12 * (1 - swipe.ratio)).toFixed(2)}%, 0, 0)`,
               transition: swipe.dragging
                 ? 'none'
                 : 'transform 230ms cubic-bezier(0.22, 1, 0.36, 1)',
@@ -2240,11 +2286,10 @@ export function App() {
                     userAccount={userAccount}
                     notificationCount={notifications.length}
                     onGoHome={() => {}}
-                    onOpenAccount={() => {}}
                     onOpenNotifications={() => {}}
                     onOpenImport={() => {}}
-                    onOpenFilter={() => {}}
                     onOpenHolidays={() => {}}
+                    onOpenSettings={() => {}}
                     onPrimaryAdd={() => {}}
                     onOpenMoreMenu={() => {}}
                   />
@@ -2264,42 +2309,44 @@ export function App() {
         </div>
       )}
 
-      {/* Foreground Active Page (Slides smoothly to the right during edge swipe-back) */}
-      <div
-        className={`w-full flex-1 flex flex-col ${swipe.active ? 'relative z-20 min-h-[100dvh]' : ''}`}
-        style={
-          swipe.active
-            ? {
-                backgroundColor: 'var(--p-canvas)',
-                transform: `translate3d(${swipe.dragX}px, 0, 0)`,
-                boxShadow: '-14px 0 34px rgba(0, 0, 0, 0.16)',
-                transition: swipe.dragging
-                  ? 'none'
-                  : 'transform 230ms cubic-bezier(0.22, 1, 0.36, 1)',
-              }
-            : undefined
-        }
-      >
-        <div className="w-full max-w-3xl mx-auto flex-1 flex flex-col">
-          {showTopHeader && (
-            <AppHeader
-              activeTab={activeTab}
-              userAccount={userAccount}
-              notificationCount={notifications.length}
-              onGoHome={() => selectMainTab('home')}
-              onOpenAccount={openAccount}
-              onOpenNotifications={() => setNotificationsOpen(true)}
-              onOpenImport={() => setImportOpen(true)}
-              onOpenFilter={() => setFilterOpen(true)}
-              onOpenHolidays={openHolidays}
-              onPrimaryAdd={handlePrimaryAdd}
-              onOpenMoreMenu={openTopTabMoreMenu}
-            />
-          )}
+      {/* Foreground Active Page (Clipped to viewport width so iOS Safari NEVER zooms out on horizontal slide!) */}
+      <div className="w-full flex-1 flex flex-col overflow-x-clip">
+        <div
+          className={`w-full flex-1 flex flex-col ${swipe.active ? 'relative z-20 min-h-[100dvh]' : ''}`}
+          style={
+            swipe.active
+              ? {
+                  backgroundColor: 'var(--p-canvas)',
+                  transform: `translate3d(${swipe.dragX}px, 0, 0)`,
+                  willChange: 'transform',
+                  boxShadow: '-14px 0 34px rgba(0, 0, 0, 0.16)',
+                  transition: swipe.dragging
+                    ? 'none'
+                    : 'transform 230ms cubic-bezier(0.22, 1, 0.36, 1)',
+                }
+              : undefined
+          }
+        >
+          <div className="w-full max-w-3xl mx-auto flex-1 flex flex-col">
+            {showTopHeader && (
+              <AppHeader
+                activeTab={activeTab}
+                userAccount={userAccount}
+                notificationCount={notifications.length}
+                onGoHome={() => selectMainTab('home')}
+                onOpenNotifications={() => setNotificationsOpen(true)}
+                onOpenImport={() => setImportOpen(true)}
+                onOpenHolidays={openHolidays}
+                onOpenSettings={openSettings}
+                onPrimaryAdd={handlePrimaryAdd}
+                onOpenMoreMenu={openTopTabMoreMenu}
+              />
+            )}
 
-          <main className="flex-1 flex flex-col">
-            {currentRenderedSubView ?? renderMainTabPage()}
-          </main>
+            <main className="flex-1 flex flex-col">
+              {currentRenderedSubView ?? renderMainTabPage()}
+            </main>
+          </div>
         </div>
       </div>
 

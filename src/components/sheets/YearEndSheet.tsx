@@ -39,7 +39,8 @@ export const YearEndSheet: React.FC<YearEndSheetProps> = ({
   onSubmit,
 }) => {
   const singleP = singlePersonId ? people.find((p) => p.id === singlePersonId) ?? null : null;
-  const effectiveClassId = classId || singleP?.classId || null;
+  const [pickedClassId, setPickedClassId] = useState<string>('');
+  const effectiveClassId = classId || singleP?.classId || pickedClassId || null;
   const cls = classes.find((c) => c.id === effectiveClassId) ?? null;
 
   const classStudents = useMemo(
@@ -64,16 +65,35 @@ export const YearEndSheet: React.FC<YearEndSheetProps> = ({
     if (!open) return;
     setConfirmOpen(false);
     setStudentSearch('');
+    const fallbackCls =
+      classId ||
+      singleP?.classId ||
+      classes.find((c) => people.some((p) => !PERSON_TYPES[p.personType].isStaff && p.classId === c.id))?.id ||
+      classes[0]?.id ||
+      '';
+    setPickedClassId(fallbackCls);
     const initOutcome: YearEndOutcome = singleP?.yearEndDecision?.outcome || 'PROMOTED';
     setOutcome(initOutcome);
     setNextClassId(
-      singleP?.yearEndDecision?.nextClassId || suggestNextClassId(classes, effectiveClassId, initOutcome),
+      singleP?.yearEndDecision?.nextClassId || suggestNextClassId(classes, fallbackCls || null, initOutcome),
     );
     setReason(singleP?.yearEndDecision?.reason || '');
     setApplyMoveNow(false);
-    setSelectedIds(singleP ? [singleP.id] : classStudents.map((s) => s.id));
+    const initStudents = fallbackCls
+      ? people.filter((p) => !PERSON_TYPES[p.personType].isStaff && p.classId === fallbackCls)
+      : [];
+    setSelectedIds(singleP ? [singleP.id] : initStudents.map((s) => s.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, classId, singlePersonId]);
+
+  const handleChangeSourceClass = (newCid: string) => {
+    setPickedClassId(newCid);
+    setNextClassId(suggestNextClassId(classes, newCid || null, outcome));
+    const nextStudents = people.filter(
+      (p) => !PERSON_TYPES[p.personType].isStaff && p.classId === newCid,
+    );
+    setSelectedIds(nextStudents.map((s) => s.id));
+  };
 
   const nextClassOptions = useMemo(
     () => [
@@ -165,6 +185,25 @@ export const YearEndSheet: React.FC<YearEndSheetProps> = ({
         }
       >
         <form id="year-end-react-form" onSubmit={handleSubmit} className="space-y-4 text-sm pb-3">
+          {!classId && !singleP && (
+            <div>
+              <label className="block font-semibold p-muted mb-1.5">Chọn lớp cần xét cuối năm</label>
+              <SearchableSelect
+                mode="single"
+                value={pickedClassId}
+                onChange={handleChangeSourceClass}
+                options={classes.map((c) => ({
+                  value: c.id,
+                  label: c.name,
+                  subtitle: DIVISIONS[c.division].shortName,
+                  avatarText: c.short,
+                  divClass: `div-${c.division}`,
+                }))}
+                placeholder="Tìm và chọn lớp..."
+              />
+            </div>
+          )}
+
           <div className="space-y-2">
             <div className="font-semibold p-muted">1. Trạng thái cuối năm (2026–2027)</div>
             <div className="grid grid-cols-2 p-1 rounded-full p-subtle">

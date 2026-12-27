@@ -4,7 +4,7 @@ import {
   CalendarBlank,
   House,
   QrCode,
-  UsersThree,
+  UserCircle,
 } from '@phosphor-icons/react';
 import type { AppTab } from '../types/parish';
 
@@ -18,8 +18,8 @@ interface FloatingNavProps {
 const MAIN_ITEMS: Array<{ id: AppTab; label: string; Icon: typeof House }> = [
   { id: 'home', label: 'Tổng quan', Icon: House },
   { id: 'classes', label: 'Lớp học', Icon: Books },
-  { id: 'students', label: 'Thiếu nhi', Icon: UsersThree },
   { id: 'schedule', label: 'Lịch học', Icon: CalendarBlank },
+  { id: 'account', label: 'Tài khoản', Icon: UserCircle },
 ];
 
 export const FloatingNav: React.FC<FloatingNavProps> = ({
