@@ -6,6 +6,7 @@ import { getFullName, getInitials } from '../utils/formatters';
 interface AssignedStaffSectionProps {
   staff: Person[];
   onOpenProfile: (personId: string) => void;
+  highlightStaffId?: string;
   title?: string;
   emptyText?: string;
   /** Render inside a parent card with a top hairline divider, or as a standalone surface card */
@@ -19,36 +20,47 @@ interface AssignedStaffSectionProps {
 export const AssignedStaffSection: React.FC<AssignedStaffSectionProps> = ({
   staff,
   onOpenProfile,
+  highlightStaffId,
   title = 'Giáo lý viên phụ trách',
   emptyText = 'Chưa phân công Giáo lý viên.',
   variant = 'inline',
 }) => {
+  const orderedStaff = highlightStaffId
+    ? [...staff].sort((a, b) => (a.id === highlightStaffId ? -1 : b.id === highlightStaffId ? 1 : 0))
+    : staff;
+
   const listContent =
-    staff.length > 0 ? (
+    orderedStaff.length > 0 ? (
       <div className="p-divider">
-        {staff.map((st) => (
-          <button
-            key={st.id}
-            type="button"
-            onClick={() => onOpenProfile(st.id)}
-            className={`div-${st.division} list-row w-full py-2.5 px-1 text-left flex items-center justify-between gap-3 cursor-pointer`}
-          >
-            <div className="flex items-center gap-3 min-w-0 flex-1">
-              <div className="w-9 h-9 rounded-full d-avatar flex items-center justify-center font-bold text-xs shrink-0">
-                {getInitials(st)}
-              </div>
-              <div className="min-w-0 flex-1">
-                {st.saintName && (
-                  <div className="text-xs p-muted leading-tight clamp-1">{st.saintName}</div>
-                )}
-                <div className="text-[15px] font-semibold leading-snug clamp-1">
-                  {getFullName(st)}
+        {orderedStaff.map((st) => {
+          const isMe = Boolean(highlightStaffId && st.id === highlightStaffId);
+          return (
+            <button
+              key={st.id}
+              type="button"
+              onClick={() => onOpenProfile(st.id)}
+              className={`div-${st.division} list-row w-full py-2.5 px-1 text-left flex items-center justify-between gap-3 cursor-pointer`}
+            >
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <div className="w-9 h-9 rounded-full d-avatar flex items-center justify-center font-bold text-xs shrink-0">
+                  {getInitials(st)}
+                </div>
+                <div className="min-w-0 flex-1">
+                  {st.saintName && (
+                    <div className="text-xs p-muted leading-tight clamp-1">{st.saintName}</div>
+                  )}
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-[15px] font-semibold leading-snug clamp-1">
+                      {getFullName(st)}
+                    </span>
+                    {isMe && <span className="st-pill st-info shrink-0">Bạn</span>}
+                  </div>
                 </div>
               </div>
-            </div>
-            <CaretRight size={16} className="p-muted shrink-0" />
-          </button>
-        ))}
+              <CaretRight size={16} className="p-muted shrink-0" />
+            </button>
+          );
+        })}
       </div>
     ) : (
       <div className="text-xs p-muted py-1">{emptyText}</div>

@@ -12,6 +12,7 @@ import { getDisplayWithSaint, getInitials, normalizeVi } from '../utils/formatte
 interface ClassesPageProps {
   classes: ParishClass[];
   people: Person[];
+  currentUserStaffId?: string;
   selectedDiv: DivisionCode;
   search: string;
   onSelectDiv: (div: DivisionCode) => void;
@@ -24,6 +25,7 @@ interface ClassesPageProps {
 export const ClassesPage: React.FC<ClassesPageProps> = ({
   classes,
   people,
+  currentUserStaffId,
   selectedDiv,
   search,
   onSelectDiv,
@@ -162,10 +164,26 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
                 <div className="p-divider">
                   {items.map((cls) => {
                     const count = students.filter((s) => s.classId === cls.id).length;
-                    const staff = people.filter(
-                      (p) => PERSON_TYPES[p.personType].isStaff && (p.assignedClasses || []).includes(cls.id),
-                    );
-                    const staffNames = staff.map(getDisplayWithSaint).join(', ');
+                    const staff = people
+                      .filter(
+                        (p) => PERSON_TYPES[p.personType].isStaff && (p.assignedClasses || []).includes(cls.id),
+                      )
+                      .sort((a, b) =>
+                        currentUserStaffId
+                          ? a.id === currentUserStaffId
+                            ? -1
+                            : b.id === currentUserStaffId
+                              ? 1
+                              : 0
+                          : 0,
+                      );
+                    const staffNames = staff
+                      .map((st) =>
+                        currentUserStaffId && st.id === currentUserStaffId
+                          ? `${getDisplayWithSaint(st)} (Bạn)`
+                          : getDisplayWithSaint(st),
+                      )
+                      .join(', ');
                     return (
                       <div
                         key={cls.id}

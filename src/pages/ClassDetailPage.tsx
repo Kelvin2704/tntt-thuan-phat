@@ -37,6 +37,7 @@ import type {
 import { doesSessionApplyToClass } from '../utils/attendanceUtils';
 import {
   analyzeProfile,
+  getDisplayWithSaint,
   getFullName,
   getInitials,
   normalizeVi,
@@ -50,6 +51,7 @@ interface ClassDetailPageProps {
   onTabChange: (tab: ClassDetailTabKey) => void;
   onSelectedDateChange: (isoDate: string | null) => void;
   people: Person[];
+  currentUserStaffId?: string;
   schedules: ClassScheduleSession[];
   holidays: HolidayEvent[];
   holidayTypes: HolidayType[];
@@ -76,6 +78,7 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
   onTabChange,
   onSelectedDateChange,
   people,
+  currentUserStaffId,
   schedules,
   holidays,
   holidayTypes,
@@ -135,9 +138,15 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
     return hay.includes(q);
   });
 
-  const staff = people.filter(
-    (p) => PERSON_TYPES[p.personType].isStaff && (p.assignedClasses || []).includes(cls.id),
-  );
+  const staff = useMemo(() => {
+    const list = people.filter(
+      (p) => PERSON_TYPES[p.personType].isStaff && (p.assignedClasses || []).includes(cls.id),
+    );
+    if (!currentUserStaffId) return list;
+    return [...list].sort((a, b) =>
+      a.id === currentUserStaffId ? -1 : b.id === currentUserStaffId ? 1 : 0,
+    );
+  }, [people, cls.id, currentUserStaffId]);
   const boys = allClassStudents.filter((s) => s.gender === 'Nam').length;
   const girls = allClassStudents.length - boys;
   const complete = allClassStudents.filter((s) => analyzeProfile(s).pct === 100).length;
@@ -292,6 +301,46 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
               <div className="p-muted clamp-1">Đủ hồ sơ</div>
             </div>
           </div>
+
+          {/* Assigned Catechists Quick Strip (immediately visible on every tab!) */}
+          <button
+            type="button"
+            onClick={() => onTabChange('info')}
+            className="w-full pt-2.5 flex items-center justify-between gap-2.5 text-left cursor-pointer"
+            style={{ borderTop: '1px solid var(--p-divider)' }}
+          >
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              {staff.length > 0 ? (
+                <>
+                  <div className="flex -space-x-1.5 shrink-0">
+                    {staff.slice(0, 3).map((st) => (
+                      <span
+                        key={st.id}
+                        className={`div-${st.division} w-6 h-6 rounded-full d-avatar flex items-center justify-center text-[9.5px] font-bold ring-1 ring-white dark:ring-black`}
+                      >
+                        {getInitials(st)}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="min-w-0 flex-1 clamp-1 text-xs">
+                    <span className="p-muted">Phụ trách: </span>
+                    <span className="font-semibold">
+                      {staff
+                        .map((st) =>
+                          currentUserStaffId && st.id === currentUserStaffId
+                            ? `${getDisplayWithSaint(st)} (Bạn)`
+                            : getDisplayWithSaint(st),
+                        )
+                        .join(', ')}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <span className="text-xs p-muted">Chưa phân công Giáo lý viên phụ trách</span>
+              )}
+            </div>
+            <CaretRight size={14} className="p-muted shrink-0" />
+          </button>
         </section>
 
         {/* 3 Clean Content Tabs (State preserved in viewStack on Back!) */}
@@ -626,6 +675,7 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
 
           <AssignedStaffSection
             staff={staff}
+            highlightStaffId={currentUserStaffId}
             onOpenProfile={(pid) => onOpenProfile(pid)}
             variant="card"
             emptyText="Chưa phân công Giáo lý viên — chọn nút ••• để sửa lớp."

@@ -22,6 +22,7 @@ import { getDisplayWithSaint, getInitials } from '../utils/formatters';
 /* 1. Account Main Tab Page (rendered beneath AppHeader in bottom navigation) */
 interface AccountPageProps {
   userAccount: UserAccountProfile | null;
+  assignedClassIds: string[];
   authLoading: boolean;
   authNotice: { message: string; showExternalLink?: boolean } | null;
   classes: ParishClass[];
@@ -37,6 +38,7 @@ interface AccountPageProps {
 
 export const AccountPage: React.FC<AccountPageProps> = ({
   userAccount,
+  assignedClassIds,
   authLoading,
   authNotice,
   classes,
@@ -49,7 +51,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
   onOpenHolidays,
   onOpenSettings,
 }) => {
-  const assignedCount = (userAccount?.assignedClassIds || []).filter((id) =>
+  const assignedCount = assignedClassIds.filter((id) =>
     classes.some((c) => c.id === id),
   ).length;
   const staffCount = people.filter((p) => PERSON_TYPES[p.personType].isStaff).length;
@@ -557,6 +559,7 @@ export const AccountProfileSubpage: React.FC<AccountProfileSubpageProps> = ({
 /* 3. Subpage: Lớp đang phụ trách (Explicit Save + Live Sync to Class Staff Roster!) */
 interface AccountClassesSubpageProps {
   assignedClassIds: string[];
+  isRosterSynced?: boolean;
   classes: ParishClass[];
   people: Person[];
   onBack: () => void;
@@ -567,6 +570,7 @@ interface AccountClassesSubpageProps {
 
 export const AccountClassesSubpage: React.FC<AccountClassesSubpageProps> = ({
   assignedClassIds,
+  isRosterSynced = true,
   classes,
   people,
   onBack,
@@ -577,18 +581,21 @@ export const AccountClassesSubpage: React.FC<AccountClassesSubpageProps> = ({
   const [draftIds, setDraftIds] = useState<string[]>(assignedClassIds);
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
   const [confirmExitOpen, setConfirmExitOpen] = useState(false);
+  const [pendingOpenClassId, setPendingOpenClassId] = useState<string | null>(null);
 
   useEffect(() => {
     setDraftIds(assignedClassIds);
   }, [assignedClassIds]);
 
   const students = people.filter((p) => !PERSON_TYPES[p.personType].isStaff);
+  const savedSet = useMemo(() => new Set(assignedClassIds), [assignedClassIds]);
 
   const isDirty = useMemo(() => {
     if (draftIds.length !== assignedClassIds.length) return true;
-    const savedSet = new Set(assignedClassIds);
     return draftIds.some((id) => !savedSet.has(id));
-  }, [draftIds, assignedClassIds]);
+  }, [draftIds, assignedClassIds, savedSet]);
+
+  const needsSave = isDirty || !isRosterSynced;
 
   const assignedClasses = useMemo(
     () => classes.filter((c) => draftIds.includes(c.id)),
@@ -602,8 +609,21 @@ export const AccountClassesSubpage: React.FC<AccountClassesSubpageProps> = ({
   };
 
   const handleBackTap = () => {
-    if (isDirty) setConfirmExitOpen(true);
-    else onBack();
+    if (isDirty) {
+      setPendingOpenClassId(null);
+      setConfirmExitOpen(true);
+    } else {
+      onBack();
+    }
+  };
+
+  const handleOpenClassRow = (classId: string) => {
+    if (needsSave) {
+      setPendingOpenClassId(classId);
+      setConfirmExitOpen(true);
+    } else {
+      onOpenClassDetail(classId);
+    }
   };
 
   return (
@@ -622,7 +642,7 @@ export const AccountClassesSubpage: React.FC<AccountClassesSubpageProps> = ({
           />
           <h1 className="text-lg font-bold tracking-tight clamp-1">Lớp đang phụ trách</h1>
         </div>
-        {isDirty && (
+        {needsSave && (
           <button
             type="button"
             onClick={() => setConfirmSaveOpen(true)}
@@ -638,8 +658,8 @@ export const AccountClassesSubpage: React.FC<AccountClassesSubpageProps> = ({
         <section className="p-surface rounded-[22px] p-4 p-shadow space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-bold uppercase tracking-wider p-muted">Lớp bạn phụ trách</h2>
-            <span className={`st-pill ${isDirty ? 'st-warning' : 'st-info'} shrink-0`}>
-              {assignedClasses.length} lớp{isDirty ? ' · Chưa lưu' : ''}
+            <span className={`st-pill ${needsSave ? 'st-warning' : 'st-info'} shrink-0`}>
+              {assignedClasses.length} lớp{needsSave ? ' · Chưa lưu' : ''}
             </span>
           </div>
           {assignedClasses.length === 0 ? (
@@ -650,10 +670,11 @@ export const AccountClassesSubpage: React.FC<AccountClassesSubpageProps> = ({
             <div className="p-divider">
               {assignedClasses.map((cls) => {
                 const count = students.filter((s) => s.classId === cls.id).length;
+                const isUnsavedRow = !savedSet.has(cls.id) || !isRosterSynced;
                 return (
                   <div
                     key={cls.id}
-                    onClick={() => onOpenClassDetail(cls.id)}
+                    onClick={() => handleOpenClassRow(cls.id)}
                     className={`div-${cls.division} list-row py-3 flex items-center justify-between gap-3 cursor-pointer`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
@@ -662,10 +683,14 @@ export const AccountClassesSubpage: React.FC<AccountClassesSubpageProps> = ({
                       </div>
                       <div className="min-w-0">
                         <div className="text-[15px] font-semibold clamp-1">{cls.name}</div>
-                        <div className="text-xs p-muted clamp-1">{DIVISIONS[cls.division].shortName}</div>
+                        <div className="text-xs p-muted clamp-1">
+                          {DIVISIONS[cls.division].shortName}
+                          {isUnsavedRow ? ' · Bấm Lưu để đồng bộ' : ''}
+                        </div>
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
+                      {isUnsavedRow && <span className="st-pill st-warning">Chưa lưu</span>}
                       <span className="d-pill px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums">{count} em</span>
                       <CaretRight size={16} className="p-muted" />
                     </div>
@@ -719,15 +744,17 @@ export const AccountClassesSubpage: React.FC<AccountClassesSubpageProps> = ({
           <div className="pt-2" style={{ borderTop: '1px solid var(--p-divider)' }}>
             <button
               type="button"
-              disabled={!isDirty}
+              disabled={!needsSave}
               onClick={() => setConfirmSaveOpen(true)}
               className={`btn-primary w-full py-3 text-[15px] font-semibold cursor-pointer ${
-                !isDirty ? 'opacity-45 pointer-events-none' : ''
+                !needsSave ? 'opacity-45 pointer-events-none' : ''
               }`}
             >
               {isDirty
                 ? `Lưu phân công (${draftIds.length} lớp)`
-                : 'Đã đồng bộ phân công lớp'}
+                : !isRosterSynced
+                  ? `Đồng bộ tên bạn vào ${draftIds.length} lớp`
+                  : 'Đã đồng bộ phân công lớp'}
             </button>
           </div>
         </section>
@@ -738,24 +765,39 @@ export const AccountClassesSubpage: React.FC<AccountClassesSubpageProps> = ({
         onClose={() => setConfirmSaveOpen(false)}
         variant="primary"
         title="Xác nhận lưu phân công lớp?"
-        description={`Tài khoản của bạn sẽ được gắn trực tiếp vào mục Giáo lý viên phụ trách của ${draftIds.length} lớp đã chọn.`}
+        description={`Tên của bạn sẽ được gắn trực tiếp vào mục Giáo lý viên phụ trách của ${draftIds.length} lớp đã chọn.`}
         confirmLabel="Xác nhận lưu"
         onConfirm={commitSave}
       />
 
       <ConfirmSheet
         open={confirmExitOpen}
-        onClose={() => setConfirmExitOpen(false)}
+        onClose={() => {
+          setConfirmExitOpen(false);
+          setPendingOpenClassId(null);
+        }}
         variant="unsaved"
-        title="Bạn có thay đổi phân công chưa lưu"
-        description="Danh sách lớp phụ trách vừa thay đổi chưa được lưu lại. Bạn có muốn lưu và đồng bộ vào các lớp ngay bây giờ?"
+        title={pendingOpenClassId ? 'Lưu phân công trước khi mở lớp?' : 'Bạn có thay đổi phân công chưa lưu'}
+        description={
+          pendingOpenClassId
+            ? 'Phân công lớp chưa được lưu vào danh sách Giáo lý viên phụ trách. Lưu ngay để tên bạn xuất hiện trong lớp này?'
+            : 'Danh sách lớp phụ trách vừa thay đổi chưa được lưu lại. Bạn có muốn lưu và đồng bộ vào các lớp ngay bây giờ?'
+        }
+        confirmLabel={pendingOpenClassId ? 'Lưu & mở lớp' : 'Lưu & thoát'}
+        discardLabel={pendingOpenClassId ? 'Mở lớp không lưu' : 'Bỏ thay đổi'}
         onConfirm={() => {
+          const targetId = pendingOpenClassId;
+          setPendingOpenClassId(null);
           commitSave();
-          onBack();
+          if (targetId) onOpenClassDetail(targetId);
+          else onBack();
         }}
         onDiscard={() => {
+          const targetId = pendingOpenClassId;
           setConfirmExitOpen(false);
-          onBack();
+          setPendingOpenClassId(null);
+          if (targetId) onOpenClassDetail(targetId);
+          else onBack();
         }}
       />
     </div>

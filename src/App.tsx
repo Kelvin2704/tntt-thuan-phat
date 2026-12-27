@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
   BookOpenText,
@@ -145,6 +145,124 @@ function splitFullName(fullName: string): { lastMiddleName: string; firstName: s
   if (parts.length === 1) return { lastMiddleName: '', firstName: parts[0] };
   const firstName = parts.pop() || '';
   return { lastMiddleName: parts.join(' '), firstName };
+}
+
+function findLinkedStaff(
+  list: Person[],
+  profile: Partial<UserAccountProfile> | null | undefined,
+): Person | undefined {
+  if (!profile) return undefined;
+  if (profile.linkedStaffId) {
+    const byId = list.find(
+      (p) => p.id === profile.linkedStaffId && PERSON_TYPES[p.personType].isStaff,
+    );
+    if (byId) return byId;
+  }
+  const emailLower = (profile.email || '').trim().toLowerCase();
+  if (emailLower) {
+    const byEmail = list.find(
+      (p) =>
+        PERSON_TYPES[p.personType].isStaff &&
+        (p.email || '').trim().toLowerCase() === emailLower,
+    );
+    if (byEmail) return byEmail;
+  }
+  return undefined;
+}
+
+function buildStaffFromAccount(
+  profile: Partial<UserAccountProfile>,
+  existingPeople: Person[],
+  assignedIds: string[],
+): Person {
+  const uid = generateNextUserId('CATECHIST', existingPeople);
+  const { lastMiddleName, firstName } = splitFullName(profile.displayName || 'Huynh Trưởng');
+  return {
+    id: uid,
+    userId: uid,
+    memberCode: uid,
+    personType: 'CATECHIST',
+    division: 'HUYNH_TRUONG',
+    classId: null,
+    saintName: profile.saintName || '',
+    lastMiddleName,
+    firstName,
+    gender: 'Nam',
+    dob: profile.dob || '',
+    birthPlace: '',
+    phone: profile.phone || '',
+    email: profile.email || '',
+    address: profile.address || '',
+    roleTitle: profile.roleTitle || 'Huynh Trưởng / Giáo Lý Viên',
+    assignedClasses: assignedIds,
+    activeFrom: profile.activeFrom || '09/2026',
+    activeTo: '',
+    isCurrentActive: true,
+    status: 'Đang phục vụ',
+    sacraments: {
+      baptism: { date: '', parish: '' },
+      firstCommunion: { date: '', parish: '' },
+      confirmation: { date: '', parish: '' },
+    },
+    notes: 'Tự động liên kết từ phân công lớp của tài khoản.',
+  };
+}
+
+function reconcileAccountWithRoster(
+  profile: Partial<UserAccountProfile> | null | undefined,
+  currentPeople: Person[],
+  currentClasses: ParishClass[],
+): {
+  nextPeople: Person[];
+  linkedStaffId: string;
+  changedPeople: boolean;
+  changedLink: boolean;
+} {
+  if (!profile) {
+    return { nextPeople: currentPeople, linkedStaffId: '', changedPeople: false, changedLink: false };
+  }
+  const classIdSet = new Set(currentClasses.map((c) => c.id));
+  const validIds = Array.from(
+    new Set((profile.assignedClassIds || []).filter((id) => classIdSet.has(id))),
+  );
+  const existing = findLinkedStaff(currentPeople, profile);
+
+  if (validIds.length === 0) {
+    const resolvedId = existing?.id ?? profile.linkedStaffId ?? '';
+    return {
+      nextPeople: currentPeople,
+      linkedStaffId: resolvedId,
+      changedPeople: false,
+      changedLink: Boolean(existing && existing.id !== (profile.linkedStaffId || '')),
+    };
+  }
+
+  if (existing) {
+    const curAssigned = existing.assignedClasses || [];
+    const missing = validIds.filter((id) => !curAssigned.includes(id));
+    const nextPeople =
+      missing.length > 0
+        ? currentPeople.map((p) =>
+            p.id === existing.id
+              ? { ...p, assignedClasses: Array.from(new Set([...curAssigned, ...validIds])) }
+              : p,
+          )
+        : currentPeople;
+    return {
+      nextPeople,
+      linkedStaffId: existing.id,
+      changedPeople: missing.length > 0,
+      changedLink: existing.id !== (profile.linkedStaffId || ''),
+    };
+  }
+
+  const newStaff = buildStaffFromAccount(profile, currentPeople, validIds);
+  return {
+    nextPeople: [newStaff, ...currentPeople],
+    linkedStaffId: newStaff.id,
+    changedPeople: true,
+    changedLink: newStaff.id !== (profile.linkedStaffId || ''),
+  };
 }
 
 export function App() {
@@ -364,24 +482,38 @@ export function App() {
           cloudData.attendance.length > 0;
 
         if (cloudHasData) {
-          skipNextAutoPushRef.current = true;
+          const rec = reconcileAccountWithRoster(profile, cloudData.people, cloudData.classes);
+          if (!rec.changedPeople) skipNextAutoPushRef.current = true;
           setClasses(cloudData.classes);
-          setPeople(cloudData.people);
+          setPeople(rec.nextPeople);
           setSchedules(cloudData.schedules);
           if (cloudData.holidayTypes.length > 0) setHolidayTypes(cloudData.holidayTypes);
           setHolidays(cloudData.holidays);
           setAttendance(cloudData.attendance);
+          if (rec.changedLink) {
+            const patchedProfile: UserAccountProfile = { ...profile, linkedStaffId: rec.linkedStaffId };
+            setUserAccount(patchedProfile);
+            saveUserAccountProfile(patchedProfile).catch(() => {});
+          }
           setLastSyncedLabel(`Đã tải từ Cloud · ${formatNowTime()}`);
         } else {
           const localSnap = workspaceRef.current;
+          const rec = reconcileAccountWithRoster(profile, localSnap.people, localSnap.classes);
+          const mergedSnap = rec.changedPeople ? { ...localSnap, people: rec.nextPeople } : localSnap;
+          if (rec.changedPeople) setPeople(rec.nextPeople);
+          if (rec.changedLink) {
+            const patchedProfile: UserAccountProfile = { ...profile, linkedStaffId: rec.linkedStaffId };
+            setUserAccount(patchedProfile);
+            saveUserAccountProfile(patchedProfile).catch(() => {});
+          }
           const localHasData =
-            localSnap.classes.length > 0 ||
-            localSnap.people.length > 0 ||
-            localSnap.schedules.length > 0 ||
-            localSnap.holidays.length > 0 ||
-            localSnap.attendance.length > 0;
+            mergedSnap.classes.length > 0 ||
+            mergedSnap.people.length > 0 ||
+            mergedSnap.schedules.length > 0 ||
+            mergedSnap.holidays.length > 0 ||
+            mergedSnap.attendance.length > 0;
           if (localHasData) {
-            await pushCloudWorkspace(fbUser.uid, localSnap);
+            await pushCloudWorkspace(fbUser.uid, mergedSnap);
             setLastSyncedLabel(`Đã sao lưu lên Cloud · ${formatNowTime()}`);
           } else {
             setLastSyncedLabel(`Sẵn sàng đồng bộ · ${formatNowTime()}`);
@@ -403,6 +535,16 @@ export function App() {
       unsubAuth();
       if (unsubAccount) unsubAccount();
     };
+  }, []);
+
+  // Reconcile local account assignedClassIds with roster on initial mount (for offline/returning sessions)
+  useEffect(() => {
+    const rec = reconcileAccountWithRoster(localAccount, workspaceRef.current.people, workspaceRef.current.classes);
+    if (rec.changedPeople) setPeople(rec.nextPeople);
+    if (rec.changedLink) {
+      setLocalAccount((prev) => ({ ...prev, linkedStaffId: rec.linkedStaffId }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Debounced auto-push to Firestore whenever workspace data changes while signed in
@@ -485,21 +627,38 @@ export function App() {
     }
   };
 
+  const persistAccountPatch = useCallback(
+    (patch: Partial<UserAccountProfile>) => {
+      if (userAccount) {
+        const merged: UserAccountProfile = { ...userAccount, ...patch };
+        setUserAccount(merged);
+        saveUserAccountProfile(merged).catch(() => {});
+      } else {
+        setLocalAccount((prev) => ({ ...prev, ...patch }));
+      }
+    },
+    [userAccount],
+  );
+
   const handleManualPullCloud = async () => {
     if (!userAccount) return;
     setCloudSyncing(true);
     try {
       const cloudData = await fetchCloudWorkspace(userAccount.uid);
-      skipNextAutoPushRef.current = true;
+      const rec = reconcileAccountWithRoster(userAccount, cloudData.people, cloudData.classes);
+      if (!rec.changedPeople) skipNextAutoPushRef.current = true;
       setClasses(cloudData.classes);
-      setPeople(cloudData.people);
+      setPeople(rec.nextPeople);
       setSchedules(cloudData.schedules);
       if (cloudData.holidayTypes.length > 0) setHolidayTypes(cloudData.holidayTypes);
       setHolidays(cloudData.holidays);
       setAttendance(cloudData.attendance);
+      if (rec.changedLink) {
+        persistAccountPatch({ linkedStaffId: rec.linkedStaffId });
+      }
       setLastSyncedLabel(`Đã tải từ Cloud · ${formatNowTime()}`);
       showToast(
-        `Đã tải từ Cloud: ${cloudData.classes.length} lớp · ${cloudData.people.length} hồ sơ.`,
+        `Đã tải từ Cloud: ${cloudData.classes.length} lớp · ${rec.nextPeople.length} hồ sơ.`,
       );
     } catch {
       showToast('Không thể tải dữ liệu từ Cloud lúc này.');
@@ -509,17 +668,35 @@ export function App() {
   };
 
   const handleSaveAccountProfile = async (patch: Partial<UserAccountProfile>) => {
-    const mergedProfile: Partial<UserAccountProfile> = userAccount
-      ? { ...userAccount, ...patch }
-      : { ...localAccount, ...patch };
+    const prevProfile: Partial<UserAccountProfile> = userAccount ?? localAccount;
+    const mergedProfile: Partial<UserAccountProfile> = { ...prevProfile, ...patch };
+    const existingAssigned = Array.from(
+      new Set((mergedProfile.assignedClassIds || []).filter((id) => classes.some((c) => c.id === id))),
+    );
+    let resolvedLinkedId = mergedProfile.linkedStaffId || '';
+    let resolvedAssignedIds = existingAssigned;
 
-    // Sync supplementary fields to linked staff record if present
-    const linkedId = mergedProfile.linkedStaffId;
-    if (linkedId) {
+    const targetStaff = findLinkedStaff(people, mergedProfile);
+    const linkChanged = Boolean(
+      patch.linkedStaffId !== undefined && patch.linkedStaffId !== (prevProfile.linkedStaffId || ''),
+    );
+
+    if (targetStaff) {
+      resolvedLinkedId = targetStaff.id;
+      const staffExistingIds = (targetStaff.assignedClasses || []).filter(
+        (id) => id !== 'ALL' && classes.some((c) => c.id === id),
+      );
+      const hasAllFlag = (targetStaff.assignedClasses || []).includes('ALL');
+      if (linkChanged) {
+        resolvedAssignedIds = Array.from(new Set([...existingAssigned, ...staffExistingIds]));
+      }
+      const nextStaffAssigned = Array.from(
+        new Set([...(hasAllFlag ? ['ALL'] : []), ...staffExistingIds, ...resolvedAssignedIds]),
+      );
       const split = mergedProfile.displayName ? splitFullName(mergedProfile.displayName) : null;
       setPeople((prev) =>
         prev.map((p) => {
-          if (p.id !== linkedId) return p;
+          if (p.id !== targetStaff.id) return p;
           return {
             ...p,
             saintName: mergedProfile.saintName ?? p.saintName,
@@ -531,13 +708,24 @@ export function App() {
             address: mergedProfile.address ?? p.address,
             activeFrom: mergedProfile.activeFrom ?? p.activeFrom,
             email: mergedProfile.email ?? p.email,
+            assignedClasses: nextStaffAssigned,
           };
         }),
       );
+    } else if (existingAssigned.length > 0) {
+      const newStaff = buildStaffFromAccount(mergedProfile, people, existingAssigned);
+      setPeople((prev) => [newStaff, ...prev]);
+      resolvedLinkedId = newStaff.id;
     }
 
+    const finalPatch: Partial<UserAccountProfile> = {
+      ...patch,
+      linkedStaffId: resolvedLinkedId,
+      assignedClassIds: resolvedAssignedIds,
+    };
+
     if (userAccount) {
-      const merged: UserAccountProfile = { ...userAccount, ...patch };
+      const merged: UserAccountProfile = { ...userAccount, ...finalPatch };
       setUserAccount(merged);
       try {
         await saveUserAccountProfile(merged);
@@ -546,78 +734,45 @@ export function App() {
         showToast('Đã lưu cục bộ, sẽ đồng bộ khi kết nối ổn định.');
       }
     } else {
-      setLocalAccount((prev) => ({ ...prev, ...patch }));
+      setLocalAccount((prev) => ({ ...prev, ...finalPatch }));
       showToast('Đã lưu thông tin tài khoản cục bộ.');
     }
   };
 
   const handleSaveAssignedClasses = async (nextIds: string[]) => {
     const activeProfile = userAccount ?? localAccount;
-    const emailLower = (activeProfile.email || '').trim().toLowerCase();
-
-    // Find linked staff record (by linkedStaffId or matching email)
-    const existingStaff =
-      (activeProfile.linkedStaffId
-        ? people.find(
-            (p) => p.id === activeProfile.linkedStaffId && PERSON_TYPES[p.personType].isStaff,
-          )
-        : undefined) ||
-      (emailLower
-        ? people.find(
-            (p) =>
-              PERSON_TYPES[p.personType].isStaff &&
-              (p.email || '').trim().toLowerCase() === emailLower,
-          )
-        : undefined);
+    const dedupIds = Array.from(new Set(nextIds.filter((id) => classes.some((c) => c.id === id))));
+    const existingStaff = findLinkedStaff(people, activeProfile);
 
     let resolvedLinkedId: string = existingStaff?.id ?? activeProfile.linkedStaffId ?? '';
 
     if (existingStaff) {
+      const hasAllFlag = (existingStaff.assignedClasses || []).includes('ALL');
+      const nextStaffClasses = hasAllFlag ? ['ALL', ...dedupIds] : dedupIds;
       setPeople((prev) =>
-        prev.map((p) => (p.id === existingStaff.id ? { ...p, assignedClasses: nextIds } : p)),
+        prev.map((p) =>
+          p.id === existingStaff.id
+            ? {
+                ...p,
+                assignedClasses: nextStaffClasses,
+                saintName: p.saintName || activeProfile.saintName || '',
+                phone: p.phone || activeProfile.phone || '',
+                email: p.email || activeProfile.email || '',
+                roleTitle: p.roleTitle || activeProfile.roleTitle || 'Huynh Trưởng / Giáo Lý Viên',
+              }
+            : p,
+        ),
       );
-    } else if (nextIds.length > 0) {
-      const uid = generateNextUserId('CATECHIST', people);
-      const { lastMiddleName, firstName } = splitFullName(
-        activeProfile.displayName || 'Huynh Trưởng',
-      );
-      const newStaff: Person = {
-        id: uid,
-        userId: uid,
-        memberCode: uid,
-        personType: 'CATECHIST',
-        division: 'HUYNH_TRUONG',
-        classId: null,
-        saintName: activeProfile.saintName || '',
-        lastMiddleName,
-        firstName,
-        gender: 'Nam',
-        dob: activeProfile.dob || '',
-        birthPlace: '',
-        phone: activeProfile.phone || '',
-        email: activeProfile.email || '',
-        address: activeProfile.address || '',
-        roleTitle: activeProfile.roleTitle || 'Huynh Trưởng / Giáo Lý Viên',
-        assignedClasses: nextIds,
-        activeFrom: activeProfile.activeFrom || '09/2026',
-        activeTo: '',
-        isCurrentActive: true,
-        status: 'Đang phục vụ',
-        sacraments: {
-          baptism: { date: '', parish: '' },
-          firstCommunion: { date: '', parish: '' },
-          confirmation: { date: '', parish: '' },
-        },
-        notes: 'Tự động liên kết từ phân công lớp của tài khoản.',
-      };
+    } else if (dedupIds.length > 0) {
+      const newStaff = buildStaffFromAccount(activeProfile, people, dedupIds);
       setPeople((prev) => [newStaff, ...prev]);
-      resolvedLinkedId = uid;
+      resolvedLinkedId = newStaff.id;
     }
 
     if (userAccount) {
       const merged: UserAccountProfile = {
         ...userAccount,
-        assignedClassIds: nextIds,
+        assignedClassIds: dedupIds,
         linkedStaffId: resolvedLinkedId,
       };
       setUserAccount(merged);
@@ -629,14 +784,14 @@ export function App() {
     } else {
       setLocalAccount((prev) => ({
         ...prev,
-        assignedClassIds: nextIds,
+        assignedClassIds: dedupIds,
         linkedStaffId: resolvedLinkedId,
       }));
     }
 
     showToast(
-      nextIds.length > 0
-        ? `Đã lưu và đồng bộ phân công vào ${nextIds.length} lớp học!`
+      dedupIds.length > 0
+        ? `Đã lưu và đồng bộ tên bạn vào ${dedupIds.length} lớp học!`
         : 'Đã cập nhật: bỏ phân công các lớp phụ trách.',
     );
   };
@@ -650,10 +805,13 @@ export function App() {
     showToast(msg);
   };
 
-  // Demo Data / Clean Reset (includes synchronized demo attendance!)
+  // Demo Data / Clean Reset (includes synchronized demo attendance & preserves user's assigned classes!)
   const handleLoadDemo = () => {
     const nextClasses = DEFAULT_CLASSES.map((c) => ({ ...c }));
-    const nextPeople = createDemoPeople(nextClasses);
+    const basePeople = createDemoPeople(nextClasses);
+    const activeProfile = userAccount ?? localAccount;
+    const rec = reconcileAccountWithRoster(activeProfile, basePeople, nextClasses);
+    const nextPeople = rec.nextPeople;
     const demoCal = createDemoSchedulesAndHolidays();
     const demoAtt = createDemoAttendanceRecords(
       demoCal.schedules,
@@ -667,6 +825,9 @@ export function App() {
     setHolidays(demoCal.holidays);
     setSchedules(demoCal.schedules);
     setAttendance(demoAtt);
+    if (rec.changedLink) {
+      persistAccountPatch({ linkedStaffId: rec.linkedStaffId });
+    }
     setViewStack([]);
     setStudentDiv('NGHIA_SI');
     const sCount = nextPeople.filter((p) => !PERSON_TYPES[p.personType].isStaff).length;
@@ -995,6 +1156,9 @@ export function App() {
     draft: Omit<Person, 'id' | 'userId' | 'memberCode'>,
     existingId: string | null,
   ) => {
+    const activeProfile = userAccount ?? localAccount;
+    const activeStaff = findLinkedStaff(people, activeProfile);
+
     if (existingId) {
       setPeople((prev) =>
         prev.map((p) =>
@@ -1003,6 +1167,17 @@ export function App() {
             : p,
         ),
       );
+      // 2-way sync back to Account if user edited their own linked Ban Giao Ly profile
+      if (activeStaff && activeStaff.id === existingId && PERSON_TYPES[draft.personType].isStaff) {
+        const nextAssigned = (draft.assignedClasses || []).filter((id) => id !== 'ALL');
+        persistAccountPatch({
+          assignedClassIds: nextAssigned,
+          saintName: draft.saintName || activeProfile.saintName || '',
+          displayName: getFullName(draft) || activeProfile.displayName || '',
+          roleTitle: draft.roleTitle || activeProfile.roleTitle || '',
+          phone: draft.phone || activeProfile.phone || '',
+        });
+      }
       setPersonFormState((s) => ({ ...s, open: false }));
       openProfile(existingId);
       showToast('Đã lưu cập nhật hồ sơ!');
@@ -1020,6 +1195,10 @@ export function App() {
     const target = people.find((p) => p.id === id);
     if (!target) return;
     setPeople((prev) => prev.filter((p) => p.id !== id));
+    const activeProfile = userAccount ?? localAccount;
+    if (activeProfile.linkedStaffId === id) {
+      persistAccountPatch({ linkedStaffId: '' });
+    }
     popSubView();
     showToast(`Đã xóa hồ sơ ${getFullName(target)}.`);
   };
@@ -1053,6 +1232,20 @@ export function App() {
       }),
     );
 
+    // 2-way sync back to Account if current user's linked staff record was added/removed from this class
+    const activeProfile = userAccount ?? localAccount;
+    const activeStaff = findLinkedStaff(people, activeProfile);
+    if (activeStaff && !(activeStaff.assignedClasses || []).includes('ALL')) {
+      const nextSet = new Set(activeProfile.assignedClassIds || []);
+      if (staffSet.has(activeStaff.id)) nextSet.add(clsId);
+      else nextSet.delete(clsId);
+      const nextArr = Array.from(nextSet);
+      const prevArr = activeProfile.assignedClassIds || [];
+      if (nextArr.length !== prevArr.length || nextArr.some((id) => !prevArr.includes(id))) {
+        persistAccountPatch({ assignedClassIds: nextArr, linkedStaffId: activeStaff.id });
+      }
+    }
+
     setClassFormState({ open: false, existing: null });
     if (!existingId) {
       setClassesDiv(draft.division);
@@ -1081,6 +1274,12 @@ export function App() {
         return p;
       }),
     );
+    const activeProfile = userAccount ?? localAccount;
+    if ((activeProfile.assignedClassIds || []).includes(cid)) {
+      persistAccountPatch({
+        assignedClassIds: (activeProfile.assignedClassIds || []).filter((id) => id !== cid),
+      });
+    }
     setClasses((prev) => prev.filter((c) => c.id !== cid));
     setClassFormState({ open: false, existing: null });
     popSubView();
@@ -1842,6 +2041,19 @@ export function App() {
   const qrPersonCls = qrPerson ? classes.find((c) => c.id === qrPerson.classId) : undefined;
   const assignedClassIds =
     userAccount?.assignedClassIds ?? localAccount.assignedClassIds ?? [];
+  const activeAccountProfile = userAccount ?? localAccount;
+  const currentUserStaff = useMemo(
+    () => findLinkedStaff(people, activeAccountProfile),
+    [people, activeAccountProfile],
+  );
+  const currentUserStaffId = currentUserStaff?.id;
+  const isRosterSynced = useMemo(() => {
+    const validIds = assignedClassIds.filter((id) => classes.some((c) => c.id === id));
+    if (validIds.length === 0) return true;
+    if (!currentUserStaff) return false;
+    const assigned = currentUserStaff.assignedClasses || [];
+    return validIds.every((id) => assigned.includes(id));
+  }, [assignedClassIds, classes, currentUserStaff]);
 
   const handlePrimaryAdd = () => {
     if (activeTab === 'classes') setClassFormState({ open: true, existing: null });
@@ -1958,6 +2170,7 @@ export function App() {
         <ClassesPage
           classes={classes}
           people={people}
+          currentUserStaffId={currentUserStaffId}
           selectedDiv={classesDiv}
           search={classesSearch}
           onSelectDiv={setClassesDiv}
@@ -1993,6 +2206,7 @@ export function App() {
     return (
       <AccountPage
         userAccount={userAccount}
+        assignedClassIds={assignedClassIds}
         authLoading={authLoading}
         authNotice={authNotice}
         classes={classes}
@@ -2098,6 +2312,7 @@ export function App() {
           onTabChange={(tab) => updateTopSubView({ initialTab: tab })}
           onSelectedDateChange={(d) => updateTopSubView({ selectedDate: d ?? 'ALL' })}
           people={people}
+          currentUserStaffId={currentUserStaffId}
           schedules={schedules}
           holidays={holidays}
           holidayTypes={holidayTypes}
@@ -2281,6 +2496,7 @@ export function App() {
       return (
         <AccountClassesSubpage
           assignedClassIds={assignedClassIds}
+          isRosterSynced={isRosterSynced}
           classes={classes}
           people={people}
           onBack={popSubView}
