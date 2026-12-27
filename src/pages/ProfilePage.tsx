@@ -207,13 +207,22 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     });
 
     return relevantSessions
-      .sort((x, y) => y.date.localeCompare(x.date) || y.startTime.localeCompare(x.startTime))
+      .sort((x, y) => {
+        const xFuture = x.date > todayIso;
+        const yFuture = y.date > todayIso;
+        if (xFuture !== yFuture) return xFuture ? 1 : -1;
+        // Today & Past: newest first; Future: closest upcoming first
+        if (xFuture && yFuture) {
+          return x.date.localeCompare(y.date) || x.startTime.localeCompare(y.startTime);
+        }
+        return y.date.localeCompare(x.date) || y.startTime.localeCompare(x.startTime);
+      })
       .map((session) => ({
         session,
         record: recBySession.get(session.id) || null,
         holidayMatch: findMatchingHolidayForSession(session, holidays, holidayTypes),
       }));
-  }, [attendance, p.id, p.classId, schedules, holidays, holidayTypes]);
+  }, [attendance, p.id, p.classId, schedules, holidays, holidayTypes, todayIso]);
 
   const attStats = useMemo(() => {
     let present = 0;
@@ -886,6 +895,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   {visibleAttEntries.map(({ session, record, holidayMatch }) => {
                     const typeMeta = SESSION_TYPE_META[session.sessionType];
                     const isWaived = Boolean(holidayMatch?.skipsAttendance);
+                    const isToday = session.date === todayIso;
                     const isFuture = session.date > todayIso;
                     const holColor = holidayMatch?.holidayType
                       ? HOLIDAY_COLOR_META[holidayMatch.holidayType.color]
@@ -896,13 +906,31 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                       <div
                         key={session.id}
                         onClick={() => onOpenAttendanceSession(session.id, p.classId)}
-                        className="list-row px-4 py-3 flex items-center justify-between gap-3 cursor-pointer"
+                        className={`list-row px-4 py-3 flex items-center justify-between gap-3 cursor-pointer transition-opacity ${
+                          isFuture ? 'opacity-45 hover:opacity-75' : ''
+                        }`}
+                        style={
+                          isToday
+                            ? { background: 'color-mix(in srgb, var(--p-brand) 5%, transparent)' }
+                            : undefined
+                        }
                       >
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className={`st-pill ${typeMeta.badgeClass}`}>{typeMeta.label}</span>
+                            {isToday && (
+                              <span
+                                className="st-pill"
+                                style={{
+                                  background: 'var(--p-brand-soft)',
+                                  color: 'var(--p-brand-text)',
+                                }}
+                              >
+                                Hôm nay
+                              </span>
+                            )}
                             {isFuture && !isWaived && (
-                              <span className="st-pill p-subtle p-muted">Sắp tới</span>
+                              <span className="st-pill p-subtle p-muted">Chưa tới</span>
                             )}
                           </div>
                           <div className="text-[15px] font-semibold leading-snug clamp-1">

@@ -17,46 +17,44 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* "Thiên Chúa là Tình Yêu" (Deus Caritas Est) Color System — Warm Sanctuary Ivory, Sacred Rose-Crimson & Candlelight Gold */
+/* "Thiên Chúa là Tình Yêu" (Deus Caritas Est) Color System — Solid High-Contrast Sanctuary Canvas */
 #app-shell {
   font-family: 'Google Sans', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-size: 14.5px;
-  --p-canvas: #FAF5F0;
+  --p-canvas: #ECE7E1;
   --p-surface: #FFFFFF;
-  --p-subtle: #F3EAE4;
+  --p-subtle: #F2EDE7;
   --p-fg: #261B1D;
-  --p-muted: #6C5A5E;
-  --p-border: rgba(74, 42, 48, 0.12);
-  --p-divider: rgba(74, 42, 48, 0.09);
+  --p-muted: #655357;
+  --p-border: rgba(74, 42, 48, 0.13);
+  --p-divider: rgba(74, 42, 48, 0.10);
   --p-brand: #B83A4B;
   --p-brand-hover: #9E2E3E;
   --p-on-brand: #FFFFFF;
-  --p-brand-soft: rgba(184, 58, 75, 0.11);
+  --p-brand-soft: rgba(184, 58, 75, 0.12);
   --p-brand-text: #A53040;
   --p-gold: #C28A2A;
   --p-dock-bg: #2B1A1E;
   --p-dock-active-bg: #FFFDFB;
   --p-dock-active-fg: #261B1D;
-  --p-shadow: 0 8px 26px -10px rgba(74, 34, 42, 0.10), 0 2px 6px -2px rgba(74, 34, 42, 0.05);
+  --p-shadow: 0 4px 18px -8px rgba(58, 28, 34, 0.10), 0 1px 3px rgba(58, 28, 34, 0.05);
   --p-success: #15803D;
   --p-warning: #B45309;
   --p-error: #C81E1E;
   background-color: var(--p-canvas);
-  background-image:
-    radial-gradient(120% 50% at 14% 0%, rgba(184, 58, 75, 0.10) 0%, rgba(194, 138, 42, 0.06) 46%, transparent 78%),
-    radial-gradient(95% 45% at 90% 5%, rgba(217, 155, 67, 0.12) 0%, transparent 65%);
+  background-image: none;
   color: var(--p-fg);
   min-height: 100dvh;
 }
 
 #app-shell.theme-dark {
-  --p-canvas: #140F11;
-  --p-surface: #1F171A;
-  --p-subtle: #2C2226;
+  --p-canvas: #0D0A0C;
+  --p-surface: #1D171A;
+  --p-subtle: #2A2125;
   --p-fg: #FAF5F0;
   --p-muted: #BCA8AC;
-  --p-border: rgba(250, 245, 240, 0.14);
-  --p-divider: rgba(250, 245, 240, 0.09);
+  --p-border: rgba(250, 245, 240, 0.15);
+  --p-divider: rgba(250, 245, 240, 0.10);
   --p-brand: #D65365;
   --p-brand-hover: #C24355;
   --p-on-brand: #FFFFFF;
@@ -66,14 +64,12 @@ body {
   --p-dock-bg: #2A1D21;
   --p-dock-active-bg: #FAF5F0;
   --p-dock-active-fg: #1F171A;
-  --p-shadow: 0 12px 32px -10px rgba(0, 0, 0, 0.58), 0 2px 8px -2px rgba(0, 0, 0, 0.36);
+  --p-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.62), 0 2px 6px -2px rgba(0, 0, 0, 0.36);
   --p-success: #4ADE80;
   --p-warning: #FBBF24;
   --p-error: #FCA5A5;
   background-color: var(--p-canvas);
-  background-image:
-    radial-gradient(120% 48% at 14% 0%, rgba(214, 83, 101, 0.14) 0%, rgba(228, 178, 88, 0.05) 48%, transparent 76%),
-    radial-gradient(90% 42% at 90% 6%, rgba(228, 178, 88, 0.10) 0%, transparent 62%);
+  background-image: none;
 }
 
 /* Universal 1-line and 2-line truncation utilities */
@@ -358,6 +354,7 @@ body {
   to   { opacity: 1; transform: translateY(0); }
 }
 .page-enter { animation: pageFadeUp 380ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.suppress-page-enter .page-enter { animation: none !important; }
 
 /* Gentle Directional Horizontal Slide + Fade (Calendar & Student Switcher) */
 @keyframes slideFadeFromRight {

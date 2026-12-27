@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
   CalendarSlash,
-  CaretLeft,
   DownloadSimple,
   GearSix,
   GraduationCap,
@@ -284,7 +283,7 @@ export function App() {
   useEffect(() => {
     saveStoredDarkTheme(dark);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#140F11' : '#FAF5F0');
+    if (meta) meta.setAttribute('content', dark ? '#0D0A0C' : '#ECE7E1');
   }, [dark]);
 
   useEffect(() => {
@@ -788,9 +787,17 @@ export function App() {
     moreMenuState.open ||
     Boolean(infoKey);
 
-  const swipeProgress = useEdgeSwipeBack({
+  const [suppressEnterAnim, setSuppressEnterAnim] = useState(false);
+
+  const popSubViewFromSwipe = useCallback(() => {
+    setSuppressEnterAnim(true);
+    popSubView();
+    window.setTimeout(() => setSuppressEnterAnim(false), 450);
+  }, [popSubView]);
+
+  const swipe = useEdgeSwipeBack({
     enabled: viewStack.length > 0 && !anySheetOpen,
-    onBack: popSubView,
+    onBack: popSubViewFromSwipe,
   });
 
   // CRUD: People
@@ -1311,17 +1318,6 @@ export function App() {
     );
   };
 
-  // Resolve active subview entities
-  const activeProfile =
-    currentSubView?.type === 'profile'
-      ? people.find((p) => p.id === currentSubView.personId) ?? null
-      : null;
-
-  const activeClass =
-    currentSubView?.type === 'classDetail'
-      ? classes.find((c) => c.id === currentSubView.classId) ?? null
-      : null;
-
   const openAccount = () => pushSubView({ type: 'account' });
   const showTopHeader = currentSubView === null;
   const showMainNav = currentSubView === null;
@@ -1549,13 +1545,6 @@ export function App() {
     });
   };
 
-  const deepGoHome = viewStack.length >= 2 ? () => selectMainTab('home') : undefined;
-
-  const activeAttendanceSession =
-    currentSubView?.type === 'attendanceSession'
-      ? schedules.find((s) => s.id === currentSubView.sessionId) ?? null
-      : null;
-
   const scannerSession = scannerState.sessionId
     ? schedules.find((s) => s.id === scannerState.sessionId) ?? null
     : null;
@@ -1578,318 +1567,435 @@ export function App() {
   const assignedClassIds =
     userAccount?.assignedClassIds ?? localAccount.assignedClassIds ?? [];
 
-  return (
-    <div id="app-shell" className={`flex flex-col ${dark ? 'theme-dark' : ''}`}>
-      {/* Visual Left-Edge Swipe-Back Indicator */}
-      {swipeProgress > 0.05 && (
-        <div
-          className="fixed left-0 top-1/2 -translate-y-1/2 z-50 pointer-events-none transition-transform"
-          style={{
-            transform: `translate(${Math.round(swipeProgress * 22)}px, -50%)`,
-            opacity: Math.min(1, swipeProgress * 1.4),
+  const renderMainTabPage = () => {
+    if (activeTab === 'home') {
+      return (
+        <HomePage
+          classes={classes}
+          people={people}
+          scheduleCount={schedules.length}
+          onLoadDemo={handleLoadDemo}
+          onOpenImport={() => setImportOpen(true)}
+          onOpenCreateClass={() => setClassFormState({ open: true, existing: null })}
+          onOpenCreatePerson={() =>
+            setPersonFormState({
+              open: true,
+              existing: null,
+              defaultIsStaff: false,
+              presetClassId: null,
+            })
+          }
+          onGoClasses={(div) => {
+            setClassesDiv(div);
+            selectMainTab('classes');
           }}
+          onGoStudents={() => selectMainTab('students')}
+          onGoStaff={openStaff}
+          onGoSchedule={() => selectMainTab('schedule')}
+          onOpenClassDetail={openClassDetail}
+          onOpenProfile={openProfile}
+        />
+      );
+    }
+    if (activeTab === 'classes') {
+      return (
+        <ClassesPage
+          classes={classes}
+          people={people}
+          selectedDiv={classesDiv}
+          search={classesSearch}
+          onSelectDiv={setClassesDiv}
+          onSearchChange={setClassesSearch}
+          onOpenClassDetail={openClassDetail}
+          onOpenImport={() => setImportOpen(true)}
+          onLoadDemo={handleLoadDemo}
+        />
+      );
+    }
+    if (activeTab === 'students') {
+      return (
+        <StudentsPage
+          classes={classes}
+          people={people}
+          selectedDiv={studentDiv}
+          selectedGrade={studentGrade}
+          selectedClass={studentClass}
+          search={studentSearch}
+          sort={studentSort}
+          onSelectDiv={(div) => {
+            setStudentDiv(div);
+            setStudentGrade('ALL');
+            setStudentClass('ALL');
+          }}
+          onSelectGrade={(g) => {
+            setStudentGrade(g);
+            setStudentClass('ALL');
+          }}
+          onSelectClass={setStudentClass}
+          onSearchChange={setStudentSearch}
+          onOpenFilterSheet={() => setFilterOpen(true)}
+          onOpenClassDetail={openClassDetail}
+          onOpenProfile={openProfile}
+          onLoadDemo={handleLoadDemo}
+          onOpenImport={() => setImportOpen(true)}
+        />
+      );
+    }
+    return (
+      <SchedulePage
+        classes={classes}
+        schedules={schedules}
+        holidayTypes={holidayTypes}
+        holidays={holidays}
+        attendance={attendance}
+        selectedDate={scheduleSelectedDate}
+        weekAnchor={scheduleWeekAnchor}
+        onSelectDate={setScheduleSelectedDate}
+        onChangeWeek={setScheduleWeekAnchor}
+        onOpenHolidays={openHolidays}
+        onAddSession={() => setSessionFormState({ open: true, existing: null })}
+        onEditSession={(s) => setSessionFormState({ open: true, existing: s })}
+        onMarkDateAsHoliday={openMarkDateAsHoliday}
+        onOpenAttendanceSession={(sid) => openAttendanceSession(sid, null)}
+        onOpenScannerForSession={(sid) => openScannerForSession(sid, null)}
+        onQuickGenerateSundays={handleQuickGenerateSundays}
+      />
+    );
+  };
+
+  const renderSubViewPage = (view: ActiveSubView, depth: number) => {
+    const goHomeForDepth = depth >= 2 ? () => selectMainTab('home') : undefined;
+
+    if (view.type === 'profile') {
+      const targetProfile = people.find((p) => p.id === view.personId) ?? null;
+      if (!targetProfile) return null;
+      return (
+        <ProfilePage
+          person={targetProfile}
+          activeTab={view.initialTab || 'overview'}
+          onTabChange={(tab) => updateTopSubView({ initialTab: tab })}
+          classes={classes}
+          people={people}
+          schedules={schedules}
+          holidays={holidays}
+          holidayTypes={holidayTypes}
+          attendance={attendance}
+          onBack={popSubView}
+          onGoHome={goHomeForDepth}
+          onSwitchPerson={handleSwitchProfilePerson}
+          onEdit={() =>
+            setPersonFormState({
+              open: true,
+              existing: targetProfile,
+              defaultIsStaff: PERSON_TYPES[targetProfile.personType].isStaff,
+              presetClassId: targetProfile.classId,
+            })
+          }
+          onOpenQr={() => setQrPersonId(targetProfile.id)}
+          onOpenMoreMenu={() => openProfileMoreMenu(targetProfile)}
+          onOpenYearEnd={() =>
+            setYearEndState({
+              open: true,
+              classId: targetProfile.classId,
+              singlePersonId: targetProfile.id,
+            })
+          }
+          onOpenClassDetail={openClassDetail}
+          onOpenAttendanceSession={openAttendanceSession}
+          onOpenProfile={openProfile}
+          onOpenInfo={setInfoKey}
+          onCopy={handleCopy}
+        />
+      );
+    }
+
+    if (view.type === 'attendanceSession') {
+      const targetSession = schedules.find((s) => s.id === view.sessionId) ?? null;
+      if (!targetSession) return null;
+      return (
+        <AttendanceSessionPage
+          key={`${targetSession.id}-${view.classId || 'ALL'}`}
+          session={targetSession}
+          lockedClassId={view.classId}
+          classes={classes}
+          people={people}
+          holidays={holidays}
+          holidayTypes={holidayTypes}
+          attendance={attendance}
+          onBack={popSubView}
+          onGoHome={goHomeForDepth}
+          onOpenScanner={(cid) => openScannerForSession(targetSession.id, cid)}
+          onSetStatus={handleSetAttendanceStatus}
+          onOpenMoreMenu={(cid, list, isFuture) =>
+            openAttendanceSessionMoreMenu(targetSession, cid, list, isFuture)
+          }
+          onOpenProfile={openProfile}
+          onToast={showToast}
+        />
+      );
+    }
+
+    if (view.type === 'classDetail') {
+      const targetClass = classes.find((c) => c.id === view.classId) ?? null;
+      if (!targetClass) return null;
+      return (
+        <ClassDetailPage
+          key={targetClass.id}
+          cls={targetClass}
+          activeTab={view.initialTab || 'students'}
+          selectedDate={
+            view.selectedDate === undefined
+              ? toIsoDate(new Date())
+              : view.selectedDate === 'ALL'
+                ? null
+                : view.selectedDate
+          }
+          onTabChange={(tab) => updateTopSubView({ initialTab: tab })}
+          onSelectedDateChange={(d) => updateTopSubView({ selectedDate: d ?? 'ALL' })}
+          people={people}
+          schedules={schedules}
+          holidays={holidays}
+          holidayTypes={holidayTypes}
+          attendance={attendance}
+          search={classSearch}
+          onSearchChange={setClassSearch}
+          onBack={popSubView}
+          onGoHome={goHomeForDepth}
+          onAddStudent={() => setAddStudentsClassId(targetClass.id)}
+          onAddSession={() => setSessionFormState({ open: true, existing: null })}
+          onExportClass={() => setExportClassId(targetClass.id)}
+          onOpenAttendanceSession={(sid, cid) => openAttendanceSession(sid, cid)}
+          onOpenScannerForSession={(sid, cid) => openScannerForSession(sid, cid)}
+          onOpenMoreMenu={() => openClassDetailMoreMenu(targetClass)}
+          onOpenProfile={openProfile}
+          onCopy={handleCopy}
+          onToast={showToast}
+        />
+      );
+    }
+
+    if (view.type === 'staff') {
+      return (
+        <StaffPage
+          isEmpty={isEmpty}
+          people={people}
+          selectedTab={staffTab}
+          search={staffSearch}
+          onBack={popSubView}
+          onGoHome={goHomeForDepth}
+          onSelectTab={setStaffTab}
+          onSearchChange={setStaffSearch}
+          onOpenProfile={openProfile}
+          onLoadDemo={handleLoadDemo}
+          onOpenCreatePerson={() =>
+            setPersonFormState({
+              open: true,
+              existing: null,
+              defaultIsStaff: true,
+              presetClassId: null,
+            })
+          }
+        />
+      );
+    }
+
+    if (view.type === 'holidays') {
+      return (
+        <HolidayConfigPage
+          classes={classes}
+          holidayTypes={holidayTypes}
+          holidays={holidays}
+          onBack={popSubView}
+          onGoHome={goHomeForDepth}
+          onAddHolidayEvent={() =>
+            setHolidayEventFormState({ open: true, existing: null, preset: null })
+          }
+          onEditHolidayEvent={(ev) =>
+            setHolidayEventFormState({ open: true, existing: ev, preset: null })
+          }
+          onAddHolidayType={() => setHolidayTypeFormState({ open: true, existing: null })}
+          onEditHolidayType={(ht) => setHolidayTypeFormState({ open: true, existing: ht })}
+        />
+      );
+    }
+
+    if (view.type === 'settings') {
+      return (
+        <SettingsPage
+          dark={dark}
+          fontScale={fontScale}
+          classCount={classes.length}
+          studentCount={studentCount}
+          staffCount={staffCount}
+          scheduleCount={schedules.length}
+          holidayCount={holidays.length}
+          userAccount={userAccount}
+          cloudSyncing={cloudSyncing}
+          lastSyncedLabel={lastSyncedLabel}
+          onBack={popSubView}
+          onGoHome={goHomeForDepth}
+          onToggleTheme={() => setDark((d) => !d)}
+          onChangeFontScale={setFontScale}
+          onOpenHolidays={openHolidays}
+          onLoadDemo={handleLoadDemo}
+          onClearAll={handleClearAll}
+          onSignInGoogle={handleSignInGoogle}
+          onPushCloud={handleManualPushCloud}
+          onPullCloud={handleManualPullCloud}
+        />
+      );
+    }
+
+    if (view.type === 'account') {
+      return (
+        <AccountPage
+          userAccount={userAccount}
+          authLoading={authLoading}
+          authNotice={authNotice}
+          classes={classes}
+          people={people}
+          onBack={popSubView}
+          onGoHome={goHomeForDepth}
+          onSignInGoogle={handleSignInGoogle}
+          onSignOut={handleSignOut}
+          onOpenAccountProfile={() => pushSubView({ type: 'accountProfile' })}
+          onOpenAccountClasses={() => pushSubView({ type: 'accountClasses' })}
+          onOpenStaff={openStaff}
+          onOpenHolidays={openHolidays}
+          onOpenSettings={openSettings}
+        />
+      );
+    }
+
+    if (view.type === 'accountProfile') {
+      return (
+        <AccountProfileSubpage
+          userAccount={userAccount}
+          localProfile={localAccount}
+          people={people}
+          onBack={popSubView}
+          onGoHome={goHomeForDepth}
+          onSignInGoogle={handleSignInGoogle}
+          onSaveProfile={handleSaveAccountProfile}
+        />
+      );
+    }
+
+    if (view.type === 'accountClasses') {
+      return (
+        <AccountClassesSubpage
+          assignedClassIds={assignedClassIds}
+          classes={classes}
+          people={people}
+          onBack={popSubView}
+          onGoHome={goHomeForDepth}
+          onToggleAssignedClass={handleToggleAssignedClass}
+          onOpenClassDetail={openClassDetail}
+        />
+      );
+    }
+
+    return null;
+  };
+
+  const currentRenderedSubView = currentSubView
+    ? renderSubViewPage(currentSubView, viewStack.length)
+    : null;
+  const underlaySubView = viewStack.length >= 2 ? viewStack[viewStack.length - 2] : null;
+  const underlayScrollY = underlaySubView
+    ? underlaySubView.scrollY ?? 0
+    : mainTabScrollRef.current[activeTab] ?? 0;
+
+  return (
+    <div
+      id="app-shell"
+      className={`flex flex-col ${dark ? 'theme-dark' : ''} ${
+        suppressEnterAnim ? 'suppress-page-enter' : ''
+      }`}
+    >
+      {/* Interactive iOS-Style Underlying Page Layer (Revealed smoothly during left-edge swipe-back) */}
+      {swipe.active && currentSubView && (
+        <div
+          className="fixed inset-0 z-10 overflow-hidden pointer-events-none suppress-page-enter"
+          style={{ backgroundColor: 'var(--p-canvas)' }}
+          aria-hidden="true"
         >
           <div
-            className="w-10 h-10 rounded-full flex items-center justify-center shadow-lg"
+            className="w-full max-w-3xl mx-auto min-h-[100dvh] flex flex-col"
             style={{
-              background: swipeProgress >= 0.95 ? 'var(--p-brand)' : 'var(--p-surface)',
-              color: swipeProgress >= 0.95 ? '#FFFFFF' : 'var(--p-ink)',
+              transform: `translate3d(${(-20 * (1 - swipe.ratio)).toFixed(2)}%, 0, 0)`,
+              transition: swipe.dragging
+                ? 'none'
+                : 'transform 230ms cubic-bezier(0.22, 1, 0.36, 1)',
             }}
           >
-            <CaretLeft size={20} weight="bold" />
+            <div style={{ marginTop: -underlayScrollY }}>
+              {underlaySubView ? (
+                renderSubViewPage(underlaySubView, viewStack.length - 1)
+              ) : (
+                <>
+                  <AppHeader
+                    activeTab={activeTab}
+                    userAccount={userAccount}
+                    onGoHome={() => {}}
+                    onOpenAccount={() => {}}
+                    onOpenSettings={() => {}}
+                    onOpenImport={() => {}}
+                    onOpenFilter={() => {}}
+                    onOpenHolidays={() => {}}
+                    onOpenMoreMenu={() => {}}
+                  />
+                  <div className="flex-1 flex flex-col">{renderMainTabPage()}</div>
+                </>
+              )}
+            </div>
           </div>
+          {/* Soft shadow veil over underlying page that clears smoothly as foreground slides right */}
+          <div
+            className="fixed inset-0 pointer-events-none"
+            style={{
+              backgroundColor: `rgba(0, 0, 0, ${(0.18 * (1 - swipe.ratio)).toFixed(3)})`,
+              transition: swipe.dragging ? 'none' : 'background-color 230ms ease',
+            }}
+          />
         </div>
       )}
 
-      <div className="w-full max-w-3xl mx-auto flex-1 flex flex-col">
-        {showTopHeader && (
-          <AppHeader
-            activeTab={activeTab}
-            userAccount={userAccount}
-            onGoHome={() => selectMainTab('home')}
-            onOpenAccount={openAccount}
-            onOpenSettings={openSettings}
-            onOpenImport={() => setImportOpen(true)}
-            onOpenFilter={() => setFilterOpen(true)}
-            onOpenHolidays={openHolidays}
-            onOpenMoreMenu={openTopTabMoreMenu}
-          />
-        )}
-
-        <main className="flex-1 flex flex-col">
-          {/* Subviews (edge swipe-right back enabled, bottom navigation hidden) */}
-          {currentSubView?.type === 'profile' && activeProfile ? (
-            <ProfilePage
-              person={activeProfile}
-              activeTab={currentSubView.initialTab || 'overview'}
-              onTabChange={(tab) => updateTopSubView({ initialTab: tab })}
-              classes={classes}
-              people={people}
-              schedules={schedules}
-              holidays={holidays}
-              holidayTypes={holidayTypes}
-              attendance={attendance}
-              onBack={popSubView}
-              onGoHome={deepGoHome}
-              onSwitchPerson={handleSwitchProfilePerson}
-              onEdit={() =>
-                setPersonFormState({
-                  open: true,
-                  existing: activeProfile,
-                  defaultIsStaff: PERSON_TYPES[activeProfile.personType].isStaff,
-                  presetClassId: activeProfile.classId,
-                })
+      {/* Foreground Active Page (Slides smoothly to the right during edge swipe-back) */}
+      <div
+        className={`w-full flex-1 flex flex-col ${swipe.active ? 'relative z-20 min-h-[100dvh]' : ''}`}
+        style={
+          swipe.active
+            ? {
+                backgroundColor: 'var(--p-canvas)',
+                transform: `translate3d(${swipe.dragX}px, 0, 0)`,
+                boxShadow: '-14px 0 34px rgba(0, 0, 0, 0.16)',
+                transition: swipe.dragging
+                  ? 'none'
+                  : 'transform 230ms cubic-bezier(0.22, 1, 0.36, 1)',
               }
-              onOpenQr={() => setQrPersonId(activeProfile.id)}
-              onOpenMoreMenu={() => openProfileMoreMenu(activeProfile)}
-              onOpenYearEnd={() =>
-                setYearEndState({
-                  open: true,
-                  classId: activeProfile.classId,
-                  singlePersonId: activeProfile.id,
-                })
-              }
-              onOpenClassDetail={openClassDetail}
-              onOpenAttendanceSession={openAttendanceSession}
-              onOpenProfile={openProfile}
-              onOpenInfo={setInfoKey}
-              onCopy={handleCopy}
-            />
-          ) : currentSubView?.type === 'attendanceSession' && activeAttendanceSession ? (
-            <AttendanceSessionPage
-              key={`${activeAttendanceSession.id}-${currentSubView.classId || 'ALL'}`}
-              session={activeAttendanceSession}
-              lockedClassId={currentSubView.classId}
-              classes={classes}
-              people={people}
-              holidays={holidays}
-              holidayTypes={holidayTypes}
-              attendance={attendance}
-              onBack={popSubView}
-              onGoHome={deepGoHome}
-              onOpenScanner={(cid) => openScannerForSession(activeAttendanceSession.id, cid)}
-              onSetStatus={handleSetAttendanceStatus}
-              onOpenMoreMenu={(cid, list, isFuture) =>
-                openAttendanceSessionMoreMenu(activeAttendanceSession, cid, list, isFuture)
-              }
-              onOpenProfile={openProfile}
-              onToast={showToast}
-            />
-          ) : currentSubView?.type === 'classDetail' && activeClass ? (
-            <ClassDetailPage
-              key={activeClass.id}
-              cls={activeClass}
-              activeTab={currentSubView.initialTab || 'students'}
-              selectedDate={
-                currentSubView.selectedDate === undefined
-                  ? toIsoDate(new Date())
-                  : currentSubView.selectedDate === 'ALL'
-                    ? null
-                    : currentSubView.selectedDate
-              }
-              onTabChange={(tab) => updateTopSubView({ initialTab: tab })}
-              onSelectedDateChange={(d) => updateTopSubView({ selectedDate: d ?? 'ALL' })}
-              people={people}
-              schedules={schedules}
-              holidays={holidays}
-              holidayTypes={holidayTypes}
-              attendance={attendance}
-              search={classSearch}
-              onSearchChange={setClassSearch}
-              onBack={popSubView}
-              onGoHome={deepGoHome}
-              onAddStudent={() => setAddStudentsClassId(activeClass.id)}
-              onAddSession={() => setSessionFormState({ open: true, existing: null })}
-              onExportClass={() => setExportClassId(activeClass.id)}
-              onOpenAttendanceSession={(sid, cid) => openAttendanceSession(sid, cid)}
-              onOpenScannerForSession={(sid, cid) => openScannerForSession(sid, cid)}
-              onOpenMoreMenu={() => openClassDetailMoreMenu(activeClass)}
-              onOpenProfile={openProfile}
-              onCopy={handleCopy}
-              onToast={showToast}
-            />
-          ) : currentSubView?.type === 'staff' ? (
-            <StaffPage
-              isEmpty={isEmpty}
-              people={people}
-              selectedTab={staffTab}
-              search={staffSearch}
-              onBack={popSubView}
-              onGoHome={deepGoHome}
-              onSelectTab={setStaffTab}
-              onSearchChange={setStaffSearch}
-              onOpenProfile={openProfile}
-              onLoadDemo={handleLoadDemo}
-              onOpenCreatePerson={() =>
-                setPersonFormState({
-                  open: true,
-                  existing: null,
-                  defaultIsStaff: true,
-                  presetClassId: null,
-                })
-              }
-            />
-          ) : currentSubView?.type === 'holidays' ? (
-            <HolidayConfigPage
-              classes={classes}
-              holidayTypes={holidayTypes}
-              holidays={holidays}
-              onBack={popSubView}
-              onGoHome={deepGoHome}
-              onAddHolidayEvent={() =>
-                setHolidayEventFormState({ open: true, existing: null, preset: null })
-              }
-              onEditHolidayEvent={(ev) =>
-                setHolidayEventFormState({ open: true, existing: ev, preset: null })
-              }
-              onAddHolidayType={() => setHolidayTypeFormState({ open: true, existing: null })}
-              onEditHolidayType={(ht) => setHolidayTypeFormState({ open: true, existing: ht })}
-            />
-          ) : currentSubView?.type === 'settings' ? (
-            <SettingsPage
-              dark={dark}
-              fontScale={fontScale}
-              classCount={classes.length}
-              studentCount={studentCount}
-              staffCount={staffCount}
-              scheduleCount={schedules.length}
-              holidayCount={holidays.length}
+            : undefined
+        }
+      >
+        <div className="w-full max-w-3xl mx-auto flex-1 flex flex-col">
+          {showTopHeader && (
+            <AppHeader
+              activeTab={activeTab}
               userAccount={userAccount}
-              cloudSyncing={cloudSyncing}
-              lastSyncedLabel={lastSyncedLabel}
-              onBack={popSubView}
-              onGoHome={deepGoHome}
-              onToggleTheme={() => setDark((d) => !d)}
-              onChangeFontScale={setFontScale}
-              onOpenHolidays={openHolidays}
-              onLoadDemo={handleLoadDemo}
-              onClearAll={handleClearAll}
-              onSignInGoogle={handleSignInGoogle}
-              onPushCloud={handleManualPushCloud}
-              onPullCloud={handleManualPullCloud}
-            />
-          ) : currentSubView?.type === 'account' ? (
-            <AccountPage
-              userAccount={userAccount}
-              authLoading={authLoading}
-              authNotice={authNotice}
-              classes={classes}
-              people={people}
-              onBack={popSubView}
-              onGoHome={deepGoHome}
-              onSignInGoogle={handleSignInGoogle}
-              onSignOut={handleSignOut}
-              onOpenAccountProfile={() => pushSubView({ type: 'accountProfile' })}
-              onOpenAccountClasses={() => pushSubView({ type: 'accountClasses' })}
-              onOpenStaff={openStaff}
-              onOpenHolidays={openHolidays}
+              onGoHome={() => selectMainTab('home')}
+              onOpenAccount={openAccount}
               onOpenSettings={openSettings}
-            />
-          ) : currentSubView?.type === 'accountProfile' ? (
-            <AccountProfileSubpage
-              userAccount={userAccount}
-              localProfile={localAccount}
-              people={people}
-              onBack={popSubView}
-              onGoHome={deepGoHome}
-              onSignInGoogle={handleSignInGoogle}
-              onSaveProfile={handleSaveAccountProfile}
-            />
-          ) : currentSubView?.type === 'accountClasses' ? (
-            <AccountClassesSubpage
-              assignedClassIds={assignedClassIds}
-              classes={classes}
-              people={people}
-              onBack={popSubView}
-              onGoHome={deepGoHome}
-              onToggleAssignedClass={handleToggleAssignedClass}
-              onOpenClassDetail={openClassDetail}
-            />
-          ) : activeTab === 'home' ? (
-            <HomePage
-              classes={classes}
-              people={people}
-              scheduleCount={schedules.length}
-              onLoadDemo={handleLoadDemo}
               onOpenImport={() => setImportOpen(true)}
-              onOpenCreateClass={() => setClassFormState({ open: true, existing: null })}
-              onOpenCreatePerson={() =>
-                setPersonFormState({
-                  open: true,
-                  existing: null,
-                  defaultIsStaff: false,
-                  presetClassId: null,
-                })
-              }
-              onGoClasses={(div) => {
-                setClassesDiv(div);
-                selectMainTab('classes');
-              }}
-              onGoStudents={() => selectMainTab('students')}
-              onGoStaff={openStaff}
-              onGoSchedule={() => selectMainTab('schedule')}
-              onOpenClassDetail={openClassDetail}
-              onOpenProfile={openProfile}
-            />
-          ) : activeTab === 'classes' ? (
-            <ClassesPage
-              classes={classes}
-              people={people}
-              selectedDiv={classesDiv}
-              search={classesSearch}
-              onSelectDiv={setClassesDiv}
-              onSearchChange={setClassesSearch}
-              onOpenClassDetail={openClassDetail}
-              onOpenImport={() => setImportOpen(true)}
-              onLoadDemo={handleLoadDemo}
-            />
-          ) : activeTab === 'students' ? (
-            <StudentsPage
-              classes={classes}
-              people={people}
-              selectedDiv={studentDiv}
-              selectedGrade={studentGrade}
-              selectedClass={studentClass}
-              search={studentSearch}
-              sort={studentSort}
-              onSelectDiv={(div) => {
-                setStudentDiv(div);
-                setStudentGrade('ALL');
-                setStudentClass('ALL');
-              }}
-              onSelectGrade={(g) => {
-                setStudentGrade(g);
-                setStudentClass('ALL');
-              }}
-              onSelectClass={setStudentClass}
-              onSearchChange={setStudentSearch}
-              onOpenFilterSheet={() => setFilterOpen(true)}
-              onOpenClassDetail={openClassDetail}
-              onOpenProfile={openProfile}
-              onLoadDemo={handleLoadDemo}
-              onOpenImport={() => setImportOpen(true)}
-            />
-          ) : (
-            <SchedulePage
-              classes={classes}
-              schedules={schedules}
-              holidayTypes={holidayTypes}
-              holidays={holidays}
-              attendance={attendance}
-              selectedDate={scheduleSelectedDate}
-              weekAnchor={scheduleWeekAnchor}
-              onSelectDate={setScheduleSelectedDate}
-              onChangeWeek={setScheduleWeekAnchor}
+              onOpenFilter={() => setFilterOpen(true)}
               onOpenHolidays={openHolidays}
-              onAddSession={() => setSessionFormState({ open: true, existing: null })}
-              onEditSession={(s) => setSessionFormState({ open: true, existing: s })}
-              onMarkDateAsHoliday={openMarkDateAsHoliday}
-              onOpenAttendanceSession={(sid) => openAttendanceSession(sid, null)}
-              onOpenScannerForSession={(sid) => openScannerForSession(sid, null)}
-              onQuickGenerateSundays={handleQuickGenerateSundays}
+              onOpenMoreMenu={openTopTabMoreMenu}
             />
           )}
-        </main>
+
+          <main className="flex-1 flex flex-col">
+            {currentRenderedSubView ?? renderMainTabPage()}
+          </main>
+        </div>
       </div>
 
       {/* Balanced 4-Tab Floating Navigation + Detached Circular + FAB (Hidden on Subpages) */}
