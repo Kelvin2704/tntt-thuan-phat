@@ -68,7 +68,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       <header
         className="sticky top-0 z-20 px-4 py-3 flex items-center justify-between gap-2 backdrop-blur-md"
         style={{
-          background: 'color-mix(in srgb, var(--p-canvas) 90%, transparent)',
+          background: 'var(--p-surface)',
           borderBottom: '1px solid var(--p-divider)',
         }}
       >

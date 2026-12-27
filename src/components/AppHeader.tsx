@@ -42,7 +42,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   const accountInitials = (userAccount?.displayName || 'TK').trim().slice(0, 2).toUpperCase();
 
   const headerStyle: React.CSSProperties = {
-    background: 'color-mix(in srgb, var(--p-canvas) 90%, transparent)',
+    background: 'var(--p-surface)',
     borderBottom: '1px solid var(--p-divider)',
   };
 
