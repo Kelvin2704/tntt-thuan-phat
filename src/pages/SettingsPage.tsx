@@ -62,16 +62,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         className="sticky top-0 z-20 px-4 pt-4 pb-3 flex items-center justify-between gap-2 backdrop-blur-md"
         style={{ background: 'color-mix(in srgb, var(--p-canvas) 88%, transparent)' }}
       >
-        <button
-          type="button"
-          onClick={onBack}
-          className="btn-ghost px-2.5 py-1.5 text-sm font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
-        >
-          <CaretLeft size={18} weight="bold" />
-          <span>Quay lại</span>
-        </button>
-        <h1 className="text-base font-bold clamp-1">Cài đặt</h1>
-        <div className="w-16" />
+        <div className="flex items-center gap-1.5 min-w-0">
+          <button
+            type="button"
+            onClick={onBack}
+            className="btn-ghost w-9 h-9 -ml-1.5 flex items-center justify-center cursor-pointer shrink-0"
+            title="Quay lại"
+            aria-label="Quay lại"
+          >
+            <CaretLeft size={21} weight="bold" />
+          </button>
+          <h1 className="text-lg font-bold tracking-tight clamp-1">Cài đặt</h1>
+        </div>
       </div>
 
       <div className="px-4 pt-1 space-y-4">

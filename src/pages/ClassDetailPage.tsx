@@ -60,21 +60,23 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
 
   return (
     <div className={`div-${cls.division} page-enter flex-1 flex flex-col`}>
-      {/* Standardized Subpage Header: Back | Class Badge | Secondary More Action */}
+      {/* Standardized Subpage Header: Icon Back + Left Badge | Secondary More */}
       <div
         className="sticky top-0 z-20 px-4 pt-4 pb-3 flex items-center justify-between gap-2 backdrop-blur-md"
         style={{ background: 'color-mix(in srgb, var(--p-canvas) 88%, transparent)' }}
       >
-        <button
-          type="button"
-          onClick={onBack}
-          className="btn-ghost px-2.5 py-1.5 text-sm font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
-        >
-          <CaretLeft size={18} weight="bold" />
-          <span>Quay lại</span>
-        </button>
-
-        <span className="d-pill px-3 py-1 rounded-full text-xs font-bold clamp-1">{cls.name}</span>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <button
+            type="button"
+            onClick={onBack}
+            className="btn-ghost w-9 h-9 -ml-1.5 flex items-center justify-center cursor-pointer shrink-0"
+            title="Quay lại"
+            aria-label="Quay lại"
+          >
+            <CaretLeft size={21} weight="bold" />
+          </button>
+          <span className="d-pill px-3 py-1 rounded-full text-xs font-bold clamp-1">{cls.name}</span>
+        </div>
 
         <button
           type="button"
