@@ -1620,7 +1620,6 @@ export function App() {
           {/* Subviews (edge swipe-right back enabled, bottom navigation hidden) */}
           {currentSubView?.type === 'profile' && activeProfile ? (
             <ProfilePage
-              key={activeProfile.id}
               person={activeProfile}
               activeTab={currentSubView.initialTab || 'overview'}
               onTabChange={(tab) => updateTopSubView({ initialTab: tab })}

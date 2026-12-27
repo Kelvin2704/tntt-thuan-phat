@@ -75,9 +75,12 @@ function buildMonthGrid(year: number, monthIndex: number) {
   });
 }
 
+type SlideDir = 'next' | 'prev' | 'fade';
+
 /**
- * Canvas-native 7-day weekly calendar strip with circular dates, swipe left/right week switching,
- * distinct session vs. holiday dots, and an expandable full-month calendar BottomSheet.
+ * Canvas-native 7-day weekly calendar strip with circular dates, live-drag smooth swipe
+ * left/right week switching with gentle slide-fade transitions, distinct session vs. holiday dots,
+ * and an expandable swipeable full-month calendar BottomSheet.
  */
 export const WeeklyCalendarStrip: React.FC<WeeklyCalendarStripProps> = ({
   selectedDate,
@@ -94,11 +97,25 @@ export const WeeklyCalendarStrip: React.FC<WeeklyCalendarStripProps> = ({
   const todayIso = toIsoDate(new Date());
   const [monthOpen, setMonthOpen] = useState(false);
 
-  // Month sheet local browsing state (month + previewed date)
+  // Smooth week transition animation + live finger drag offset
+  const [weekAnim, setWeekAnim] = useState<{ key: number; dir: SlideDir }>({
+    key: 0,
+    dir: 'fade',
+  });
+  const [weekDragX, setWeekDragX] = useState(0);
+  const [weekDragging, setWeekDragging] = useState(false);
+
+  // Month sheet local browsing state + smooth slide animation + live drag offset
   const initialDate = parseIso(selectedDate || weekAnchor || todayIso);
   const [sheetYear, setSheetYear] = useState(initialDate.getFullYear());
   const [sheetMonth, setSheetMonth] = useState(initialDate.getMonth());
   const [sheetSelectedIso, setSheetSelectedIso] = useState<string>(selectedDate || todayIso);
+  const [monthAnim, setMonthAnim] = useState<{ key: number; dir: SlideDir }>({
+    key: 0,
+    dir: 'fade',
+  });
+  const [monthDragX, setMonthDragX] = useState(0);
+  const [monthDragging, setMonthDragging] = useState(false);
 
   // Sync month sheet when opened
   useEffect(() => {
@@ -107,20 +124,24 @@ export const WeeklyCalendarStrip: React.FC<WeeklyCalendarStripProps> = ({
     setSheetYear(base.getFullYear());
     setSheetMonth(base.getMonth());
     setSheetSelectedIso(selectedDate || todayIso);
+    setMonthDragX(0);
+    setMonthDragging(false);
   }, [monthOpen, selectedDate, weekAnchor, todayIso]);
 
   // Touch swipe tracking for week strip (ignoring left-edge x <= 28px so edge swipe-back works)
-  const weekTouchRef = useRef<{ x: number; y: number; active: boolean }>({
+  const weekTouchRef = useRef<{ x: number; y: number; active: boolean; lockedHorizontal: boolean }>({
     x: 0,
     y: 0,
     active: false,
+    lockedHorizontal: false,
   });
 
   // Touch swipe tracking for month sheet
-  const monthTouchRef = useRef<{ x: number; y: number; active: boolean }>({
+  const monthTouchRef = useRef<{ x: number; y: number; active: boolean; lockedHorizontal: boolean }>({
     x: 0,
     y: 0,
     active: false,
+    lockedHorizontal: false,
   });
 
   const weekDays = useMemo(() => {
@@ -152,6 +173,10 @@ export const WeeklyCalendarStrip: React.FC<WeeklyCalendarStripProps> = ({
     const base = parseIso(weekAnchor);
     const next = addDays(base, deltaDays);
     const nextIso = toIsoDate(next);
+    setWeekAnim((prev) => ({
+      key: prev.key + 1,
+      dir: deltaDays > 0 ? 'next' : 'prev',
+    }));
     onChangeWeek(nextIso);
     if (selectedDate) {
       const nextSel = toIsoDate(addDays(parseIso(selectedDate), deltaDays));
@@ -159,8 +184,21 @@ export const WeeklyCalendarStrip: React.FC<WeeklyCalendarStripProps> = ({
     }
   };
 
+  const jumpToWeek = (targetIso: string) => {
+    const dir: SlideDir =
+      targetIso > weekAnchor ? 'next' : targetIso < weekAnchor ? 'prev' : 'fade';
+    if (dir !== 'fade') {
+      setWeekAnim((prev) => ({ key: prev.key + 1, dir }));
+    }
+    onChangeWeek(targetIso);
+  };
+
   const shiftSheetMonth = (deltaMonths: number) => {
     const dt = new Date(sheetYear, sheetMonth + deltaMonths, 1);
+    setMonthAnim((prev) => ({
+      key: prev.key + 1,
+      dir: deltaMonths > 0 ? 'next' : 'prev',
+    }));
     setSheetYear(dt.getFullYear());
     setSheetMonth(dt.getMonth());
   };
@@ -199,6 +237,9 @@ export const WeeklyCalendarStrip: React.FC<WeeklyCalendarStripProps> = ({
       })
       .sort((a, b) => a.startDate.localeCompare(b.startDate));
   }, [holidays, sheetYear, sheetMonth, classId]);
+
+  const animClassFor = (dir: SlideDir) =>
+    dir === 'next' ? 'anim-slide-next' : dir === 'prev' ? 'anim-slide-prev' : 'anim-gentle-fade';
 
   const renderDayCircle = (
     iso: string,
@@ -243,7 +284,7 @@ export const WeeklyCalendarStrip: React.FC<WeeklyCalendarStripProps> = ({
         }}
       >
         <span
-          className="w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold tabular-nums leading-none transition-transform duration-150 group-active:scale-90"
+          className="w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold tabular-nums leading-none transition-all duration-200 group-active:scale-90"
           style={{
             background: circleBg,
             color: circleFg,
@@ -292,18 +333,52 @@ export const WeeklyCalendarStrip: React.FC<WeeklyCalendarStripProps> = ({
             weekTouchRef.current.active = false;
             return;
           }
-          weekTouchRef.current = { x: t.clientX, y: t.clientY, active: true };
+          weekTouchRef.current = { x: t.clientX, y: t.clientY, active: true, lockedHorizontal: false };
+          setWeekDragging(false);
+        }}
+        onTouchMove={(e) => {
+          if (!weekTouchRef.current.active) return;
+          const t = e.touches[0];
+          if (!t) return;
+          const dx = t.clientX - weekTouchRef.current.x;
+          const dy = t.clientY - weekTouchRef.current.y;
+          if (!weekTouchRef.current.lockedHorizontal) {
+            if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) {
+              weekTouchRef.current.active = false;
+              setWeekDragX(0);
+              setWeekDragging(false);
+              return;
+            }
+            if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+              weekTouchRef.current.lockedHorizontal = true;
+              setWeekDragging(true);
+            }
+          }
+          if (weekTouchRef.current.lockedHorizontal) {
+            const clamped = Math.max(-42, Math.min(42, dx * 0.45));
+            setWeekDragX(clamped);
+          }
         }}
         onTouchEnd={(e) => {
           if (!weekTouchRef.current.active) return;
+          const wasHorizontal = weekTouchRef.current.lockedHorizontal;
           weekTouchRef.current.active = false;
+          weekTouchRef.current.lockedHorizontal = false;
+          setWeekDragging(false);
+          setWeekDragX(0);
           const t = e.changedTouches[0];
           if (!t) return;
           const dx = t.clientX - weekTouchRef.current.x;
           const dy = t.clientY - weekTouchRef.current.y;
-          if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+          if ((wasHorizontal || Math.abs(dx) > Math.abs(dy) * 1.25) && Math.abs(dx) > 40) {
             shiftWeek(dx < 0 ? 7 : -7);
           }
+        }}
+        onTouchCancel={() => {
+          weekTouchRef.current.active = false;
+          weekTouchRef.current.lockedHorizontal = false;
+          setWeekDragging(false);
+          setWeekDragX(0);
         }}
       >
         {/* Top Row: Month Heading (tappable to expand) + Quick Actions */}
@@ -324,7 +399,9 @@ export const WeeklyCalendarStrip: React.FC<WeeklyCalendarStripProps> = ({
               className="btn-ghost px-2 py-1 text-sm font-bold inline-flex items-center gap-1.5 min-w-0 cursor-pointer"
               title="Mở rộng lịch tháng"
             >
-              <span className="clamp-1">{monthHeading}</span>
+              <span key={monthHeading} className="clamp-1 anim-gentle-fade">
+                {monthHeading}
+              </span>
               <ArrowsOutSimple size={14} weight="bold" className="p-muted shrink-0" />
             </button>
             <button
@@ -343,7 +420,7 @@ export const WeeklyCalendarStrip: React.FC<WeeklyCalendarStripProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  onChangeWeek(todayIso);
+                  jumpToWeek(todayIso);
                   onSelectDate(todayIso);
                 }}
                 className="btn-ghost px-2.5 py-1 text-xs font-semibold cursor-pointer"
@@ -368,7 +445,7 @@ export const WeeklyCalendarStrip: React.FC<WeeklyCalendarStripProps> = ({
         <div className="grid grid-cols-7 text-center">
           {weekDays.map((d) => (
             <div
-              key={`lbl-${d.iso}`}
+              key={`lbl-${d.label}`}
               className="text-[11px] font-bold uppercase tracking-wide py-0.5"
               style={{
                 color: d.label === 'CN' ? 'var(--p-brand-text)' : 'var(--p-muted)',
@@ -379,14 +456,31 @@ export const WeeklyCalendarStrip: React.FC<WeeklyCalendarStripProps> = ({
           ))}
         </div>
 
-        {/* Row 2: 7 Circular Day Buttons + Session / Holiday Dots */}
-        <div className="grid grid-cols-7 text-center">
-          {weekDays.map((d) =>
-            renderDayCircle(d.iso, d.dayNum, selectedDate === d.iso, false, () => {
-              onChangeWeek(d.iso);
-              onSelectDate(d.iso);
-            }),
-          )}
+        {/* Row 2: Smooth Animated + Live-Drag 7 Circular Day Buttons */}
+        <div className="overflow-hidden">
+          <div
+            style={{
+              transform: `translate3d(${weekDragX}px, 0, 0)`,
+              opacity: weekDragX ? Math.max(0.68, 1 - Math.abs(weekDragX) / 140) : 1,
+              transition: weekDragging
+                ? 'none'
+                : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
+            }}
+          >
+            <div
+              key={weekAnim.key}
+              className={`grid grid-cols-7 text-center ${
+                weekAnim.key > 0 ? animClassFor(weekAnim.dir) : ''
+              }`}
+            >
+              {weekDays.map((d) =>
+                renderDayCircle(d.iso, d.dayNum, selectedDate === d.iso, false, () => {
+                  onChangeWeek(d.iso);
+                  onSelectDate(d.iso);
+                }),
+              )}
+            </div>
+          </div>
         </div>
 
         {/* Ultra-compact Legend */}
@@ -412,7 +506,7 @@ export const WeeklyCalendarStrip: React.FC<WeeklyCalendarStripProps> = ({
         </div>
       </div>
 
-      {/* Expandable Full-Month Calendar BottomSheet (Swipe Left/Right to Change Months) */}
+      {/* Expandable Full-Month Calendar BottomSheet (Smooth Swipe Left/Right to Change Months) */}
       <BottomSheet
         open={monthOpen}
         onClose={() => setMonthOpen(false)}
@@ -433,7 +527,7 @@ export const WeeklyCalendarStrip: React.FC<WeeklyCalendarStripProps> = ({
             <button
               type="button"
               onClick={() => {
-                onChangeWeek(sheetSelectedIso);
+                jumpToWeek(sheetSelectedIso);
                 onSelectDate(sheetSelectedIso);
                 setMonthOpen(false);
               }}
@@ -449,18 +543,52 @@ export const WeeklyCalendarStrip: React.FC<WeeklyCalendarStripProps> = ({
           onTouchStart={(e) => {
             const t = e.touches[0];
             if (!t) return;
-            monthTouchRef.current = { x: t.clientX, y: t.clientY, active: true };
+            monthTouchRef.current = { x: t.clientX, y: t.clientY, active: true, lockedHorizontal: false };
+            setMonthDragging(false);
+          }}
+          onTouchMove={(e) => {
+            if (!monthTouchRef.current.active) return;
+            const t = e.touches[0];
+            if (!t) return;
+            const dx = t.clientX - monthTouchRef.current.x;
+            const dy = t.clientY - monthTouchRef.current.y;
+            if (!monthTouchRef.current.lockedHorizontal) {
+              if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) {
+                monthTouchRef.current.active = false;
+                setMonthDragX(0);
+                setMonthDragging(false);
+                return;
+              }
+              if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+                monthTouchRef.current.lockedHorizontal = true;
+                setMonthDragging(true);
+              }
+            }
+            if (monthTouchRef.current.lockedHorizontal) {
+              const clamped = Math.max(-44, Math.min(44, dx * 0.45));
+              setMonthDragX(clamped);
+            }
           }}
           onTouchEnd={(e) => {
             if (!monthTouchRef.current.active) return;
+            const wasHorizontal = monthTouchRef.current.lockedHorizontal;
             monthTouchRef.current.active = false;
+            monthTouchRef.current.lockedHorizontal = false;
+            setMonthDragging(false);
+            setMonthDragX(0);
             const t = e.changedTouches[0];
             if (!t) return;
             const dx = t.clientX - monthTouchRef.current.x;
             const dy = t.clientY - monthTouchRef.current.y;
-            if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+            if ((wasHorizontal || Math.abs(dx) > Math.abs(dy) * 1.25) && Math.abs(dx) > 42) {
               shiftSheetMonth(dx < 0 ? 1 : -1);
             }
+          }}
+          onTouchCancel={() => {
+            monthTouchRef.current.active = false;
+            monthTouchRef.current.lockedHorizontal = false;
+            setMonthDragging(false);
+            setMonthDragX(0);
           }}
         >
           {/* Month Switcher Row */}
@@ -490,6 +618,14 @@ export const WeeklyCalendarStrip: React.FC<WeeklyCalendarStripProps> = ({
               type="button"
               onClick={() => {
                 const now = new Date();
+                const targetVal = now.getFullYear() * 12 + now.getMonth();
+                const currentVal = sheetYear * 12 + sheetMonth;
+                if (targetVal !== currentVal) {
+                  setMonthAnim((prev) => ({
+                    key: prev.key + 1,
+                    dir: targetVal > currentVal ? 'next' : 'prev',
+                  }));
+                }
                 setSheetYear(now.getFullYear());
                 setSheetMonth(now.getMonth());
                 setSheetSelectedIso(todayIso);
@@ -514,23 +650,46 @@ export const WeeklyCalendarStrip: React.FC<WeeklyCalendarStripProps> = ({
             ))}
           </div>
 
-          {/* Monthly Circular Grid */}
-          <div className="grid grid-cols-7 gap-y-1 text-center">
-            {trimmedMonthCells.map((cell) =>
-              renderDayCircle(
-                cell.iso,
-                cell.dayNum,
-                sheetSelectedIso === cell.iso,
-                !cell.inMonth,
-                () => {
-                  setSheetSelectedIso(cell.iso);
-                  if (!cell.inMonth) {
-                    setSheetYear(cell.year);
-                    setSheetMonth(cell.monthIndex);
-                  }
-                },
-              ),
-            )}
+          {/* Smooth Animated + Live-Drag Monthly Circular Grid */}
+          <div className="overflow-hidden">
+            <div
+              style={{
+                transform: `translate3d(${monthDragX}px, 0, 0)`,
+                opacity: monthDragX ? Math.max(0.68, 1 - Math.abs(monthDragX) / 150) : 1,
+                transition: monthDragging
+                  ? 'none'
+                  : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
+              }}
+            >
+              <div
+                key={monthAnim.key}
+                className={`grid grid-cols-7 gap-y-1 text-center ${
+                  monthAnim.key > 0 ? animClassFor(monthAnim.dir) : ''
+                }`}
+              >
+                {trimmedMonthCells.map((cell) =>
+                  renderDayCircle(
+                    cell.iso,
+                    cell.dayNum,
+                    sheetSelectedIso === cell.iso,
+                    !cell.inMonth,
+                    () => {
+                      setSheetSelectedIso(cell.iso);
+                      if (!cell.inMonth) {
+                        const targetVal = cell.year * 12 + cell.monthIndex;
+                        const currentVal = sheetYear * 12 + sheetMonth;
+                        setMonthAnim((prev) => ({
+                          key: prev.key + 1,
+                          dir: targetVal > currentVal ? 'next' : 'prev',
+                        }));
+                        setSheetYear(cell.year);
+                        setSheetMonth(cell.monthIndex);
+                      }
+                    },
+                  ),
+                )}
+              </div>
+            </div>
           </div>
 
           {/* Legend */}
@@ -556,7 +715,7 @@ export const WeeklyCalendarStrip: React.FC<WeeklyCalendarStripProps> = ({
           </div>
 
           {/* Selected Day Preview: Holidays & Scheduled Sessions */}
-          <div className="rounded-[18px] p-3 p-subtle space-y-2 text-xs">
+          <div key={sheetSelectedIso} className="rounded-[18px] p-3 p-subtle space-y-2 text-xs anim-gentle-fade">
             <div className="font-bold flex items-center justify-between gap-2">
               <span>{formatViDate(sheetSelectedIso)}</span>
               <span className="p-muted tabular-nums">

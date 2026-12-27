@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarCheck,
   CalendarSlash,
@@ -125,6 +125,23 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   const [scrolled, setScrolled] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [switchAnim, setSwitchAnim] = useState<{ key: number; dir: 'next' | 'prev' | 'fade' }>({
+    key: 0,
+    dir: 'fade',
+  });
+  const [barDragX, setBarDragX] = useState(0);
+  const [barDragging, setBarDragging] = useState(false);
+  const barTouchRef = useRef<{ x: number; y: number; active: boolean; lockedHorizontal: boolean }>({
+    x: 0,
+    y: 0,
+    active: false,
+    lockedHorizontal: false,
+  });
+
+  useEffect(() => {
+    setRevealed({});
+    setPickerOpen(false);
+  }, [p.id]);
 
   const div = DIVISIONS[p.division];
   const isStaff = PERSON_TYPES[p.personType].isStaff;
@@ -287,6 +304,20 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
   const resolvedTab: ProfileTabKey = isStaff && activeTab === 'attendance' ? 'overview' : activeTab;
 
+  const triggerSwitch = (targetId: string, dir: 'next' | 'prev' | 'fade') => {
+    setSwitchAnim((prev) => ({ key: prev.key + 1, dir }));
+    onSwitchPerson(targetId, resolvedTab);
+  };
+
+  const switchAnimClass =
+    switchAnim.key > 0
+      ? switchAnim.dir === 'next'
+        ? 'anim-slide-next'
+        : switchAnim.dir === 'prev'
+          ? 'anim-slide-prev'
+          : 'anim-gentle-fade'
+      : '';
+
   return (
     <div className={`div-${p.division} page-enter flex-1 flex flex-col pb-12`}>
       {/* Scroll-Morphing Header */}
@@ -380,19 +411,74 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         </div>
       </header>
 
-      {/* Sticky, Compact & Symmetrical Prev / Picker / Next Student Switcher */}
+      {/* Sticky White/Surface Swipeable Student Switcher Bar */}
       {peerList.length > 1 && (
         <div
-          className="sticky top-[57px] z-10 px-4 py-2 backdrop-blur-md grid grid-cols-[34px_1fr_34px] items-center gap-2"
+          className="sticky top-[57px] z-10 p-surface px-4 py-2 grid grid-cols-[34px_1fr_34px] items-center gap-2 select-none transition-shadow duration-200"
           style={{
-            background: 'color-mix(in srgb, var(--p-canvas) 92%, transparent)',
             borderBottom: '1px solid var(--p-divider)',
+            boxShadow: scrolled ? '0 4px 14px -6px rgba(0, 0, 0, 0.10)' : 'none',
+          }}
+          onTouchStart={(e) => {
+            const t = e.touches[0];
+            if (!t || t.clientX <= 28) {
+              barTouchRef.current.active = false;
+              return;
+            }
+            barTouchRef.current = { x: t.clientX, y: t.clientY, active: true, lockedHorizontal: false };
+            setBarDragging(false);
+          }}
+          onTouchMove={(e) => {
+            if (!barTouchRef.current.active) return;
+            const t = e.touches[0];
+            if (!t) return;
+            const dx = t.clientX - barTouchRef.current.x;
+            const dy = t.clientY - barTouchRef.current.y;
+            if (!barTouchRef.current.lockedHorizontal) {
+              if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) {
+                barTouchRef.current.active = false;
+                setBarDragX(0);
+                setBarDragging(false);
+                return;
+              }
+              if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.1) {
+                barTouchRef.current.lockedHorizontal = true;
+                setBarDragging(true);
+              }
+            }
+            if (barTouchRef.current.lockedHorizontal) {
+              const atEdge = (dx > 0 && !prevPeer) || (dx < 0 && !nextPeer);
+              const factor = atEdge ? 0.16 : 0.42;
+              setBarDragX(Math.max(-36, Math.min(36, dx * factor)));
+            }
+          }}
+          onTouchEnd={(e) => {
+            if (!barTouchRef.current.active) return;
+            const wasHorizontal = barTouchRef.current.lockedHorizontal;
+            barTouchRef.current.active = false;
+            barTouchRef.current.lockedHorizontal = false;
+            setBarDragging(false);
+            setBarDragX(0);
+            const t = e.changedTouches[0];
+            if (!t) return;
+            const dx = t.clientX - barTouchRef.current.x;
+            const dy = t.clientY - barTouchRef.current.y;
+            if ((wasHorizontal || Math.abs(dx) > Math.abs(dy) * 1.2) && Math.abs(dx) > 38) {
+              if (dx < 0 && nextPeer) triggerSwitch(nextPeer.id, 'next');
+              else if (dx > 0 && prevPeer) triggerSwitch(prevPeer.id, 'prev');
+            }
+          }}
+          onTouchCancel={() => {
+            barTouchRef.current.active = false;
+            barTouchRef.current.lockedHorizontal = false;
+            setBarDragging(false);
+            setBarDragX(0);
           }}
         >
           <button
             type="button"
             disabled={!prevPeer}
-            onClick={() => prevPeer && onSwitchPerson(prevPeer.id, resolvedTab)}
+            onClick={() => prevPeer && triggerSwitch(prevPeer.id, 'prev')}
             className={`btn-secondary w-[34px] h-[34px] flex items-center justify-center cursor-pointer ${
               !prevPeer ? 'opacity-30 pointer-events-none' : ''
             }`}
@@ -405,20 +491,36 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           <button
             type="button"
             onClick={() => setPickerOpen(true)}
-            className="btn-ghost h-[34px] px-3 flex items-center justify-center gap-2 min-w-0 mx-auto max-w-full cursor-pointer"
-            title="Chọn nhanh thiếu nhi khác"
+            className="btn-ghost h-[34px] px-2.5 flex items-center justify-center min-w-0 mx-auto max-w-full overflow-hidden cursor-pointer"
+            title="Vuốt trái/phải hoặc chạm để đổi nhanh thiếu nhi"
           >
-            <span className="px-2 py-0.5 rounded-full p-subtle text-[11px] font-bold tabular-nums shrink-0">
-              {currentIdx + 1}/{peerList.length}
+            <span
+              style={{
+                transform: `translate3d(${barDragX}px, 0, 0)`,
+                opacity: barDragX ? Math.max(0.65, 1 - Math.abs(barDragX) / 110) : 1,
+                transition: barDragging
+                  ? 'none'
+                  : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
+              }}
+              className="inline-flex items-center justify-center min-w-0 max-w-full"
+            >
+              <span
+                key={`sw-name-${switchAnim.key}-${p.id}`}
+                className={`inline-flex items-center justify-center gap-2 min-w-0 max-w-full ${switchAnimClass}`}
+              >
+                <span className="px-2 py-0.5 rounded-full p-subtle text-[11px] font-bold tabular-nums shrink-0">
+                  {currentIdx + 1}/{peerList.length}
+                </span>
+                <span className="text-sm font-semibold clamp-1">{getFullName(p)}</span>
+                <CaretDown size={13} weight="bold" className="p-muted shrink-0" />
+              </span>
             </span>
-            <span className="text-sm font-semibold clamp-1">{getFullName(p)}</span>
-            <CaretDown size={13} weight="bold" className="p-muted shrink-0" />
           </button>
 
           <button
             type="button"
             disabled={!nextPeer}
-            onClick={() => nextPeer && onSwitchPerson(nextPeer.id, resolvedTab)}
+            onClick={() => nextPeer && triggerSwitch(nextPeer.id, 'next')}
             className={`btn-secondary w-[34px] h-[34px] flex items-center justify-center cursor-pointer ${
               !nextPeer ? 'opacity-30 pointer-events-none' : ''
             }`}
@@ -430,7 +532,10 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         </div>
       )}
 
-      <div className="px-4 pt-4 space-y-3.5">
+      <div
+        key={`profile-body-${p.id}`}
+        className={`px-4 pt-4 space-y-3.5 overflow-x-hidden ${switchAnimClass}`}
+      >
 
         {/* Compact Hero Profile Card */}
         <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3.5">
@@ -988,7 +1093,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 type="button"
                 onClick={() => {
                   setPickerOpen(false);
-                  if (!isCur) onSwitchPerson(peer.id, resolvedTab);
+                  if (!isCur) {
+                    triggerSwitch(peer.id, idx > currentIdx ? 'next' : 'prev');
+                  }
                 }}
                 className={`div-${peer.division} list-row w-full py-2.5 px-2 flex items-center justify-between gap-2.5 text-left cursor-pointer`}
                 style={isCur ? { background: 'var(--p-brand-soft)', borderRadius: 14 } : undefined}
