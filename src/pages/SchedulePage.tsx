@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo } from 'react';
 import {
   CalendarCheck,
   CalendarSlash,
@@ -9,11 +9,13 @@ import {
   QrCode,
   Sparkle,
 } from '@phosphor-icons/react';
+import { WeeklyCalendarStrip } from '../components/WeeklyCalendarStrip';
 import {
   HOLIDAY_COLOR_META,
   SESSION_TYPE_META,
   findMatchingHolidayForSession,
   formatViDate,
+  toIsoDate,
 } from '../data/scheduleDefaults';
 import type {
   AttendanceRecord,
@@ -21,7 +23,6 @@ import type {
   HolidayEvent,
   HolidayType,
   ParishClass,
-  SessionType,
 } from '../types/parish';
 
 interface SchedulePageProps {
@@ -30,6 +31,10 @@ interface SchedulePageProps {
   holidayTypes: HolidayType[];
   holidays: HolidayEvent[];
   attendance: AttendanceRecord[];
+  selectedDate: string | null;
+  weekAnchor: string;
+  onSelectDate: (isoDate: string | null) => void;
+  onChangeWeek: (anchorIso: string) => void;
   onOpenHolidays: () => void;
   onAddSession: () => void;
   onEditSession: (session: ClassScheduleSession) => void;
@@ -38,20 +43,16 @@ interface SchedulePageProps {
   onQuickGenerateSundays: () => void;
 }
 
-const FILTER_OPTIONS: Array<{ id: 'ALL' | SessionType; label: string }> = [
-  { id: 'ALL', label: 'Tất cả' },
-  { id: 'CATECHISM', label: 'Giáo lý' },
-  { id: 'SUNDAY_MASS', label: 'Lễ CN' },
-  { id: 'WEEKDAY_MASS', label: 'Lễ tuần' },
-  { id: 'EVENT', label: 'Sinh hoạt' },
-];
-
 export const SchedulePage: React.FC<SchedulePageProps> = ({
   classes,
   schedules,
   holidayTypes,
   holidays,
   attendance,
+  selectedDate,
+  weekAnchor,
+  onSelectDate,
+  onChangeWeek,
   onOpenHolidays,
   onAddSession,
   onEditSession,
@@ -59,18 +60,30 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
   onOpenScannerForSession,
   onQuickGenerateSundays,
 }) => {
-  const [filterType, setFilterType] = useState<'ALL' | SessionType>('ALL');
+  const todayIso = toIsoDate(new Date());
 
-  const sorted = [...schedules]
-    .filter((s) => filterType === 'ALL' || s.sessionType === filterType)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+  const sessionDateSet = useMemo(() => new Set(schedules.map((s) => s.date)), [schedules]);
 
-  const waivedCount = schedules.filter((s) => {
-    const m = findMatchingHolidayForSession(s, holidays, holidayTypes);
-    return Boolean(m?.skipsAttendance);
-  }).length;
+  const holidayDateSet = useMemo(() => {
+    const set = new Set<string>();
+    holidays.forEach((h) => {
+      const start = new Date(`${h.startDate}T00:00:00`);
+      const end = new Date(`${h.endDate}T00:00:00`);
+      for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+        set.add(toIsoDate(d));
+      }
+    });
+    return set;
+  }, [holidays]);
 
-  const activeAttendanceCount = schedules.length - waivedCount;
+  const visibleSessions = useMemo(() => {
+    const base = selectedDate
+      ? schedules.filter((s) => s.date === selectedDate)
+      : schedules;
+    return [...base].sort(
+      (a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime),
+    );
+  }, [schedules, selectedDate]);
 
   const scopeLabel = (s: ClassScheduleSession) => {
     if (s.scope === 'ALL' || !s.classIds.length) return 'Toàn Xứ Đoàn';
@@ -83,115 +96,107 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
 
   return (
     <div className="page-enter flex-1 flex flex-col pb-28">
-      {/* Compact KPI + Holiday Config Entry with clean top padding */}
+      {/* 7-Day Weekly Calendar Strip + Holiday Config Entry */}
       <div className="px-4 pt-4 pb-3 space-y-3">
-        <section className="p-surface rounded-[20px] p-3.5 p-shadow grid grid-cols-3 text-center">
-          <div className="py-0.5">
-            <div className="text-lg font-bold tabular-nums" style={{ color: 'var(--p-brand-text)' }}>
-              {activeAttendanceCount}
-            </div>
-            <div className="text-xs p-muted clamp-1">Buổi điểm danh</div>
-          </div>
-          <div
-            className="py-0.5"
-            style={{ borderLeft: '1px solid var(--p-divider)', borderRight: '1px solid var(--p-divider)' }}
-          >
-            <div className="text-lg font-bold tabular-nums" style={{ color: 'var(--p-warning)' }}>
-              {waivedCount}
-            </div>
-            <div className="text-xs p-muted clamp-1">Miễn do nghỉ</div>
-          </div>
-          <button type="button" onClick={onOpenHolidays} className="py-0.5 cursor-pointer">
-            <div className="text-lg font-bold tabular-nums">{holidays.length}</div>
-            <div className="text-xs p-muted clamp-1">Ngày nghỉ</div>
-          </button>
-        </section>
+        <WeeklyCalendarStrip
+          selectedDate={selectedDate}
+          weekAnchor={weekAnchor}
+          sessionDates={sessionDateSet}
+          holidayDates={holidayDateSet}
+          onSelectDate={onSelectDate}
+          onChangeWeek={onChangeWeek}
+        />
 
-        {/* Dedicated Holiday Config Banner */}
+        {/* Compact Holiday Config Shortcut */}
         <button
           type="button"
           onClick={onOpenHolidays}
-          className="w-full p-surface rounded-[18px] px-4 py-3 p-shadow flex items-center justify-between gap-3 text-left cursor-pointer list-row"
+          className="w-full p-surface rounded-[18px] px-4 py-2.5 p-shadow flex items-center justify-between gap-3 text-left cursor-pointer list-row"
         >
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <span
-              className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+              className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
               style={{ background: 'var(--p-brand-soft)', color: 'var(--p-brand-text)' }}
             >
-              <CalendarSlash size={18} />
+              <CalendarSlash size={17} />
             </span>
             <div className="min-w-0">
-              <div className="text-sm font-bold clamp-1">Cấu hình ngày nghỉ &amp; miễn điểm danh</div>
+              <div className="text-sm font-bold clamp-1">Cấu hình ngày nghỉ</div>
               <div className="text-xs p-muted clamp-1">
-                {holidayTypes.length} loại ngày nghỉ · Tự động bỏ điểm danh khi trùng lịch nghỉ
+                {holidays.length} ngày nghỉ · {holidayTypes.length} loại nghỉ
               </div>
             </div>
           </div>
           <CaretRight size={16} className="p-muted shrink-0" />
         </button>
-
-        {/* Session Type Filter Chips */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          {FILTER_OPTIONS.map((f) => {
-            const active = filterType === f.id;
-            return (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setFilterType(f.id)}
-                className={`drill-chip shrink-0 ${active ? 'is-active' : ''}`}
-              >
-                <span className="clamp-1">{f.label}</span>
-              </button>
-            );
-          })}
-        </div>
       </div>
 
-      {/* Edge-to-Edge Zero-Radius Schedule List (Tap session -> AttendanceSessionPage; QR button -> instant scan!) */}
+      {/* Attendance Categories List for Selected Date (or All Dates) */}
       <div className="flex-1 p-surface" style={{ borderTop: '1px solid var(--p-divider)' }}>
         <div
           className="px-4 py-2.5 flex items-center justify-between text-xs font-bold p-muted"
           style={{ borderBottom: '1px solid var(--p-divider)' }}
         >
-          <span>Lịch học &amp; Điểm danh</span>
-          <span className="tabular-nums">{sorted.length} buổi</span>
+          <span className="clamp-1">
+            {selectedDate
+              ? `Hạng mục điểm danh · ${formatViDate(selectedDate)}`
+              : 'Tất cả buổi điểm danh'}
+          </span>
+          <span className="tabular-nums shrink-0">{visibleSessions.length} mục</span>
         </div>
 
-        {sorted.length === 0 ? (
-          <div className="py-12 px-4 text-center space-y-3">
-            <div className="text-base font-semibold">Chưa có buổi học nào</div>
+        {visibleSessions.length === 0 ? (
+          <div className="py-10 px-4 text-center space-y-3">
+            <div className="text-base font-semibold">
+              {selectedDate
+                ? `Không có mục điểm danh ngày ${formatViDate(selectedDate)}`
+                : 'Chưa có buổi học nào'}
+            </div>
             <p className="text-sm p-muted max-w-xs mx-auto clamp-2">
-              Tạo lịch học Chúa Nhật, Thánh lễ Thứ Năm hoặc sinh hoạt để quét mã QR điểm danh.
+              Chạm vào ngày có chấm tròn trên lịch tuần, xem tất cả hoặc tạo mới buổi học / Thánh lễ.
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1 max-w-xs mx-auto">
-              <button
-                type="button"
-                onClick={onQuickGenerateSundays}
-                className="btn-primary w-full py-2.5 px-4 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Sparkle size={16} weight="bold" /> Tạo nhanh 4 tuần CN
-              </button>
+              {selectedDate && schedules.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectDate(null)}
+                  className="btn-secondary w-full py-2.5 px-4 text-sm font-semibold cursor-pointer"
+                >
+                  Xem tất cả ({schedules.length} buổi)
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onQuickGenerateSundays}
+                  className="btn-primary w-full py-2.5 px-4 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Sparkle size={16} weight="bold" /> Tạo nhanh 4 tuần CN
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onAddSession}
-                className="btn-secondary w-full py-2.5 px-4 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="btn-primary w-full py-2.5 px-4 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <Plus size={16} weight="bold" /> Tạo buổi lẻ
+                <Plus size={16} weight="bold" /> Tạo buổi mới
               </button>
             </div>
           </div>
         ) : (
           <div className="p-divider">
-            {sorted.map((s) => {
+            {visibleSessions.map((s) => {
               const typeMeta = SESSION_TYPE_META[s.sessionType];
               const match = findMatchingHolidayForSession(s, holidays, holidayTypes);
               const isWaived = Boolean(match?.skipsAttendance);
+              const isFuture = s.date > todayIso;
               const holColor = match?.holidayType
                 ? HOLIDAY_COLOR_META[match.holidayType.color]
                 : HOLIDAY_COLOR_META.amber;
               const presentCount = attendance.filter(
                 (r) => r.sessionId === s.id && r.status === 'PRESENT',
+              ).length;
+              const excusedCount = attendance.filter(
+                (r) => r.sessionId === s.id && r.status === 'EXCUSED',
               ).length;
 
               return (
@@ -209,6 +214,10 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
                           style={{ backgroundColor: holColor.bg, color: holColor.fg }}
                         >
                           Ngày nghỉ · Không điểm danh
+                        </span>
+                      ) : isFuture ? (
+                        <span className="st-pill p-subtle p-muted">
+                          Sắp tới{excusedCount > 0 ? ` · ${excusedCount} xin phép` : ' · Xin phép trước'}
                         </span>
                       ) : presentCount > 0 ? (
                         <span className="st-pill st-success inline-flex items-center gap-1 tabular-nums">
@@ -243,7 +252,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
-                    {!isWaived && (
+                    {!isWaived && !isFuture && (
                       <button
                         type="button"
                         onClick={(e) => {

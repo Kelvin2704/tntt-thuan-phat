@@ -82,6 +82,7 @@ import type {
   ClassScheduleSession,
   DivisionCode,
   EnrichedImportData,
+  FontScale,
   HolidayEvent,
   HolidayType,
   InfoKey,
@@ -102,6 +103,7 @@ import {
   loadStoredAttendance,
   loadStoredClasses,
   loadStoredDarkTheme,
+  loadStoredFontScale,
   loadStoredHolidayTypes,
   loadStoredHolidays,
   loadStoredLocalAccount,
@@ -110,6 +112,7 @@ import {
   saveStoredAttendance,
   saveStoredClasses,
   saveStoredDarkTheme,
+  saveStoredFontScale,
   saveStoredHolidayTypes,
   saveStoredHolidays,
   saveStoredLocalAccount,
@@ -135,6 +138,7 @@ export function App() {
   const [holidays, setHolidays] = useState<HolidayEvent[]>(() => loadStoredHolidays());
   const [attendance, setAttendance] = useState<AttendanceRecord[]>(() => loadStoredAttendance());
   const [dark, setDark] = useState<boolean>(() => loadStoredDarkTheme());
+  const [fontScale, setFontScale] = useState<FontScale>(() => loadStoredFontScale());
 
   // Google Cloud Auth & Account state
   const [userAccount, setUserAccount] = useState<UserAccountProfile | null>(null);
@@ -156,11 +160,21 @@ export function App() {
   const workspaceRef = useRef({ classes, people, schedules, holidayTypes, holidays, attendance });
   workspaceRef.current = { classes, people, schedules, holidayTypes, holidays, attendance };
 
-  // Navigation stack
+  // Navigation stack & scroll preservation
   const [activeTab, setActiveTab] = useState<AppTab>('home');
   const [viewStack, setViewStack] = useState<ActiveSubView[]>([]);
+  const mainTabScrollRef = useRef<Record<AppTab, number>>({
+    home: 0,
+    classes: 0,
+    students: 0,
+    schedule: 0,
+  });
 
-  // Filters & Search state
+  // Filters, Schedule Calendar & Search state
+  const [scheduleSelectedDate, setScheduleSelectedDate] = useState<string | null>(() =>
+    toIsoDate(new Date()),
+  );
+  const [scheduleWeekAnchor, setScheduleWeekAnchor] = useState<string>(() => toIsoDate(new Date()));
   const [classesDiv, setClassesDiv] = useState<DivisionCode>('ALL');
   const [classesSearch, setClassesSearch] = useState('');
   const [classSearch, setClassSearch] = useState('');
@@ -270,6 +284,12 @@ export function App() {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', dark ? '#140F11' : '#FAF5F0');
   }, [dark]);
+
+  useEffect(() => {
+    saveStoredFontScale(fontScale);
+    document.documentElement.style.fontSize =
+      fontScale === 'sm' ? '14px' : fontScale === 'lg' ? '18px' : '16px';
+  }, [fontScale]);
 
   // Firebase Auth listener + initial Cloud Firestore sync
   useEffect(() => {
@@ -640,27 +660,93 @@ export function App() {
     showToast('Đã đặt lại điểm danh của buổi này.');
   };
 
-  // Navigation stack helpers
+  // Navigation stack helpers with exact tab, date & scroll position restoration
   const currentSubView: SubView = viewStack.length > 0 ? viewStack[viewStack.length - 1] : null;
+  const viewStackRef = useRef(viewStack);
+  viewStackRef.current = viewStack;
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
 
   const selectMainTab = (tab: AppTab) => {
+    if (viewStackRef.current.length === 0) {
+      mainTabScrollRef.current[activeTabRef.current] = window.scrollY;
+    }
     setActiveTab(tab);
     setViewStack([]);
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const pushSubView = useCallback((view: ActiveSubView) => {
+    const currentY = window.scrollY;
     setViewStack((prev) => {
+      if (prev.length === 0) {
+        mainTabScrollRef.current[activeTabRef.current] = currentY;
+        return [{ ...view, scrollY: 0 }];
+      }
       const top = prev[prev.length - 1];
-      if (top && JSON.stringify(top) === JSON.stringify(view)) return prev;
-      return [...prev, view];
+      const sameTarget =
+        top.type === view.type &&
+        (top.type !== 'profile' || (view.type === 'profile' && top.personId === view.personId)) &&
+        (top.type !== 'classDetail' ||
+          (view.type === 'classDetail' && top.classId === view.classId)) &&
+        (top.type !== 'attendanceSession' ||
+          (view.type === 'attendanceSession' &&
+            top.sessionId === view.sessionId &&
+            (top.classId ?? null) === (view.classId ?? null)));
+      if (sameTarget) {
+        if (view.type === 'profile' && view.initialTab && top.type === 'profile') {
+          const next = [...prev];
+          next[next.length - 1] = { ...top, initialTab: view.initialTab };
+          return next;
+        }
+        return prev;
+      }
+      const updatedPrev = [...prev];
+      updatedPrev[updatedPrev.length - 1] = { ...top, scrollY: currentY };
+      return [...updatedPrev, { ...view, scrollY: 0 }];
     });
     if (view.type === 'classDetail') setClassSearch('');
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const popSubView = useCallback(() => {
+    const stack = viewStackRef.current;
+    if (stack.length === 0) return;
+    const targetY =
+      stack.length > 1
+        ? stack[stack.length - 2].scrollY ?? 0
+        : mainTabScrollRef.current[activeTabRef.current] ?? 0;
     setViewStack((prev) => prev.slice(0, -1));
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: targetY, behavior: 'auto' });
+      });
+    });
+  }, []);
+
+  const updateTopSubView = useCallback((patch: Record<string, unknown>) => {
+    setViewStack((prev) => {
+      if (prev.length === 0) return prev;
+      const next = [...prev];
+      next[next.length - 1] = { ...next[next.length - 1], ...patch } as ActiveSubView;
+      return next;
+    });
+  }, []);
+
+  const handleSwitchProfilePerson = useCallback((personId: string, keepTab: ProfileTabKey) => {
+    setViewStack((prev) => {
+      if (prev.length === 0) {
+        return [{ type: 'profile', personId, initialTab: keepTab, scrollY: 0 }];
+      }
+      const next = [...prev];
+      next[next.length - 1] = {
+        type: 'profile',
+        personId,
+        initialTab: keepTab,
+        scrollY: 0,
+      };
+      return next;
+    });
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
@@ -669,8 +755,14 @@ export function App() {
     pushSubView({ type: 'profile', personId: pid, initialTab });
   const openAttendanceSession = (sessionId: string, classId: string | null = null) =>
     pushSubView({ type: 'attendanceSession', sessionId, classId });
-  const openScannerForSession = (sessionId: string, classId: string | null = null) =>
+  const openScannerForSession = (sessionId: string, classId: string | null = null) => {
+    const targetSession = schedules.find((s) => s.id === sessionId);
+    if (targetSession && targetSession.date > toIsoDate(new Date())) {
+      showToast('Buổi trong tương lai chưa mở quét QR — bạn chỉ có thể ghi nhận xin phép trước.');
+      return;
+    }
     setScannerState({ open: true, sessionId, classId });
+  };
   const openStaff = () => pushSubView({ type: 'staff' });
   const openHolidays = () => pushSubView({ type: 'holidays' });
   const openSettings = () => pushSubView({ type: 'settings' });
@@ -1346,28 +1438,33 @@ export function App() {
     session: ClassScheduleSession,
     _activeClassId: string | null,
     list: Person[],
+    isFuture = false,
   ) => {
+    const items: MoreActionItem[] = [];
+    if (!isFuture) {
+      items.push({
+        label: `Đánh dấu tất cả Có mặt (${list.length})`,
+        icon: <Sparkle size={20} />,
+        onClick: () => handleMarkAllPresent(session.id, list),
+      });
+    }
+    items.push(
+      {
+        label: 'Sửa thông tin buổi học',
+        icon: <PencilSimple size={20} />,
+        onClick: () => setSessionFormState({ open: true, existing: session }),
+      },
+      {
+        label: 'Đặt lại điểm danh buổi này',
+        icon: <Trash size={20} />,
+        destructive: true,
+        onClick: () => handleClearSessionAttendance(session.id, list),
+      },
+    );
     setMoreMenuState({
       open: true,
       title: session.title,
-      items: [
-        {
-          label: `Đánh dấu tất cả Có mặt (${list.length})`,
-          icon: <Sparkle size={20} />,
-          onClick: () => handleMarkAllPresent(session.id, list),
-        },
-        {
-          label: 'Sửa thông tin buổi học',
-          icon: <PencilSimple size={20} />,
-          onClick: () => setSessionFormState({ open: true, existing: session }),
-        },
-        {
-          label: 'Đặt lại điểm danh buổi này',
-          icon: <Trash size={20} />,
-          destructive: true,
-          onClick: () => handleClearSessionAttendance(session.id, list),
-        },
-      ],
+      items,
     });
   };
 
@@ -1440,9 +1537,10 @@ export function App() {
           {/* Subviews (edge swipe-right back enabled, bottom navigation hidden) */}
           {currentSubView?.type === 'profile' && activeProfile ? (
             <ProfilePage
-              key={`${activeProfile.id}-${currentSubView.initialTab || 'overview'}`}
+              key={activeProfile.id}
               person={activeProfile}
-              initialTab={currentSubView.initialTab}
+              activeTab={currentSubView.initialTab || 'overview'}
+              onTabChange={(tab) => updateTopSubView({ initialTab: tab })}
               classes={classes}
               people={people}
               schedules={schedules}
@@ -1450,6 +1548,7 @@ export function App() {
               holidayTypes={holidayTypes}
               attendance={attendance}
               onBack={popSubView}
+              onSwitchPerson={handleSwitchProfilePerson}
               onEdit={() =>
                 setPersonFormState({
                   open: true,
@@ -1486,8 +1585,8 @@ export function App() {
               onBack={popSubView}
               onOpenScanner={(cid) => openScannerForSession(activeAttendanceSession.id, cid)}
               onSetStatus={handleSetAttendanceStatus}
-              onOpenMoreMenu={(cid, list) =>
-                openAttendanceSessionMoreMenu(activeAttendanceSession, cid, list)
+              onOpenMoreMenu={(cid, list, isFuture) =>
+                openAttendanceSessionMoreMenu(activeAttendanceSession, cid, list, isFuture)
               }
               onOpenProfile={openProfile}
               onToast={showToast}
@@ -1496,7 +1595,16 @@ export function App() {
             <ClassDetailPage
               key={activeClass.id}
               cls={activeClass}
-              initialTab={currentSubView.initialTab}
+              activeTab={currentSubView.initialTab || 'students'}
+              selectedDate={
+                currentSubView.selectedDate === undefined
+                  ? toIsoDate(new Date())
+                  : currentSubView.selectedDate === 'ALL'
+                    ? null
+                    : currentSubView.selectedDate
+              }
+              onTabChange={(tab) => updateTopSubView({ initialTab: tab })}
+              onSelectedDateChange={(d) => updateTopSubView({ selectedDate: d ?? 'ALL' })}
               people={people}
               schedules={schedules}
               holidays={holidays}
@@ -1512,6 +1620,8 @@ export function App() {
               onOpenScannerForSession={(sid, cid) => openScannerForSession(sid, cid)}
               onOpenMoreMenu={() => openClassDetailMoreMenu(activeClass)}
               onOpenProfile={openProfile}
+              onCopy={handleCopy}
+              onToast={showToast}
             />
           ) : currentSubView?.type === 'staff' ? (
             <StaffPage
@@ -1547,6 +1657,7 @@ export function App() {
           ) : currentSubView?.type === 'settings' ? (
             <SettingsPage
               dark={dark}
+              fontScale={fontScale}
               classCount={classes.length}
               studentCount={studentCount}
               staffCount={staffCount}
@@ -1557,6 +1668,7 @@ export function App() {
               lastSyncedLabel={lastSyncedLabel}
               onBack={popSubView}
               onToggleTheme={() => setDark((d) => !d)}
+              onChangeFontScale={setFontScale}
               onOpenHolidays={openHolidays}
               onLoadDemo={handleLoadDemo}
               onClearAll={handleClearAll}
@@ -1669,6 +1781,10 @@ export function App() {
               holidayTypes={holidayTypes}
               holidays={holidays}
               attendance={attendance}
+              selectedDate={scheduleSelectedDate}
+              weekAnchor={scheduleWeekAnchor}
+              onSelectDate={setScheduleSelectedDate}
+              onChangeWeek={setScheduleWeekAnchor}
               onOpenHolidays={openHolidays}
               onAddSession={() => setSessionFormState({ open: true, existing: null })}
               onEditSession={(s) => setSessionFormState({ open: true, existing: s })}

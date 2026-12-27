@@ -13,18 +13,22 @@ import {
   EyeSlash,
   GraduationCap,
   Info,
+  ListBullets,
   PencilSimple,
   Phone,
   QrCode,
   WarningCircle,
 } from '@phosphor-icons/react';
 import { AssignedStaffSection } from '../components/AssignedStaffSection';
+import { BottomSheet } from '../components/BottomSheet';
+import { InlineQrSvg } from '../components/InlineQrSvg';
 import { DIVISIONS, PERSON_TYPES } from '../data/constants';
 import {
   HOLIDAY_COLOR_META,
   SESSION_TYPE_META,
   findMatchingHolidayForSession,
   formatViDate,
+  toIsoDate,
 } from '../data/scheduleDefaults';
 import type {
   AttendanceRecord,
@@ -63,7 +67,8 @@ function getTextInitials(name?: string): string {
 
 interface ProfilePageProps {
   person: Person;
-  initialTab?: ProfileTabKey;
+  activeTab: ProfileTabKey;
+  onTabChange: (tab: ProfileTabKey) => void;
   classes: ParishClass[];
   people: Person[];
   schedules: ClassScheduleSession[];
@@ -71,6 +76,7 @@ interface ProfilePageProps {
   holidayTypes: HolidayType[];
   attendance: AttendanceRecord[];
   onBack: () => void;
+  onSwitchPerson: (personId: string, keepTab: ProfileTabKey) => void;
   onEdit: () => void;
   onOpenQr: () => void;
   onOpenMoreMenu: () => void;
@@ -92,7 +98,8 @@ const SESSION_FILTERS: Array<{ id: 'ALL' | SessionType; label: string }> = [
 
 export const ProfilePage: React.FC<ProfilePageProps> = ({
   person: p,
-  initialTab = 'overview',
+  activeTab,
+  onTabChange,
   classes,
   people,
   schedules,
@@ -100,6 +107,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   holidayTypes,
   attendance,
   onBack,
+  onSwitchPerson,
   onEdit,
   onOpenQr,
   onOpenMoreMenu,
@@ -110,20 +118,33 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   onOpenInfo,
   onCopy,
 }) => {
-  const [activeTab, setActiveTab] = useState<ProfileTabKey>(initialTab);
   const [attFilter, setAttFilter] = useState<'ALL' | SessionType>('ALL');
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   const [scrolled, setScrolled] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   const div = DIVISIONS[p.division];
   const isStaff = PERSON_TYPES[p.personType].isStaff;
   const cls = classes.find((c) => c.id === p.classId);
   const a = analyzeProfile(p);
   const age = calcAge(p.dob);
+  const todayIso = toIsoDate(new Date());
 
-  useEffect(() => {
-    setActiveTab(isStaff && initialTab === 'attendance' ? 'overview' : initialTab);
-  }, [p.id, initialTab, isStaff]);
+  // Peer list for Prev / Next switching inside the detail page
+  const peerList = useMemo(() => {
+    const base = isStaff
+      ? people.filter((o) => PERSON_TYPES[o.personType].isStaff)
+      : people.filter((o) => !PERSON_TYPES[o.personType].isStaff && o.classId === p.classId);
+    return base.sort(
+      (x, y) =>
+        x.firstName.localeCompare(y.firstName, 'vi') ||
+        x.lastMiddleName.localeCompare(y.lastMiddleName, 'vi'),
+    );
+  }, [people, isStaff, p.classId]);
+
+  const currentIdx = peerList.findIndex((o) => o.id === p.id);
+  const prevPeer = currentIdx > 0 ? peerList[currentIdx - 1] : null;
+  const nextPeer = currentIdx >= 0 && currentIdx < peerList.length - 1 ? peerList[currentIdx + 1] : null;
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 72);
@@ -152,7 +173,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const primaryPhone = isStaff ? p.phone || '' : p.guardians?.phones?.[0] || '';
   const pctBadgeClass = a.pct === 100 ? 'st-success' : a.hasMissingPhone || a.invalidPhone ? 'st-warning' : 'st-info';
 
-  // Synchronized attendance timeline for this person across all sessions (Catechism, Sunday Mass, Weekday Mass, Events)
+  // Synchronized attendance timeline for this person
   const personAttendanceEntries = useMemo(() => {
     const recBySession = new Map<string, AttendanceRecord>();
     attendance.forEach((r) => {
@@ -261,9 +282,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         { id: 'sacraments', label: 'Bí tích & Lớp' },
       ];
 
+  const resolvedTab: ProfileTabKey = isStaff && activeTab === 'attendance' ? 'overview' : activeTab;
+
   return (
     <div className={`div-${p.division} page-enter flex-1 flex flex-col pb-12`}>
-      {/* Scroll-Morphing Header: Top = "Chi tiết hồ sơ" | Scrolled = Avatar + Saint Name + Full Name */}
+      {/* Scroll-Morphing Header */}
       <header
         className="sticky top-0 z-20 px-4 py-2.5 flex items-center justify-between gap-2 backdrop-blur-md"
         style={{
@@ -311,7 +334,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           </div>
         </div>
 
-        {/* Right: Highlighted Primary (Edit) · Secondary (QR) · More */}
+        {/* Right: Highlighted Primary (Edit) · Secondary (QR Sheet) · More */}
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
@@ -343,7 +366,50 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         </div>
       </header>
 
-      <div className="px-4 pt-4 space-y-4">
+      <div className="px-4 pt-4 space-y-3.5">
+        {/* Quick Prev / Next / Switch Student Bar */}
+        {peerList.length > 1 && (
+          <div className="p-surface rounded-full px-2 py-1.5 p-shadow flex items-center justify-between gap-2">
+            <button
+              type="button"
+              disabled={!prevPeer}
+              onClick={() => prevPeer && onSwitchPerson(prevPeer.id, resolvedTab)}
+              className={`btn-ghost px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1 min-w-0 flex-1 justify-start cursor-pointer ${
+                !prevPeer ? 'opacity-35 pointer-events-none' : ''
+              }`}
+              title={prevPeer ? getFullName(prevPeer) : undefined}
+            >
+              <CaretLeft size={15} weight="bold" className="shrink-0" />
+              <span className="clamp-1">{prevPeer ? prevPeer.firstName : 'Đầu DS'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPickerOpen(true)}
+              className="btn-secondary px-3 py-1 text-xs font-bold tabular-nums inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+              title="Đổi nhanh thiếu nhi"
+            >
+              <ListBullets size={14} weight="bold" />
+              <span>
+                {currentIdx + 1}/{peerList.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!nextPeer}
+              onClick={() => nextPeer && onSwitchPerson(nextPeer.id, resolvedTab)}
+              className={`btn-ghost px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1 min-w-0 flex-1 justify-end cursor-pointer ${
+                !nextPeer ? 'opacity-35 pointer-events-none' : ''
+              }`}
+              title={nextPeer ? getFullName(nextPeer) : undefined}
+            >
+              <span className="clamp-1">{nextPeer ? nextPeer.firstName : 'Cuối DS'}</span>
+              <CaretRight size={15} weight="bold" className="shrink-0" />
+            </button>
+          </div>
+        )}
+
         {/* Compact Hero Profile Card */}
         <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3.5">
           <div className="flex items-center gap-3.5">
@@ -409,15 +475,15 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           </div>
         </section>
 
-        {/* Clean Section Tabs (Eliminates long vertical scrolling!) */}
+        {/* Clean Section Tabs (State preserved in viewStack on Back!) */}
         <div className={`grid ${tabs.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} p-1 rounded-full p-subtle`}>
           {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
-              onClick={() => setActiveTab(t.id)}
+              onClick={() => onTabChange(t.id)}
               className={`py-2 px-2 rounded-full text-xs font-semibold transition cursor-pointer clamp-1 ${
-                activeTab === t.id ? 'p-surface p-shadow' : 'p-muted'
+                resolvedTab === t.id ? 'p-surface p-shadow' : 'p-muted'
               }`}
             >
               {t.label}
@@ -425,9 +491,40 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           ))}
         </div>
 
-        {/* TAB 1: OVERVIEW (Identity + Family / Tenure + Notes) */}
-        {activeTab === 'overview' && (
+        {/* TAB 1: OVERVIEW (Inline QR ready to scan + Personal Info + Family + Notes) */}
+        {resolvedTab === 'overview' && (
           <div className="space-y-4">
+            {/* Inline Ready-to-Scan QR Card right on Overview */}
+            <section className="p-surface rounded-[22px] p-4 p-shadow flex items-center gap-4">
+              <InlineQrSvg value={p.userId} size={108} />
+              <div className="min-w-0 flex-1 space-y-2">
+                <div>
+                  <div className="text-xs font-bold uppercase tracking-wider p-muted">
+                    Mã QR điểm danh nhanh
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onCopy(p.userId, `Đã sao chép ${p.userId}`)}
+                    className="mt-1 inline-flex items-center gap-1 font-mono text-sm font-bold hover:underline cursor-pointer"
+                  >
+                    <span className="clamp-1">{p.userId}</span>
+                    <Copy size={14} className="p-muted shrink-0" />
+                  </button>
+                </div>
+                <p className="text-xs p-muted leading-relaxed clamp-2">
+                  Đưa mã này trước camera để điểm danh ngay hoặc bấm xem thẻ để tải in.
+                </p>
+                <button
+                  type="button"
+                  onClick={onOpenQr}
+                  className="btn-secondary px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <QrCode size={15} weight="bold" />
+                  <span>Xem &amp; Tải thẻ QR</span>
+                </button>
+              </div>
+            </section>
+
             <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3 text-sm">
               <h2 className="text-[15px] font-bold">Thông tin cá nhân</h2>
               <div className="grid grid-cols-2 gap-y-3 gap-x-4">
@@ -601,10 +698,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           </div>
         )}
 
-        {/* TAB 2: SYNCHRONIZED ATTENDANCE HISTORY (Catechism, Sunday Mass, Weekday Mass, Events) */}
-        {activeTab === 'attendance' && !isStaff && (
+        {/* TAB 2: SYNCHRONIZED ATTENDANCE HISTORY */}
+        {resolvedTab === 'attendance' && !isStaff && (
           <div className="space-y-3.5">
-            {/* Summary KPI Card */}
             <section className="p-surface rounded-[22px] p-4 p-shadow grid grid-cols-3 text-center">
               <div className="py-0.5">
                 <div className="text-lg font-bold tabular-nums" style={{ color: 'var(--p-success)' }}>
@@ -632,7 +728,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               </div>
             </section>
 
-            {/* Category Filter Chips */}
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               {SESSION_FILTERS.map((f) => (
                 <button
@@ -646,7 +741,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               ))}
             </div>
 
-            {/* Synchronized Per-Day Attendance List */}
             <section className="p-surface rounded-[22px] overflow-hidden p-shadow">
               <div
                 className="px-4 py-2.5 flex items-center justify-between text-xs font-bold p-muted"
@@ -665,6 +759,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   {visibleAttEntries.map(({ session, record, holidayMatch }) => {
                     const typeMeta = SESSION_TYPE_META[session.sessionType];
                     const isWaived = Boolean(holidayMatch?.skipsAttendance);
+                    const isFuture = session.date > todayIso;
                     const holColor = holidayMatch?.holidayType
                       ? HOLIDAY_COLOR_META[holidayMatch.holidayType.color]
                       : HOLIDAY_COLOR_META.amber;
@@ -679,6 +774,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className={`st-pill ${typeMeta.badgeClass}`}>{typeMeta.label}</span>
+                            {isFuture && !isWaived && (
+                              <span className="st-pill p-subtle p-muted">Sắp tới</span>
+                            )}
                           </div>
                           <div className="text-[15px] font-semibold leading-snug clamp-1">
                             {session.title}
@@ -713,7 +811,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                               {recMeta.shortLabel}
                             </span>
                           ) : (
-                            <span className="st-pill p-subtle p-muted">Chưa ĐD</span>
+                            <span className="st-pill p-subtle p-muted">
+                              {isFuture ? 'Xin phép' : 'Chưa ĐD'}
+                            </span>
                           )}
                           <CaretRight size={15} className="p-muted" />
                         </div>
@@ -727,7 +827,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         )}
 
         {/* TAB 3: SACRAMENTS & CLASS HISTORY / ASSIGNED CLASSES */}
-        {activeTab === 'sacraments' && (
+        {resolvedTab === 'sacraments' && (
           <div className="space-y-4">
             <section className="p-surface rounded-[22px] p-4 p-shadow">
               <h2 className="text-[15px] font-bold mb-1">Hành trình Bí tích</h2>
@@ -841,6 +941,54 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           </div>
         )}
       </div>
+
+      {/* Quick Peer Switcher Bottom Sheet */}
+      <BottomSheet
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        title={isStaff ? 'Chuyển nhanh nhân sự' : `Đổi thiếu nhi · ${cls?.name || 'Danh sách'}`}
+        footer={
+          <button
+            type="button"
+            onClick={() => setPickerOpen(false)}
+            className="btn-ghost w-full py-2.5 text-sm font-semibold cursor-pointer"
+          >
+            Đóng
+          </button>
+        }
+      >
+        <div className="p-divider max-h-72 overflow-y-auto">
+          {peerList.map((peer, idx) => {
+            const isCur = peer.id === p.id;
+            return (
+              <button
+                key={peer.id}
+                type="button"
+                onClick={() => {
+                  setPickerOpen(false);
+                  if (!isCur) onSwitchPerson(peer.id, resolvedTab);
+                }}
+                className={`div-${peer.division} list-row w-full py-2.5 px-2 flex items-center justify-between gap-2.5 text-left cursor-pointer`}
+                style={isCur ? { background: 'var(--p-brand-soft)', borderRadius: 14 } : undefined}
+              >
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <span className="w-5 text-right font-mono text-xs p-muted tabular-nums shrink-0">
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
+                  <div className="w-8 h-8 rounded-full d-avatar flex items-center justify-center font-bold text-xs shrink-0">
+                    {getInitials(peer)}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs p-muted leading-tight clamp-1">{peer.saintName || '—'}</div>
+                    <div className="text-sm font-semibold clamp-1">{getFullName(peer)}</div>
+                  </div>
+                </div>
+                {isCur && <Check size={16} weight="bold" style={{ color: 'var(--p-brand-text)' }} className="shrink-0" />}
+              </button>
+            );
+          })}
+        </div>
+      </BottomSheet>
     </div>
   );
 };

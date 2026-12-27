@@ -101,7 +101,7 @@ body {
 .div-AU_NHI       { --d-pri: #16A34A; --d-on-pri: #FFFFFF; --d-soft: #DCFCE7; --d-fg: #166534; --d-badge-bg: #FFFFFF; --d-badge-fg: #166534; }
 .div-THIEU_NHI    { --d-pri: #2563EB; --d-on-pri: #FFFFFF; --d-soft: #DBEAFE; --d-fg: #1E40AF; --d-badge-bg: #FFFFFF; --d-badge-fg: #1E40AF; }
 .div-NGHIA_SI     { --d-pri: #EAB308; --d-on-pri: #1F171A; --d-soft: #FEF3C7; --d-fg: #854D0E; --d-badge-bg: #261B1D; --d-badge-fg: #FFFFFF; }
-.div-HIEP_SI      { --d-pri: #78350F; --d-on-pri: #FFFFFF; --d-soft: #F3E4D4; --d-fg: #6B300E; --d-badge-bg: #FFFFFF; --d-badge-fg: #6B300E; }
+.div-HIEP_SI      { --d-pri: #692C0C; --d-on-pri: #FFFFFF; --d-soft: #DFC3A8; --d-fg: #4E2008; --d-badge-bg: #FFFFFF; --d-badge-fg: #5C260A; }
 .div-HUYNH_TRUONG { --d-pri: #DC2626; --d-on-pri: #FFFFFF; --d-soft: #FEE2E2; --d-fg: #991B1B; --d-badge-bg: #FFFFFF; --d-badge-fg: #991B1B; }
 .div-CLERGY       { --d-pri: #2B1A1E; --d-on-pri: #FFFFFF; --d-soft: #E9E2E0; --d-fg: #261B1D; --d-badge-bg: #FFFFFF; --d-badge-fg: #261B1D; }
 
@@ -110,7 +110,7 @@ body {
 #app-shell.theme-dark .div-AU_NHI       { --d-soft: rgba(22, 163, 74, 0.24);  --d-fg: #86EFAC; }
 #app-shell.theme-dark .div-THIEU_NHI    { --d-soft: rgba(37, 99, 235, 0.26);  --d-fg: #93C5FD; }
 #app-shell.theme-dark .div-NGHIA_SI     { --d-soft: rgba(234, 179, 8, 0.24);  --d-fg: #FDE047; }
-#app-shell.theme-dark .div-HIEP_SI      { --d-soft: rgba(146, 64, 14, 0.30);  --d-fg: #FCD34D; }
+#app-shell.theme-dark .div-HIEP_SI      { --d-pri: #A14F1C; --d-on-pri: #FFFFFF; --d-soft: rgba(168, 85, 28, 0.44); --d-fg: #FDE68A; }
 #app-shell.theme-dark .div-HUYNH_TRUONG { --d-soft: rgba(220, 38, 38, 0.26);  --d-fg: #FCA5A5; }
 #app-shell.theme-dark .div-CLERGY       { --d-pri: #3D2D31; --d-on-pri: #FAF5F0; --d-soft: rgba(250, 245, 240, 0.14); --d-fg: #EFE7E9; --d-badge-bg: #FAF5F0; --d-badge-fg: #1F171A; }
 

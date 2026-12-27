@@ -5,6 +5,7 @@ import {
   CaretLeft,
   CaretRight,
   Clock,
+  Copy,
   DotsThree,
   DownloadSimple,
   MagnifyingGlass,
@@ -12,12 +13,15 @@ import {
   QrCode,
 } from '@phosphor-icons/react';
 import { AssignedStaffSection } from '../components/AssignedStaffSection';
+import { InlineQrSvg } from '../components/InlineQrSvg';
+import { WeeklyCalendarStrip } from '../components/WeeklyCalendarStrip';
 import { DIVISIONS, GRADES, PERSON_TYPES } from '../data/constants';
 import {
   HOLIDAY_COLOR_META,
   SESSION_TYPE_META,
   findMatchingHolidayForSession,
   formatViDate,
+  toIsoDate,
 } from '../data/scheduleDefaults';
 import type {
   AttendanceRecord,
@@ -28,7 +32,6 @@ import type {
   ParishClass,
   Person,
   ProfileTabKey,
-  SessionType,
 } from '../types/parish';
 import { doesSessionApplyToClass } from '../utils/attendanceUtils';
 import {
@@ -37,10 +40,14 @@ import {
   getInitials,
   normalizeVi,
 } from '../utils/formatters';
+import { downloadClassQrCardPng } from '../utils/qrCardExporter';
 
 interface ClassDetailPageProps {
   cls: ParishClass;
-  initialTab?: ClassDetailTabKey;
+  activeTab: ClassDetailTabKey;
+  selectedDate: string | null;
+  onTabChange: (tab: ClassDetailTabKey) => void;
+  onSelectedDateChange: (isoDate: string | null) => void;
   people: Person[];
   schedules: ClassScheduleSession[];
   holidays: HolidayEvent[];
@@ -56,19 +63,16 @@ interface ClassDetailPageProps {
   onOpenScannerForSession: (sessionId: string, classId: string) => void;
   onOpenMoreMenu: () => void;
   onOpenProfile: (personId: string, initialTab?: ProfileTabKey) => void;
+  onCopy: (text: string, msg: string) => void;
+  onToast: (msg: string) => void;
 }
-
-const SESSION_FILTERS: Array<{ id: 'ALL' | SessionType; label: string }> = [
-  { id: 'ALL', label: 'Tất cả' },
-  { id: 'CATECHISM', label: 'Giáo lý' },
-  { id: 'SUNDAY_MASS', label: 'Lễ CN' },
-  { id: 'WEEKDAY_MASS', label: 'Lễ tuần' },
-  { id: 'EVENT', label: 'Sinh hoạt' },
-];
 
 export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
   cls,
-  initialTab = 'students',
+  activeTab,
+  selectedDate,
+  onTabChange,
+  onSelectedDateChange,
   people,
   schedules,
   holidays,
@@ -84,14 +88,16 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
   onOpenScannerForSession,
   onOpenMoreMenu,
   onOpenProfile,
+  onCopy,
+  onToast,
 }) => {
-  const [activeTab, setActiveTab] = useState<ClassDetailTabKey>(initialTab);
-  const [sessionFilter, setSessionFilter] = useState<'ALL' | SessionType>('ALL');
+  const todayIso = toIsoDate(new Date());
+  const [weekAnchor, setWeekAnchor] = useState<string>(selectedDate || todayIso);
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
-    setActiveTab(initialTab);
-  }, [cls.id, initialTab]);
+    if (selectedDate) setWeekAnchor(selectedDate);
+  }, [selectedDate]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 72);
@@ -133,18 +139,39 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
   const girls = allClassStudents.length - boys;
   const complete = allClassStudents.filter((s) => analyzeProfile(s).pct === 100).length;
 
-  // Sessions applicable to this class
-  const classSessions = useMemo(() => {
-    return schedules
-      .filter((s) => doesSessionApplyToClass(s, cls.id))
-      .filter((s) => sessionFilter === 'ALL' || s.sessionType === sessionFilter)
-      .sort((a, b) => b.date.localeCompare(a.date) || b.startTime.localeCompare(a.startTime));
-  }, [schedules, cls.id, sessionFilter]);
-
-  const totalClassSessions = useMemo(
-    () => schedules.filter((s) => doesSessionApplyToClass(s, cls.id)).length,
+  // All sessions applicable to this class
+  const allClassSessions = useMemo(
+    () =>
+      schedules
+        .filter((s) => doesSessionApplyToClass(s, cls.id))
+        .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime)),
     [schedules, cls.id],
   );
+
+  const sessionDateSet = useMemo(() => new Set(allClassSessions.map((s) => s.date)), [allClassSessions]);
+
+  const holidayDateSet = useMemo(() => {
+    const set = new Set<string>();
+    holidays.forEach((h) => {
+      if (h.scope === 'CLASSES' && h.classIds.length > 0 && !h.classIds.includes(cls.id)) return;
+      const start = new Date(`${h.startDate}T00:00:00`);
+      const end = new Date(`${h.endDate}T00:00:00`);
+      for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+        set.add(toIsoDate(d));
+      }
+    });
+    return set;
+  }, [holidays, cls.id]);
+
+  // Sessions shown for the chosen calendar day (or all if selectedDate === null)
+  const visibleSessions = useMemo(() => {
+    if (!selectedDate) {
+      return [...allClassSessions].sort((a, b) => b.date.localeCompare(a.date) || b.startTime.localeCompare(a.startTime));
+    }
+    return allClassSessions.filter((s) => s.date === selectedDate);
+  }, [allClassSessions, selectedDate]);
+
+  const classQrCode = `CLS:${cls.id}`;
 
   return (
     <div className={`div-${cls.division} page-enter flex-1 flex flex-col`}>
@@ -194,7 +221,7 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
           </div>
         </div>
 
-        {/* Right: Highlighted Primary (+ Plus only!) · Secondary (Download) · More */}
+        {/* Right: Highlighted Primary (+ Plus only) · Secondary (Download) · More */}
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
@@ -267,19 +294,19 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
           </div>
         </section>
 
-        {/* 3 Clean Content Tabs: Thiếu nhi · Điểm danh · Thông tin */}
+        {/* 3 Clean Content Tabs (State preserved in viewStack on Back!) */}
         <div className="grid grid-cols-3 p-1 rounded-full p-subtle">
           {(
             [
               { id: 'students', label: `Thiếu nhi (${allClassStudents.length})` },
-              { id: 'attendance', label: `Điểm danh (${totalClassSessions})` },
+              { id: 'attendance', label: `Điểm danh (${allClassSessions.length})` },
               { id: 'info', label: 'Thông tin' },
             ] as const
           ).map((t) => (
             <button
               key={t.id}
               type="button"
-              onClick={() => setActiveTab(t.id)}
+              onClick={() => onTabChange(t.id)}
               className={`py-2 px-2 rounded-full text-xs font-semibold transition cursor-pointer clamp-1 ${
                 activeTab === t.id ? 'p-surface p-shadow' : 'p-muted'
               }`}
@@ -366,48 +393,66 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
         </>
       )}
 
-      {/* TAB 2: ATTENDANCE HISTORY & QR CHECK-IN BY SESSION */}
+      {/* TAB 2: WEEKLY 7-DAY CALENDAR + ATTENDANCE CATEGORIES */}
       {activeTab === 'attendance' && (
         <>
-          <div className="px-4 pb-3 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {SESSION_FILTERS.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setSessionFilter(f.id)}
-                className={`drill-chip shrink-0 ${sessionFilter === f.id ? 'is-active' : ''}`}
-              >
-                <span>{f.label}</span>
-              </button>
-            ))}
+          <div className="px-4 pb-3">
+            <WeeklyCalendarStrip
+              selectedDate={selectedDate}
+              weekAnchor={weekAnchor}
+              sessionDates={sessionDateSet}
+              holidayDates={holidayDateSet}
+              onSelectDate={onSelectedDateChange}
+              onChangeWeek={setWeekAnchor}
+            />
           </div>
 
           <div className="flex-1 p-surface pb-12" style={{ borderTop: '1px solid var(--p-divider)' }}>
             <div className="class-hdr px-4 py-2 flex items-center justify-between text-xs font-bold">
-              <span>Các ngày điểm danh</span>
-              <span className="tabular-nums">{classSessions.length} buổi</span>
+              <span className="clamp-1">
+                {selectedDate
+                  ? `Hạng mục điểm danh · ${formatViDate(selectedDate)}`
+                  : 'Tất cả buổi điểm danh'}
+              </span>
+              <span className="tabular-nums shrink-0">{visibleSessions.length} mục</span>
             </div>
 
-            {classSessions.length === 0 ? (
-              <div className="py-12 px-4 text-center space-y-3">
-                <div className="text-base font-semibold">Chưa có buổi học / điểm danh nào</div>
-                <p className="text-sm p-muted clamp-2 max-w-xs mx-auto">
-                  Tạo buổi học Giáo lý, Thánh lễ CN, lễ Thứ Năm hoặc sinh hoạt để bắt đầu quét QR điểm danh.
+            {visibleSessions.length === 0 ? (
+              <div className="py-10 px-4 text-center space-y-3">
+                <div className="text-sm font-semibold">
+                  {selectedDate
+                    ? `Không có lịch điểm danh ngày ${formatViDate(selectedDate)}`
+                    : 'Chưa có buổi học / điểm danh nào'}
+                </div>
+                <p className="text-xs p-muted clamp-2 max-w-xs mx-auto">
+                  Chọn ngày có chấm màu trên lịch tuần hoặc tạo mới buổi Giáo lý / Thánh lễ / Sinh hoạt.
                 </p>
-                <button
-                  type="button"
-                  onClick={onAddSession}
-                  className="btn-primary px-5 py-2.5 text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Plus size={16} weight="bold" /> Tạo buổi điểm danh
-                </button>
+                <div className="flex items-center justify-center gap-2">
+                  {selectedDate && allClassSessions.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => onSelectedDateChange(null)}
+                      className="btn-secondary px-4 py-2 text-xs font-semibold cursor-pointer"
+                    >
+                      Xem tất cả buổi
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onAddSession}
+                    className="btn-primary px-4 py-2 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus size={15} weight="bold" /> Tạo buổi mới
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="p-divider">
-                {classSessions.map((s) => {
+                {visibleSessions.map((s) => {
                   const typeMeta = SESSION_TYPE_META[s.sessionType];
                   const match = findMatchingHolidayForSession(s, holidays, holidayTypes);
                   const isWaived = Boolean(match?.skipsAttendance);
+                  const isFuture = s.date > todayIso;
                   const holColor = match?.holidayType
                     ? HOLIDAY_COLOR_META[match.holidayType.color]
                     : HOLIDAY_COLOR_META.amber;
@@ -435,6 +480,10 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
                             >
                               <CalendarSlash size={12} /> Ngày nghỉ · Miễn ĐD
                             </span>
+                          ) : isFuture ? (
+                            <span className="st-pill p-subtle p-muted">
+                              Sắp tới{excused > 0 ? ` · ${excused} xin phép` : ' · Xin phép trước'}
+                            </span>
                           ) : sessionRecs.length > 0 ? (
                             <span className="st-pill st-success inline-flex items-center gap-1 tabular-nums">
                               <CalendarCheck size={12} weight="bold" /> {present}/{allClassStudents.length} có mặt
@@ -455,7 +504,7 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
                           </span>
                         </div>
 
-                        {!isWaived && (excused > 0 || absent > 0) && (
+                        {!isWaived && !isFuture && (excused > 0 || absent > 0) && (
                           <div className="text-xs p-muted tabular-nums">
                             {excused > 0 ? `Có phép: ${excused}` : ''}
                             {excused > 0 && absent > 0 ? ' · ' : ''}
@@ -465,7 +514,7 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0">
-                        {!isWaived && (
+                        {!isWaived && !isFuture && (
                           <button
                             type="button"
                             onClick={(e) => {
@@ -490,9 +539,43 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
         </>
       )}
 
-      {/* TAB 3: CLASS INFO & ASSIGNED CATECHISTS */}
+      {/* TAB 3: CLASS INFO, CLASS QR CODE & ASSIGNED CATECHISTS */}
       {activeTab === 'info' && (
         <div className="px-4 pb-12 space-y-4">
+          {/* Class QR Code Card */}
+          <section className="p-surface rounded-[22px] p-4 p-shadow flex items-center gap-4">
+            <InlineQrSvg value={classQrCode} size={108} />
+            <div className="min-w-0 flex-1 space-y-2">
+              <div>
+                <div className="text-xs font-bold uppercase tracking-wider p-muted">Mã QR lớp học</div>
+                <button
+                  type="button"
+                  onClick={() => onCopy(classQrCode, `Đã sao chép mã lớp ${classQrCode}`)}
+                  className="mt-1 inline-flex items-center gap-1 font-mono text-sm font-bold hover:underline cursor-pointer"
+                >
+                  <span className="clamp-1">{classQrCode}</span>
+                  <Copy size={14} className="p-muted shrink-0" />
+                </button>
+              </div>
+              <p className="text-xs p-muted leading-relaxed clamp-2">
+                Mã QR định danh riêng cho lớp {cls.name} — in dán cửa phòng hoặc sổ điểm danh.
+              </p>
+              <button
+                type="button"
+                onClick={async () => {
+                  const ok = await downloadClassQrCardPng(cls, allClassStudents.length);
+                  onToast(
+                    ok ? `Đã tải mã QR lớp ${cls.name} (.png)!` : 'Không thể tải ảnh mã QR lớp.',
+                  );
+                }}
+                className="btn-secondary px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <DownloadSimple size={15} weight="bold" />
+                <span>Tải mã QR lớp (.png)</span>
+              </button>
+            </div>
+          </section>
+
           <section className="p-surface rounded-[22px] p-4 p-shadow space-y-2 text-sm">
             <h2 className="text-[15px] font-bold">Thông tin lớp học</h2>
             <div className="p-divider">

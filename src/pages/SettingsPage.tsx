@@ -14,10 +14,11 @@ import {
   Trash,
 } from '@phosphor-icons/react';
 import { BrandLogo } from '../components/BrandLogo';
-import type { UserAccountProfile } from '../types/parish';
+import type { FontScale, UserAccountProfile } from '../types/parish';
 
 interface SettingsPageProps {
   dark: boolean;
+  fontScale: FontScale;
   classCount: number;
   studentCount: number;
   staffCount: number;
@@ -28,6 +29,7 @@ interface SettingsPageProps {
   lastSyncedLabel: string | null;
   onBack: () => void;
   onToggleTheme: () => void;
+  onChangeFontScale: (scale: FontScale) => void;
   onOpenHolidays: () => void;
   onLoadDemo: () => void;
   onClearAll: () => void;
@@ -38,6 +40,7 @@ interface SettingsPageProps {
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({
   dark,
+  fontScale,
   classCount,
   studentCount,
   staffCount,
@@ -48,6 +51,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   lastSyncedLabel,
   onBack,
   onToggleTheme,
+  onChangeFontScale,
   onOpenHolidays,
   onLoadDemo,
   onClearAll,
@@ -217,6 +221,47 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
             <span className="st-pill st-info shrink-0">{dark ? 'Tối' : 'Sáng'}</span>
           </button>
+
+          {/* Apple-style Font Size (Cỡ chữ) Control */}
+          <div className="pt-3.5 pb-1 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[15px] font-semibold">Cỡ chữ hiển thị</div>
+              <span className="st-pill st-info shrink-0">
+                {fontScale === 'sm' ? 'Nhỏ' : fontScale === 'lg' ? 'Lớn' : 'Vừa'}
+              </span>
+            </div>
+
+            <div className="rounded-2xl p-3 p-subtle text-center">
+              <p className="text-sm leading-relaxed">
+                Đoàn TNTT Thuận Phát · Kéo chọn cỡ chữ phù hợp để đọc thoải mái trên điện thoại.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-3 p-1 rounded-full p-subtle gap-1">
+              {(
+                [
+                  { id: 'sm', label: 'Nhỏ', sampleSize: 13 },
+                  { id: 'md', label: 'Vừa', sampleSize: 16 },
+                  { id: 'lg', label: 'Lớn', sampleSize: 20 },
+                ] as const
+              ).map((opt) => {
+                const active = fontScale === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onChangeFontScale(opt.id)}
+                    className={`py-2 px-2 rounded-full flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                      active ? 'p-surface p-shadow font-bold' : 'p-muted font-semibold'
+                    }`}
+                  >
+                    <span style={{ fontSize: opt.sampleSize, lineHeight: 1 }}>A</span>
+                    <span className="text-xs">{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </section>
 
         {/* Section 4: About Xứ Đoàn */}

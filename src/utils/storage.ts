@@ -111,3 +111,23 @@ export function saveStoredDarkTheme(dark: boolean): void {
     // ignore
   }
 }
+
+const STORAGE_FONT_SCALE_KEY = 'tntt_tp_font_scale_v1';
+
+export function loadStoredFontScale(): 'sm' | 'md' | 'lg' {
+  try {
+    const saved = localStorage.getItem(STORAGE_FONT_SCALE_KEY);
+    if (saved === 'sm' || saved === 'md' || saved === 'lg') return saved;
+  } catch {
+    // ignore
+  }
+  return 'md';
+}
+
+export function saveStoredFontScale(scale: 'sm' | 'md' | 'lg'): void {
+  try {
+    localStorage.setItem(STORAGE_FONT_SCALE_KEY, scale);
+  } catch {
+    // ignore
+  }
+}

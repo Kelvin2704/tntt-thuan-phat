@@ -19,20 +19,22 @@ export type StaffTabKey = 'ALL' | 'PRIEST' | 'RELIGIOUS_SISTER' | 'SEMINARIAN' |
 
 export type AppTab = 'home' | 'classes' | 'students' | 'schedule';
 
+export type FontScale = 'sm' | 'md' | 'lg';
+
 export type ProfileTabKey = 'overview' | 'attendance' | 'sacraments';
 export type ClassDetailTabKey = 'students' | 'attendance' | 'info';
 
 export type SubView =
   | null
-  | { type: 'classDetail'; classId: string; initialTab?: ClassDetailTabKey }
-  | { type: 'profile'; personId: string; initialTab?: ProfileTabKey }
-  | { type: 'attendanceSession'; sessionId: string; classId?: string | null }
-  | { type: 'staff' }
-  | { type: 'holidays' }
-  | { type: 'settings' }
-  | { type: 'account' }
-  | { type: 'accountProfile' }
-  | { type: 'accountClasses' };
+  | { type: 'classDetail'; classId: string; initialTab?: ClassDetailTabKey; selectedDate?: string; scrollY?: number }
+  | { type: 'profile'; personId: string; initialTab?: ProfileTabKey; scrollY?: number }
+  | { type: 'attendanceSession'; sessionId: string; classId?: string | null; scrollY?: number }
+  | { type: 'staff'; scrollY?: number }
+  | { type: 'holidays'; scrollY?: number }
+  | { type: 'settings'; scrollY?: number }
+  | { type: 'account'; scrollY?: number }
+  | { type: 'accountProfile'; scrollY?: number }
+  | { type: 'accountClasses'; scrollY?: number };
 
 export type StudentSort = 'NAME_ASC' | 'COMPLETENESS_ASC';
 

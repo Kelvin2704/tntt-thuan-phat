@@ -423,3 +423,119 @@ export async function downloadBatchQrCardsPng(
   }
   return images;
 }
+
+/**
+ * Generates and downloads a clean Class Identification QR Card PNG (for classroom door / attendance binder).
+ */
+export async function downloadClassQrCardPng(
+  cls: ParishClass,
+  studentCount: number,
+): Promise<boolean> {
+  const logo = await loadBrandLogo();
+  const W = 720;
+  const H = 980;
+  const pal = CARD_PALETTES[cls.division] || CARD_PALETTES.ALL;
+  const divMeta = DIVISIONS[cls.division];
+  const qrValue = `CLS:${cls.id}`;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return false;
+
+  drawRoundedRect(ctx, 0, 0, W, H, 42);
+  ctx.fillStyle = pal.softBg;
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = pal.border;
+  ctx.stroke();
+
+  ctx.save();
+  drawRoundedRect(ctx, 2, 2, W - 4, H - 4, 40);
+  ctx.clip();
+
+  ctx.fillStyle = pal.accent;
+  ctx.fillRect(0, 0, W, 18);
+
+  if (logo) {
+    try {
+      ctx.drawImage(logo, 48, 58, 78, 78);
+    } catch {
+      // ignore
+    }
+  }
+  ctx.fillStyle = '#261B1D';
+  ctx.font = '700 24px "Google Sans", "Plus Jakarta Sans", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('ĐOÀN TNTT THUẬN PHÁT', 142, 92);
+  ctx.fillStyle = '#756266';
+  ctx.font = '600 18px "Google Sans", "Plus Jakarta Sans", sans-serif';
+  ctx.fillText('MÃ QR LỚP HỌC · NIÊN KHÓA 2026–2027', 142, 122);
+
+  // Division Pill
+  ctx.textAlign = 'center';
+  const pillLabel = `${divMeta.shortName} · ${studentCount} thiếu nhi`;
+  ctx.font = '700 22px "Google Sans", "Plus Jakarta Sans", sans-serif';
+  const pillW = Math.min(W - 96, ctx.measureText(pillLabel).width + 54);
+  drawRoundedRect(ctx, (W - pillW) / 2, 174, pillW, 46, 23);
+  ctx.fillStyle = pal.pillBg;
+  ctx.fill();
+  ctx.fillStyle = pal.pillFg;
+  ctx.fillText(fitEllipsis(ctx, pillLabel, pillW - 32), W / 2, 205);
+
+  // Class Name & Room
+  ctx.fillStyle = '#261B1D';
+  ctx.font = '700 44px "Google Sans", "Plus Jakarta Sans", sans-serif';
+  ctx.fillText(fitEllipsis(ctx, cls.name, W - 80), W / 2, 280);
+
+  ctx.fillStyle = '#756266';
+  ctx.font = '500 22px "Google Sans", "Plus Jakarta Sans", sans-serif';
+  ctx.fillText(fitEllipsis(ctx, cls.room ? `Phòng: ${cls.room}` : 'Nhà Mục Vụ Giáo Xứ', W - 96), W / 2, 322);
+
+  // QR Box
+  const qrBox = 430;
+  const qrX = (W - qrBox) / 2;
+  const qrY = 362;
+  drawRoundedRect(ctx, qrX, qrY, qrBox, qrBox, 32);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = pal.border;
+  ctx.stroke();
+
+  const matrix = buildQrMatrix(qrValue);
+  const n = matrix.length;
+  const qrPad = 36;
+  const cellSize = (qrBox - qrPad * 2) / n;
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (matrix[r][c] !== 1) continue;
+      const isFinder = (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
+      ctx.fillStyle = isFinder ? pal.accent : '#1F171A';
+      ctx.fillRect(qrX + qrPad + c * cellSize, qrY + qrPad + r * cellSize, Math.ceil(cellSize), Math.ceil(cellSize));
+    }
+  }
+
+  // Class Code Pill
+  ctx.font = '700 24px ui-monospace, SFMono-Regular, Menlo, monospace';
+  const idW = ctx.measureText(qrValue).width + 44;
+  drawRoundedRect(ctx, (W - idW) / 2, 822, idW, 44, 22);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = pal.border;
+  ctx.stroke();
+  ctx.fillStyle = '#261B1D';
+  ctx.fillText(qrValue, W / 2, 852);
+
+  ctx.fillStyle = '#756266';
+  ctx.font = '500 19px "Google Sans", "Plus Jakarta Sans", sans-serif';
+  ctx.fillText('Quét mã để mở nhanh danh sách & điểm danh lớp học', W / 2, 912);
+  ctx.restore();
+
+  const blob = await canvasToBlob(canvas);
+  if (!blob) return false;
+  triggerBlobDownload(blob, `Ma_QR_Lop_${sanitizeFilename(cls.name)}.png`);
+  return true;
+}

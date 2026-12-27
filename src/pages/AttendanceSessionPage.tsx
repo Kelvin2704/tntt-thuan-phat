@@ -6,6 +6,7 @@ import {
   Clock,
   DotsThree,
   DownloadSimple,
+  Info,
   MagnifyingGlass,
   QrCode,
 } from '@phosphor-icons/react';
@@ -14,6 +15,7 @@ import {
   SESSION_TYPE_META,
   findMatchingHolidayForSession,
   formatViDate,
+  toIsoDate,
 } from '../data/scheduleDefaults';
 import type {
   AttendanceRecord,
@@ -47,7 +49,7 @@ interface AttendanceSessionPageProps {
     person: Person,
     status: AttendanceStatus | null,
   ) => void;
-  onOpenMoreMenu: (activeClassId: string | null, students: Person[]) => void;
+  onOpenMoreMenu: (activeClassId: string | null, students: Person[], isFuture: boolean) => void;
   onOpenProfile: (personId: string, initialTab?: ProfileTabKey) => void;
   onToast: (msg: string) => void;
 }
@@ -86,6 +88,10 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
+
+  const todayIso = toIsoDate(new Date());
+  const isFuture = session.date > todayIso;
+  const isPast = session.date < todayIso;
 
   const activeClassId = lockedClassId || (selectedClassId === 'ALL' ? null : selectedClassId);
   const activeClass = activeClassId ? classes.find((c) => c.id === activeClassId) ?? null : null;
@@ -148,9 +154,20 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
     });
   }, [students, recMap, statusFilter, q, classes]);
 
-  const handleCycleStatus = (e: React.MouseEvent, person: Person) => {
+  // Future dates only allow pre-registering EXCUSED (Xin phép trước); Today & Past allow full cycle!
+  const handleToggleStatus = (e: React.MouseEvent, person: Person) => {
     e.stopPropagation();
     const cur = recMap.get(person.id)?.status ?? null;
+    if (isFuture) {
+      const next: AttendanceStatus | null = cur === 'EXCUSED' ? null : 'EXCUSED';
+      onSetStatus(session.id, person, next);
+      onToast(
+        next === 'EXCUSED'
+          ? `Đã ghi nhận xin phép trước cho ${person.firstName}.`
+          : `Đã hủy xin phép trước cho ${person.firstName}.`,
+      );
+      return;
+    }
     const idx = STATUS_CYCLE.indexOf(cur);
     const next = STATUS_CYCLE[(idx + 1) % STATUS_CYCLE.length];
     onSetStatus(session.id, person, next);
@@ -206,29 +223,31 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
           </div>
         </div>
 
-        {/* Right: Highlighted Primary (Scan QR) · Secondary (Download CSV) · More */}
+        {/* Right: Primary (QR when not future & not waived) · Download CSV · More */}
         <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={() => onOpenScanner(activeClassId)}
-            className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
-            title="Quét mã QR điểm danh"
-            aria-label="Quét mã QR điểm danh"
-          >
-            <QrCode size={20} weight="bold" />
-          </button>
+          {!isFuture && !isWaived && (
+            <button
+              type="button"
+              onClick={() => onOpenScanner(activeClassId)}
+              className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
+              title="Quét mã QR điểm danh"
+              aria-label="Quét mã QR điểm danh"
+            >
+              <QrCode size={20} weight="bold" />
+            </button>
+          )}
           <button
             type="button"
             onClick={handleExportCsv}
-            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+            className={`${isFuture || isWaived ? 'header-btn-primary' : 'btn-ghost'} w-9 h-9 flex items-center justify-center cursor-pointer`}
             title="Tải xuống dữ liệu điểm danh (.csv)"
             aria-label="Tải xuống điểm danh"
           >
-            <DownloadSimple size={20} />
+            <DownloadSimple size={20} weight={isFuture || isWaived ? 'bold' : 'regular'} />
           </button>
           <button
             type="button"
-            onClick={() => onOpenMoreMenu(activeClassId, students)}
+            onClick={() => onOpenMoreMenu(activeClassId, students, isFuture)}
             className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
             title="Thêm tùy chọn"
             aria-label="Thêm tùy chọn"
@@ -248,6 +267,12 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
                 <span className={`div-${activeClass.division} d-pill px-2.5 py-0.5 rounded-full text-xs font-bold`}>
                   {activeClass.name}
                 </span>
+              )}
+              {isPast && !isWaived && (
+                <span className="st-pill p-subtle p-muted">Ngày đã qua · Có thể cập nhật</span>
+              )}
+              {isFuture && !isWaived && (
+                <span className="st-pill st-info">Sắp diễn ra</span>
               )}
             </div>
             <h1 className="text-lg font-bold leading-snug clamp-2">{session.title}</h1>
@@ -269,6 +294,18 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
               <CalendarSlash size={18} className="shrink-0" />
               <span className="clamp-2">
                 Ngày nghỉ ({holidayMatch.holiday.title}) — buổi này được miễn điểm danh đi học.
+              </span>
+            </div>
+          )}
+
+          {isFuture && !isWaived && (
+            <div
+              className="rounded-2xl p-3 flex items-center gap-2.5 text-xs font-medium"
+              style={{ backgroundColor: 'var(--p-subtle)', color: 'var(--p-fg)' }}
+            >
+              <Info size={18} style={{ color: 'var(--p-brand-text)' }} className="shrink-0" />
+              <span className="leading-relaxed">
+                Chưa đến ngày diễn ra nên chưa thể quét QR điểm danh. Bạn có thể chạm vào từng em để <strong>ghi nhận xin phép trước</strong>.
               </span>
             </div>
           )}
@@ -306,20 +343,20 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
             })}
           </div>
 
-          {/* Quick Action Row: Start Camera QR Scanner */}
-          {!isWaived && (
+          {/* Start Camera QR Scanner (Today & Past only) */}
+          {!isWaived && !isFuture && (
             <button
               type="button"
               onClick={() => onOpenScanner(activeClassId)}
               className="btn-primary w-full py-2.5 px-4 text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
             >
               <QrCode size={18} weight="bold" />
-              <span>Bắt đầu quét mã QR điểm danh</span>
+              <span>{isPast ? 'Quét QR bổ sung điểm danh' : 'Bắt đầu quét mã QR điểm danh'}</span>
             </button>
           )}
         </section>
 
-        {/* Optional Class Filter Bar (when opened from Schedule for ALL classes) */}
+        {/* Optional Class Filter Bar */}
         {!lockedClassId && eligibleClasses.length > 1 && (
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             <button
@@ -361,13 +398,16 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
 
       {/* Attendance Roster List */}
       <div className="flex-1 p-surface pb-12" style={{ borderTop: '1px solid var(--p-divider)' }}>
-        <div className="px-4 py-2 flex items-center justify-between text-xs font-bold p-muted" style={{ borderBottom: '1px solid var(--p-divider)' }}>
-          <span>
-            {statusFilter === 'ALL'
-              ? 'Danh sách điểm danh (chạm trạng thái để đổi nhanh)'
-              : `Đang lọc (${filtered.length} em)`}
+        <div
+          className="px-4 py-2 flex items-center justify-between text-xs font-bold p-muted"
+          style={{ borderBottom: '1px solid var(--p-divider)' }}
+        >
+          <span className="clamp-1">
+            {isFuture
+              ? 'Chạm nút bên phải để ghi nhận xin phép trước'
+              : 'Chạm trạng thái để đổi nhanh · chạm tên xem hồ sơ'}
           </span>
-          <span className="tabular-nums">{filtered.length} em</span>
+          <span className="tabular-nums shrink-0">{filtered.length} em</span>
         </div>
 
         <div className="p-divider">
@@ -416,13 +456,17 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={(e) => handleCycleStatus(e, p)}
+                      onClick={(e) => handleToggleStatus(e, p)}
                       className={`cursor-pointer ${
                         meta ? `st-pill ${meta.badgeClass}` : 'st-pill p-subtle p-muted'
                       }`}
-                      title="Chạm để đổi trạng thái điểm danh"
+                      title={
+                        isFuture
+                          ? 'Chạm để ghi nhận / hủy xin phép trước'
+                          : 'Chạm để đổi trạng thái điểm danh'
+                      }
                     >
-                      {meta ? meta.shortLabel : 'Chưa ĐD'}
+                      {meta ? meta.shortLabel : isFuture ? '+ Xin phép' : 'Chưa ĐD'}
                     </button>
                     <CaretRight size={15} className="p-muted" />
                   </div>
