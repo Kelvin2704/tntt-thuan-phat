@@ -1,17 +1,17 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CaretLeft,
   CaretRight,
   DotsThree,
   DownloadSimple,
   MagnifyingGlass,
-  UserPlus,
+  Plus,
 } from '@phosphor-icons/react';
+import { AssignedStaffSection } from '../components/AssignedStaffSection';
 import { DIVISIONS, GRADES, PERSON_TYPES } from '../data/constants';
 import type { ParishClass, Person } from '../types/parish';
 import {
   analyzeProfile,
-  getDisplayWithSaint,
   getFullName,
   getInitials,
   normalizeVi,
@@ -40,6 +40,15 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
   onOpenMoreMenu,
   onOpenProfile,
 }) => {
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 72);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
   const div = DIVISIONS[cls.division];
   const grade = GRADES.find((g) => g.id === cls.gradeId);
   const allClassStudents = people
@@ -66,15 +75,15 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
 
   return (
     <div className={`div-${cls.division} page-enter flex-1 flex flex-col`}>
-      {/* Standardized Subpage Header: Icon Back + Plain Left Title | Primary · Secondary · More */}
+      {/* Scroll-Morphing Subpage Header: Top = "Chi tiết lớp học" | Scrolled = Class Avatar + Name + Subtitle */}
       <header
-        className="sticky top-0 z-20 px-4 py-3 flex items-center justify-between gap-2 backdrop-blur-md"
+        className="sticky top-0 z-20 px-4 py-2.5 flex items-center justify-between gap-2 backdrop-blur-md"
         style={{
           background: 'color-mix(in srgb, var(--p-canvas) 90%, transparent)',
           borderBottom: '1px solid var(--p-divider)',
         }}
       >
-        <div className="flex items-center gap-1.5 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <button
             type="button"
             onClick={onBack}
@@ -84,19 +93,46 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
           >
             <CaretLeft size={21} weight="bold" />
           </button>
-          <h1 className="text-lg font-bold tracking-tight clamp-1">{cls.name}</h1>
+
+          <div className="relative h-9 flex-1 min-w-0 overflow-hidden">
+            {/* Initial top-of-page title */}
+            <div
+              className={`absolute inset-0 flex items-center transition-all duration-300 ${
+                scrolled ? '-translate-y-2 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
+              }`}
+            >
+              <span className="text-lg font-bold tracking-tight clamp-1">Chi tiết lớp học</span>
+            </div>
+
+            {/* Scrolled compact Class Avatar + Name + Subtitle */}
+            <div
+              className={`absolute inset-0 flex items-center gap-2 transition-all duration-300 ${
+                scrolled ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0 pointer-events-none'
+              }`}
+            >
+              <div className="w-8 h-8 rounded-full d-avatar flex items-center justify-center font-bold text-[11px] shrink-0">
+                {cls.short}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[15px] font-bold leading-tight clamp-1">{cls.name}</div>
+                <div className="text-[11px] p-muted leading-tight clamp-1">
+                  {div.shortName} · {allClassStudents.length} em
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div className="flex items-center gap-0.5 shrink-0">
+        {/* Right: Highlighted Primary (+ Plus only!) · Secondary (Download) · More */}
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={onAddStudent}
-            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
-            style={{ color: 'var(--p-brand-text)' }}
+            className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
             title="Thêm thiếu nhi vào lớp"
             aria-label="Thêm thiếu nhi vào lớp"
           >
-            <UserPlus size={20} weight="bold" />
+            <Plus size={20} weight="bold" />
           </button>
           <button
             type="button"
@@ -123,14 +159,14 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
       <div className="px-4 pt-4 pb-3 space-y-3">
         <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-full d-avatar flex items-center justify-center font-bold text-sm shrink-0">
+            <div className="w-12 h-12 rounded-full d-avatar flex items-center justify-center font-bold text-sm shrink-0">
               {cls.short}
             </div>
             <div className="min-w-0 flex-1">
               <div className="text-xs p-muted clamp-1">
                 {div.shortName} {grade ? `· Khối ${grade.name}` : ''}
               </div>
-              <div className="text-base font-bold leading-snug clamp-1">{cls.name}</div>
+              <h1 className="text-lg font-bold leading-snug clamp-1">{cls.name}</h1>
               <div className="text-xs p-muted mt-0.5 clamp-1">
                 Phòng học: <span className="font-medium" style={{ color: 'var(--p-fg)' }}>{cls.room || 'Chưa cập nhật'}</span>
               </div>
@@ -159,30 +195,12 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
             </div>
           </div>
 
-          {/* Assigned GLV / Staff WITH Avatars */}
-          <div className="pt-2.5 space-y-2" style={{ borderTop: '1px solid var(--p-divider)' }}>
-            <div className="text-xs p-muted font-medium">Giáo lý viên phụ trách</div>
-            {staff.length ? (
-              <div className="flex flex-wrap gap-2">
-                {staff.map((st) => (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => onOpenProfile(st.id)}
-                    className={`div-${st.division} btn-ghost pl-1.5 pr-3 py-1 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer max-w-full`}
-                    style={{ border: '1px solid var(--p-border)' }}
-                  >
-                    <span className="w-6 h-6 rounded-full d-avatar flex items-center justify-center font-bold text-[10px] shrink-0">
-                      {getInitials(st)}
-                    </span>
-                    <span className="clamp-1">{getDisplayWithSaint(st)}</span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div className="text-xs p-muted">Chưa phân công — chọn nút ••• trên đầu trang để sửa lớp.</div>
-            )}
-          </div>
+          {/* Shared Consistent Assigned GLV / Staff Section */}
+          <AssignedStaffSection
+            staff={staff}
+            onOpenProfile={onOpenProfile}
+            emptyText="Chưa phân công — chọn ••• để sửa lớp."
+          />
         </section>
 
         {/* Quick Search Inside Class */}
@@ -212,7 +230,7 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
         <div className="p-divider">
           {filtered.length === 0 ? (
             <div className="py-12 px-4 text-center text-sm p-muted">
-              Chưa có thiếu nhi nào trong lớp này. Bấm nút <strong>+</strong> bên dưới để thêm.
+              Chưa có thiếu nhi nào trong lớp này. Bấm nút <strong>+</strong> trên đầu trang để thêm.
             </div>
           ) : (
             filtered.map((p, idx) => {
@@ -229,7 +247,6 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
                     <span className="w-5 text-right font-mono text-xs p-muted tabular-nums shrink-0">
                       {String(idx + 1).padStart(2, '0')}
                     </span>
-                    {/* Student Initials Avatar */}
                     <div className="w-9 h-9 rounded-full d-avatar flex items-center justify-center font-bold text-xs shrink-0">
                       {getInitials(p)}
                     </div>

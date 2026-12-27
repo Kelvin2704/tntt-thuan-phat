@@ -63,6 +63,18 @@ function fitEllipsis(ctx: CanvasRenderingContext2D, text: string, maxWidth: numb
   return out + '…';
 }
 
+function sanitizeFilename(input: string): string {
+  return (
+    input
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .replace(/[^a-zA-Z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'TNTT'
+  );
+}
+
 /**
  * Renders a crisp Employee-Card style QR ID card onto a CanvasRenderingContext2D at (ox, oy).
  * Dimensions: 720 x 1040 logical units.
@@ -99,7 +111,7 @@ function paintEmployeeQrCard(
   drawRoundedRect(ctx, 2, 2, W - 4, H - 4, 40);
   ctx.clip();
 
-  // Soft top lanyard bar & gentle division wash
+  // Soft top lanyard bar
   ctx.fillStyle = pal.accent;
   ctx.fillRect(0, 0, W, 18);
 
@@ -119,7 +131,11 @@ function paintEmployeeQrCard(
   // Header: Official Xứ Đoàn Logo + Title
   const logoSize = 84;
   if (logo) {
-    ctx.drawImage(logo, 48, 76, logoSize, logoSize);
+    try {
+      ctx.drawImage(logo, 48, 76, logoSize, logoSize);
+    } catch {
+      // ignore cross-origin or broken logo draw
+    }
   }
   ctx.fillStyle = '#261B1D';
   ctx.font = '700 25px "Google Sans", "Plus Jakarta Sans", sans-serif';
@@ -160,7 +176,7 @@ function paintEmployeeQrCard(
   ctx.font = '700 40px "Google Sans", "Plus Jakarta Sans", sans-serif';
   ctx.fillText(fitEllipsis(ctx, getFullName(person), W - 80), W / 2, 356);
 
-  // Compact metadata line (DOB + Gender / Role)
+  // Compact metadata line
   const metaLine = isStaff
     ? person.roleTitle || PERSON_TYPES[person.personType].label
     : [person.dob ? `Ngày sinh: ${person.dob}` : '', person.gender ? `Giới tính: ${person.gender}` : '']
@@ -170,7 +186,7 @@ function paintEmployeeQrCard(
   ctx.font = '500 21px "Google Sans", "Plus Jakarta Sans", sans-serif';
   ctx.fillText(fitEllipsis(ctx, metaLine, W - 96), W / 2, 396);
 
-  // QR Code Frame (white rounded card with division-colored border)
+  // QR Code Frame
   const qrBox = 430;
   const qrX = (W - qrBox) / 2;
   const qrY = 432;
@@ -181,7 +197,7 @@ function paintEmployeeQrCard(
   ctx.strokeStyle = pal.border;
   ctx.stroke();
 
-  // Draw ISO QR Matrix with subtle division-tinted corner finder accents
+  // Draw QR Matrix with division-tinted corner finder accents
   const matrix = buildQrMatrix(person.userId);
   const n = matrix.length;
   const qrPad = 36;
@@ -224,6 +240,65 @@ function paintEmployeeQrCard(
   ctx.restore();
 }
 
+function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    try {
+      canvas.toBlob((blob) => resolve(blob), 'image/png');
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export interface GeneratedQrImage {
+  filename: string;
+  blob: Blob;
+  objectUrl: string;
+  cardCount: number;
+}
+
+/**
+ * Reliably triggers a file download across Desktop & Mobile browsers by mounting the <a>
+ * inside document.body and using a Blob URL (fixes silent failures with large data: URLs on Safari/iOS).
+ */
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.rel = 'noopener';
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 15000);
+}
+
+/**
+ * Checks whether the current browser supports sharing image files (e.g., iOS Safari Share Sheet -> Save Image).
+ */
+export function canShareQrImages(): boolean {
+  try {
+    if (typeof navigator === 'undefined' || typeof navigator.canShare !== 'function') return false;
+    const dummy = new File([new Uint8Array([0])], 'test.png', { type: 'image/png' });
+    return navigator.canShare({ files: [dummy] });
+  } catch {
+    return false;
+  }
+}
+
+export async function shareQrImages(images: GeneratedQrImage[], title: string): Promise<boolean> {
+  if (!images.length || !canShareQrImages()) return false;
+  try {
+    const files = images.map((img) => new File([img.blob], img.filename, { type: 'image/png' }));
+    if (!navigator.canShare({ files })) return false;
+    await navigator.share({ title, files });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function renderEmployeeQrCardDataUrl(
   person: Person,
   cls: ParishClass | undefined,
@@ -238,60 +313,67 @@ export async function renderEmployeeQrCardDataUrl(
   return canvas.toDataURL('image/png');
 }
 
-function triggerDownload(dataUrl: string, filename: string) {
-  const a = document.createElement('a');
-  a.href = dataUrl;
-  a.download = filename;
-  a.click();
+export async function generateSingleQrCardImage(
+  person: Person,
+  cls: ParishClass | undefined,
+): Promise<GeneratedQrImage | null> {
+  const logo = await loadBrandLogo();
+  const canvas = document.createElement('canvas');
+  canvas.width = 720;
+  canvas.height = 1040;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  paintEmployeeQrCard(ctx, person, cls, logo, 0, 0, 1);
+  const blob = await canvasToBlob(canvas);
+  if (!blob) return null;
+  const filename = `The_QR_${person.userId}_${sanitizeFilename(getFullName(person))}.png`;
+  return {
+    filename,
+    blob,
+    objectUrl: URL.createObjectURL(blob),
+    cardCount: 1,
+  };
 }
 
 export async function downloadSingleQrCardPng(
   person: Person,
   cls: ParishClass | undefined,
-): Promise<void> {
-  const dataUrl = await renderEmployeeQrCardDataUrl(person, cls);
-  if (!dataUrl) return;
-  const safeName = getFullName(person)
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .replace(/[^a-zA-Z0-9]+/g, '_');
-  triggerDownload(dataUrl, `The_QR_${person.userId}_${safeName}.png`);
+): Promise<boolean> {
+  const img = await generateSingleQrCardImage(person, cls);
+  if (!img) return false;
+  triggerBlobDownload(img.blob, img.filename);
+  window.setTimeout(() => URL.revokeObjectURL(img.objectUrl), 15000);
+  return true;
 }
 
 /**
- * Generates high-res printable card sheet PNG(s) (up to 9 cards per A4-proportioned sheet, 3x3 grid)
- * so leaders can download 1 or many Employee-style QR cards cleanly even on iPhone Safari.
+ * Generates printable PNG sheet(s) (up to 9 cards per sheet, 3x3 grid, safely within iOS GPU canvas limits).
+ * Returns GeneratedQrImage[] so UI can both trigger download AND display fallback save/share previews.
  */
-export async function downloadBatchQrCardsPng(
+export async function generateBatchQrCardImages(
   selectedPeople: Person[],
   classes: ParishClass[],
   sheetLabel: string,
-): Promise<number> {
-  if (selectedPeople.length === 0) return 0;
+): Promise<GeneratedQrImage[]> {
+  if (selectedPeople.length === 0) return [];
   if (selectedPeople.length === 1) {
     const p = selectedPeople[0];
-    await downloadSingleQrCardPng(p, classes.find((c) => c.id === p.classId));
-    return 1;
+    const single = await generateSingleQrCardImage(p, classes.find((c) => c.id === p.classId));
+    return single ? [single] : [];
   }
 
   const logo = await loadBrandLogo();
   const cols = selectedPeople.length <= 2 ? selectedPeople.length : 3;
   const perPage = 9;
-  const scale = 0.65;
+  const scale = 0.6;
   const cardW = Math.round(720 * scale);
   const cardH = Math.round(1040 * scale);
-  const gap = 36;
-  const pad = 48;
+  const gap = 32;
+  const pad = 44;
 
   const totalPages = Math.ceil(selectedPeople.length / perPage);
-  const safeLabel = sheetLabel
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .replace(/[^a-zA-Z0-9]+/g, '_');
+  const safeLabel = sanitizeFilename(sheetLabel);
+  const results: GeneratedQrImage[] = [];
 
   for (let page = 0; page < totalPages; page++) {
     const slice = selectedPeople.slice(page * perPage, (page + 1) * perPage);
@@ -313,8 +395,31 @@ export async function downloadBatchQrCardsPng(
       paintEmployeeQrCard(ctx, p, classes.find((cl) => cl.id === p.classId), logo, x, y, scale);
     });
 
+    const blob = await canvasToBlob(canvas);
+    if (!blob) continue;
     const suffix = totalPages > 1 ? `_Trang_${page + 1}` : '';
-    triggerDownload(canvas.toDataURL('image/png'), `Bo_The_QR_${safeLabel}${suffix}.png`);
+    results.push({
+      filename: `Bo_The_QR_${safeLabel}${suffix}.png`,
+      blob,
+      objectUrl: URL.createObjectURL(blob),
+      cardCount: slice.length,
+    });
   }
-  return selectedPeople.length;
+
+  return results;
+}
+
+export async function downloadBatchQrCardsPng(
+  selectedPeople: Person[],
+  classes: ParishClass[],
+  sheetLabel: string,
+): Promise<GeneratedQrImage[]> {
+  const images = await generateBatchQrCardImages(selectedPeople, classes, sheetLabel);
+  for (let i = 0; i < images.length; i++) {
+    triggerBlobDownload(images[i].blob, images[i].filename);
+    if (i < images.length - 1) {
+      await new Promise((r) => window.setTimeout(r, 450));
+    }
+  }
+  return images;
 }

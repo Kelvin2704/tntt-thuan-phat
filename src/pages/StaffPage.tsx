@@ -87,8 +87,7 @@ export const StaffPage: React.FC<StaffPageProps> = ({
         <button
           type="button"
           onClick={onOpenCreatePerson}
-          className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer shrink-0"
-          style={{ color: 'var(--p-brand-text)' }}
+          className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer shrink-0"
           title="Thêm nhân sự"
           aria-label="Thêm nhân sự"
         >

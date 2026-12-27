@@ -305,6 +305,16 @@ body {
 .btn-ghost:hover { background-color: rgba(113, 113, 122, 0.14); }
 .btn-ghost:active { transform: scale(0.97); }
 
+/* Highlighted soft-background Primary Icon Action on Headers */
+.header-btn-primary {
+  background-color: var(--p-brand-soft);
+  color: var(--p-brand-text);
+  border-radius: 9999px;
+  transition: background-color 180ms ease, transform 140ms ease, filter 160ms ease;
+}
+.header-btn-primary:hover { filter: brightness(0.95); }
+.header-btn-primary:active { transform: scale(0.95); }
+
 .btn-secondary {
   background-color: var(--p-subtle);
   color: var(--p-fg);

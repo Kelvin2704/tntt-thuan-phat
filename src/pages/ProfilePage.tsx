@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CaretLeft,
-  CaretRight,
   ChatCircle,
   Check,
   Copy,
@@ -15,6 +14,7 @@ import {
   QrCode,
   WarningCircle,
 } from '@phosphor-icons/react';
+import { AssignedStaffSection } from '../components/AssignedStaffSection';
 import { DIVISIONS, PERSON_TYPES } from '../data/constants';
 import type { InfoKey, ParishClass, Person, SacramentRecord } from '../types/parish';
 import {
@@ -66,6 +66,14 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   onCopy,
 }) => {
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 72);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   const div = DIVISIONS[p.division];
   const isStaff = PERSON_TYPES[p.personType].isStaff;
   const cls = classes.find((c) => c.id === p.classId);
@@ -144,7 +152,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
   return (
     <div className={`div-${p.division} page-enter flex-1 flex flex-col pb-12`}>
-      {/* Standardized User Page Header: Icon Back + User Avatar + Saint Name & Full Name | Primary · Secondary · More */}
+      {/* Scroll-Morphing Header: Top = "Chi tiết hồ sơ" | Scrolled = Avatar + Saint Name + Full Name */}
       <header
         className="sticky top-0 z-20 px-4 py-2.5 flex items-center justify-between gap-2 backdrop-blur-md"
         style={{
@@ -152,7 +160,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           borderBottom: '1px solid var(--p-divider)',
         }}
       >
-        <div className="flex items-center gap-2 min-w-0 flex-1">
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <button
             type="button"
             onClick={onBack}
@@ -162,25 +170,44 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           >
             <CaretLeft size={21} weight="bold" />
           </button>
-          <div className="w-9 h-9 rounded-full d-avatar flex items-center justify-center font-bold text-xs shrink-0">
-            {getInitials(p)}
-          </div>
-          <div className="min-w-0 flex-1">
-            {p.saintName && (
-              <div className="text-[11px] p-muted leading-tight clamp-1">{p.saintName}</div>
-            )}
-            <h1 className="text-[15px] font-bold tracking-tight leading-tight clamp-1">
-              {getFullName(p)}
-            </h1>
+
+          <div className="relative h-9 flex-1 min-w-0 overflow-hidden">
+            {/* Top-of-page title (no duplication with Hero card below) */}
+            <div
+              className={`absolute inset-0 flex items-center transition-all duration-300 ${
+                scrolled ? '-translate-y-2 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
+              }`}
+            >
+              <span className="text-lg font-bold tracking-tight clamp-1">Chi tiết hồ sơ</span>
+            </div>
+
+            {/* Scrolled compact User Avatar + Saint Name + Full Name */}
+            <div
+              className={`absolute inset-0 flex items-center gap-2 transition-all duration-300 ${
+                scrolled ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0 pointer-events-none'
+              }`}
+            >
+              <div className="w-8 h-8 rounded-full d-avatar flex items-center justify-center font-bold text-[11px] shrink-0">
+                {getInitials(p)}
+              </div>
+              <div className="min-w-0 flex-1">
+                {p.saintName && (
+                  <div className="text-[11px] p-muted leading-tight clamp-1">{p.saintName}</div>
+                )}
+                <div className="text-[14.5px] font-bold tracking-tight leading-tight clamp-1">
+                  {getFullName(p)}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-0.5 shrink-0">
+        {/* Right: Highlighted Primary (Edit) · Secondary (QR) · More */}
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={onEdit}
-            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
-            style={{ color: 'var(--p-brand-text)' }}
+            className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
             title="Chỉnh sửa hồ sơ"
             aria-label="Chỉnh sửa hồ sơ"
           >
@@ -219,7 +246,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             </div>
             <div className="min-w-0 flex-1 space-y-1">
               <div className="text-xs p-muted clamp-1">{p.saintName || 'Chưa có Tên Thánh'}</div>
-              <div className="text-lg font-bold tracking-tight leading-snug clamp-2">{getFullName(p)}</div>
+              <h1 className="text-lg font-bold tracking-tight leading-snug clamp-2">{getFullName(p)}</h1>
               <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
                 <span className="d-pill px-2.5 py-0.5 rounded-full text-xs font-semibold clamp-1">
                   {isStaff ? PERSON_TYPES[p.personType].label : `${div.shortName}${cls ? ` · ${cls.name}` : ''}`}
@@ -558,32 +585,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               </div>
 
               {classStaff.length > 0 && (
-                <div className="pt-2.5 space-y-1.5" style={{ borderTop: '1px solid var(--p-divider)' }}>
-                  <div className="text-xs p-muted font-medium">Giáo lý viên phụ trách</div>
-                  <div className="flex flex-col gap-1">
-                    {classStaff.map((st) => (
-                      <button
-                        key={st.id}
-                        type="button"
-                        onClick={() => onOpenProfile(st.id)}
-                        className={`div-${st.division} btn-ghost w-full px-2 py-2 text-left text-sm font-semibold flex items-center justify-between gap-2.5 cursor-pointer`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          <span className="w-8 h-8 rounded-full d-avatar flex items-center justify-center font-bold text-xs shrink-0">
-                            {getInitials(st)}
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            {st.saintName && (
-                              <div className="text-[11px] p-muted leading-tight clamp-1">{st.saintName}</div>
-                            )}
-                            <div className="text-sm font-semibold leading-snug clamp-1">{getFullName(st)}</div>
-                          </div>
-                        </div>
-                        <CaretRight size={15} className="p-muted shrink-0" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <AssignedStaffSection staff={classStaff} onOpenProfile={onOpenProfile} />
               )}
             </>
           )}

@@ -82,8 +82,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
         <button
           type="button"
           onClick={onOpenSettings}
-          className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer shrink-0"
-          style={{ color: 'var(--p-brand-text)' }}
+          className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer shrink-0"
           title="Cài đặt"
           aria-label="Cài đặt"
         >
@@ -307,6 +306,14 @@ export const AccountProfileSubpage: React.FC<AccountProfileSubpageProps> = ({
 
   const staffList = people.filter((p) => PERSON_TYPES[p.personType].isStaff);
   const initials = (displayName || source.displayName || 'TK').trim().slice(0, 2).toUpperCase();
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 56);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useEffect(() => {
     setDisplayName(source.displayName || '');
@@ -329,7 +336,7 @@ export const AccountProfileSubpage: React.FC<AccountProfileSubpageProps> = ({
 
   return (
     <div className="page-enter flex-1 flex flex-col pb-12">
-      {/* User Subpage Header: Icon Back + User Avatar + Saint Name & Display Name */}
+      {/* Scroll-Morphing User Header */}
       <header
         className="sticky top-0 z-20 px-4 py-2.5 flex items-center justify-between gap-2 backdrop-blur-md"
         style={{
@@ -337,7 +344,7 @@ export const AccountProfileSubpage: React.FC<AccountProfileSubpageProps> = ({
           borderBottom: '1px solid var(--p-divider)',
         }}
       >
-        <div className="flex items-center gap-2 min-w-0 flex-1">
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <button
             type="button"
             onClick={onBack}
@@ -347,25 +354,42 @@ export const AccountProfileSubpage: React.FC<AccountProfileSubpageProps> = ({
           >
             <CaretLeft size={21} weight="bold" />
           </button>
-          {userAccount?.photoURL ? (
-            <img
-              src={userAccount.photoURL}
-              alt={displayName || 'Tài khoản'}
-              className="w-9 h-9 rounded-full object-cover shrink-0 ring-1 ring-black/10"
-            />
-          ) : (
+
+          <div className="relative h-9 flex-1 min-w-0 overflow-hidden">
             <div
-              className="w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shrink-0"
-              style={{ background: 'var(--p-brand-soft)', color: 'var(--p-brand-text)' }}
+              className={`absolute inset-0 flex items-center transition-all duration-300 ${
+                scrolled ? '-translate-y-2 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
+              }`}
             >
-              {initials}
+              <span className="text-lg font-bold tracking-tight clamp-1">Thông tin tài khoản</span>
             </div>
-          )}
-          <div className="min-w-0 flex-1">
-            {saintName && <div className="text-[11px] p-muted leading-tight clamp-1">{saintName}</div>}
-            <h1 className="text-[15px] font-bold tracking-tight leading-tight clamp-1">
-              {displayName || 'Thông tin tài khoản'}
-            </h1>
+
+            <div
+              className={`absolute inset-0 flex items-center gap-2 transition-all duration-300 ${
+                scrolled ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0 pointer-events-none'
+              }`}
+            >
+              {userAccount?.photoURL ? (
+                <img
+                  src={userAccount.photoURL}
+                  alt={displayName || 'Tài khoản'}
+                  className="w-8 h-8 rounded-full object-cover shrink-0 ring-1 ring-black/10"
+                />
+              ) : (
+                <div
+                  className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0"
+                  style={{ background: 'var(--p-brand-soft)', color: 'var(--p-brand-text)' }}
+                >
+                  {initials}
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                {saintName && <div className="text-[11px] p-muted leading-tight clamp-1">{saintName}</div>}
+                <div className="text-[14.5px] font-bold tracking-tight leading-tight clamp-1">
+                  {displayName || 'Thông tin tài khoản'}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </header>

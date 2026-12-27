@@ -12,7 +12,14 @@ import { BrandLogo } from '../BrandLogo';
 import { GRADES, INFO_CONTENT, PERSON_TYPES } from '../../data/constants';
 import type { DivisionCode, InfoKey, ParishClass, Person, StudentSort } from '../../types/parish';
 import { downloadClassCsv, getDisplayWithSaint, getFullName } from '../../utils/formatters';
-import { downloadSingleQrCardPng, renderEmployeeQrCardDataUrl } from '../../utils/qrCardExporter';
+import {
+  canShareQrImages,
+  downloadSingleQrCardPng,
+  generateSingleQrCardImage,
+  renderEmployeeQrCardDataUrl,
+  shareQrImages,
+  triggerBlobDownload,
+} from '../../utils/qrCardExporter';
 
 /* 1. High-Contrast 3-4 Column Chip Grid Filter Sheet */
 interface FilterSheetProps {
@@ -147,7 +154,7 @@ export const FilterSheet: React.FC<FilterSheetProps> = ({
   );
 };
 
-/* 2. Employee-Card Style QR Sheet (Preview + 1-tap PNG Download) */
+/* 2. Employee-Card Style QR Sheet (Preview + Reliable PNG Download + iOS Share/Save) */
 interface QrSheetProps {
   person: Person | null;
   cls?: ParishClass;
@@ -158,6 +165,7 @@ interface QrSheetProps {
 
 export const QrSheet: React.FC<QrSheetProps> = ({ person, cls, onClose, onCopy, onToast }) => {
   const [cardUrl, setCardUrl] = useState('');
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!person) {
@@ -173,6 +181,38 @@ export const QrSheet: React.FC<QrSheetProps> = ({ person, cls, onClose, onCopy, 
     };
   }, [person, cls]);
 
+  const handleDownload = async () => {
+    if (!person || busy) return;
+    setBusy(true);
+    try {
+      const ok = await downloadSingleQrCardPng(person, cls);
+      onToast(
+        ok
+          ? `Đã tải thẻ QR của ${getFullName(person)}!`
+          : 'Không tải được ảnh. Bạn hãy nhấn giữ trực tiếp lên ảnh thẻ để lưu.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleShare = async () => {
+    if (!person || busy) return;
+    setBusy(true);
+    try {
+      const img = await generateSingleQrCardImage(person, cls);
+      if (!img) return;
+      const shared = await shareQrImages([img], `Thẻ QR · ${getFullName(person)}`);
+      if (!shared) {
+        triggerBlobDownload(img.blob, img.filename);
+        onToast(`Đã tải thẻ QR của ${getFullName(person)}!`);
+      }
+      window.setTimeout(() => URL.revokeObjectURL(img.objectUrl), 15000);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <BottomSheet
       open={Boolean(person)}
@@ -180,36 +220,51 @@ export const QrSheet: React.FC<QrSheetProps> = ({ person, cls, onClose, onCopy, 
       title="Thẻ QR Định danh"
       footer={
         person && (
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={() => onCopy(person.userId, `Đã sao chép ${person.userId}`)}
-              className="btn-ghost w-full py-3 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Copy size={16} /> Sao chép ID
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                await downloadSingleQrCardPng(person, cls);
-                onToast(`Đã tải thẻ QR của ${getFullName(person)}!`);
-              }}
-              className="btn-primary w-full py-3 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <DownloadSimple size={16} weight="bold" /> Tải thẻ (.png)
-            </button>
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => onCopy(person.userId, `Đã sao chép ${person.userId}`)}
+                className="btn-ghost w-full py-3 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Copy size={16} /> Sao chép ID
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleDownload}
+                className="btn-primary w-full py-3 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <DownloadSimple size={16} weight="bold" /> {busy ? 'Đang tạo...' : 'Tải thẻ (.png)'}
+              </button>
+            </div>
+            {canShareQrImages() && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleShare}
+                className="btn-secondary w-full py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <ShareNetwork size={16} /> Lưu vào Ảnh / Chia sẻ
+              </button>
+            )}
           </div>
         )
       }
     >
       {person && (
-        <div className="flex flex-col items-center py-1">
+        <div className="flex flex-col items-center py-1 space-y-2">
           {cardUrl ? (
-            <img
-              src={cardUrl}
-              alt={`Thẻ QR ${getFullName(person)}`}
-              className="w-64 max-w-full rounded-[22px] p-shadow"
-            />
+            <>
+              <img
+                src={cardUrl}
+                alt={`Thẻ QR ${getFullName(person)}`}
+                className="w-64 max-w-full rounded-[22px] p-shadow"
+              />
+              <div className="text-xs p-muted text-center">
+                Mẹo trên điện thoại: có thể nhấn giữ ảnh để lưu trực tiếp vào Thư viện.
+              </div>
+            </>
           ) : (
             <div className="w-64 h-80 rounded-[22px] p-subtle flex items-center justify-center text-sm p-muted">
               Đang tạo thẻ định danh...

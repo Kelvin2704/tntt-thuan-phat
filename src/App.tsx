@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
-  CalendarPlus,
   CalendarSlash,
   CaretLeft,
   DownloadSimple,
@@ -18,9 +17,9 @@ import {
   Sun,
   Trash,
   UploadSimple,
-  UserCircle,
 } from '@phosphor-icons/react';
 import { AppHeader } from './components/AppHeader';
+import { BackToTopButton } from './components/BackToTopButton';
 import { FloatingNav } from './components/FloatingNav';
 import { Toast } from './components/Toast';
 import { AddStudentsToClassSheet } from './components/sheets/AddStudentsToClassSheet';
@@ -1021,34 +1020,30 @@ export function App() {
   const showTopHeader = currentSubView === null;
   const showMainNav = currentSubView === null;
 
-  // Contextual "More (...)" Menus (Secondary / infrequent actions)
+  // Concise "More (...)" Menus (short self-explanatory titles, no verbose subtext)
   const openTopTabMoreMenu = () => {
     if (activeTab === 'home') {
       setMoreMenuState({
         open: true,
-        title: 'Tùy chọn Tổng quan',
+        title: 'Tùy chọn',
         items: [
           {
-            label: 'Ban Giáo Lý · Nhân sự',
-            desc: `Quản lý Cha Xứ, Quý Sơ, Thầy & GLV (${staffCount})`,
+            label: `Ban Giáo Lý · Nhân sự (${staffCount})`,
             icon: <IdentificationBadge size={20} />,
             onClick: openStaff,
           },
           {
             label: 'Cấu hình ngày nghỉ',
-            desc: 'Thiết lập lễ trọng & miễn điểm danh',
             icon: <CalendarSlash size={20} />,
             onClick: openHolidays,
           },
           {
             label: dark ? 'Chuyển giao diện Sáng' : 'Chuyển giao diện Tối',
-            desc: 'Thay đổi màu nền hiện tại',
             icon: dark ? <Sun size={20} /> : <Moon size={20} />,
             onClick: () => setDark((d) => !d),
           },
           {
-            label: 'Giới thiệu hệ thống',
-            desc: 'Thông tin Đoàn TNTT Thuận Phát',
+            label: 'Giới thiệu Xứ Đoàn',
             icon: <Info size={20} />,
             onClick: () => setInfoKey('about'),
           },
@@ -1060,20 +1055,22 @@ export function App() {
         title: 'Tùy chọn Lớp học',
         items: [
           {
+            label: 'Tải thẻ QR theo lớp',
+            icon: <QrCode size={20} />,
+            onClick: () => setQrBatchClassId('ALL'),
+          },
+          {
             label: 'Tạo lớp học mới',
-            desc: 'Mở lớp giáo lý và phân công GLV',
-            icon: <Plus size={20} />,
+            icon: <Plus size={20} weight="bold" />,
             onClick: () => setClassFormState({ open: true, existing: null }),
           },
           {
-            label: 'Tài khoản & Lớp phụ trách',
-            desc: 'Hồ sơ Huynh Trưởng & đồng bộ Google Cloud',
-            icon: <UserCircle size={20} />,
-            onClick: openAccount,
+            label: `Ban Giáo Lý · Nhân sự (${staffCount})`,
+            icon: <IdentificationBadge size={20} />,
+            onClick: openStaff,
           },
           {
-            label: 'Cài đặt & Dữ liệu mẫu',
-            desc: 'Nạp dữ liệu mẫu hoặc đồng bộ Cloud',
+            label: 'Cài đặt',
             icon: <GearSix size={20} />,
             onClick: openSettings,
           },
@@ -1085,22 +1082,24 @@ export function App() {
         title: 'Tùy chọn Thiếu nhi',
         items: [
           {
-            label: 'Nhập danh sách từ PDF / CSV / URL',
-            desc: 'Nhập nhanh danh sách nhiều em',
+            label: 'Tải thẻ QR theo lớp',
+            icon: <QrCode size={20} />,
+            onClick: () => setQrBatchClassId('ALL'),
+          },
+          {
+            label: 'Nhập danh sách (File / Link)',
             icon: <UploadSimple size={20} />,
             onClick: () => setImportOpen(true),
           },
           {
-            label: 'Xem Ban Giáo Lý · Nhân sự',
-            desc: `${staffCount} Cha, Sơ, Thầy & GLV`,
+            label: `Ban Giáo Lý · Nhân sự (${staffCount})`,
             icon: <IdentificationBadge size={20} />,
             onClick: openStaff,
           },
           {
-            label: 'Tài khoản & Google Cloud',
-            desc: 'Quản lý tài khoản và lưu trữ đám mây',
-            icon: <UserCircle size={20} />,
-            onClick: openAccount,
+            label: 'Cài đặt',
+            icon: <GearSix size={20} />,
+            onClick: openSettings,
           },
         ],
       });
@@ -1110,20 +1109,17 @@ export function App() {
         title: 'Tùy chọn Lịch học',
         items: [
           {
+            label: 'Tạo nhanh 4 Chúa Nhật tới',
+            icon: <Sparkle size={20} />,
+            onClick: handleQuickGenerateSundays,
+          },
+          {
             label: 'Thêm buổi học / Thánh lễ',
-            desc: 'Tạo buổi học hoặc lễ trong tuần',
-            icon: <CalendarPlus size={20} />,
+            icon: <Plus size={20} weight="bold" />,
             onClick: () => setSessionFormState({ open: true, existing: null }),
           },
           {
-            label: 'Tài khoản & Google Cloud',
-            desc: 'Đăng nhập Google & đồng bộ lịch học',
-            icon: <UserCircle size={20} />,
-            onClick: openAccount,
-          },
-          {
-            label: 'Cài đặt & Dữ liệu',
-            desc: 'Nạp dữ liệu mẫu, giao diện Sáng / Tối',
+            label: 'Cài đặt',
             icon: <GearSix size={20} />,
             onClick: openSettings,
           },
@@ -1138,33 +1134,28 @@ export function App() {
       title: cls.name,
       items: [
         {
-          label: 'Xét lên lớp / Ở lại cuối năm',
-          desc: 'Ghi nhận kết quả năm học cho cả lớp hoặc từng em',
+          label: 'Xét lên lớp cuối năm',
           icon: <GraduationCap size={20} />,
           onClick: () =>
             setYearEndState({ open: true, classId: cls.id, singlePersonId: null }),
         },
         {
-          label: 'Chia sẻ danh sách lớp',
-          desc: 'Sao chép nhanh để gửi Zalo',
-          icon: <ShareNetwork size={20} />,
-          onClick: () => setShareClassId(cls.id),
-        },
-        {
-          label: 'Tải thẻ QR định danh (1 hoặc nhiều em)',
-          desc: 'Xuất ảnh Employee Card phân màu theo ngành',
+          label: 'Tải thẻ QR cả lớp',
           icon: <QrCode size={20} />,
           onClick: () => setQrBatchClassId(cls.id),
         },
         {
-          label: 'Nhập thêm từ PDF / CSV / URL',
-          desc: 'Cập nhật danh sách lớp từ file mẫu hoặc link',
+          label: 'Chia sẻ danh sách lớp',
+          icon: <ShareNetwork size={20} />,
+          onClick: () => setShareClassId(cls.id),
+        },
+        {
+          label: 'Nhập thêm từ File / Link',
           icon: <UploadSimple size={20} />,
           onClick: () => setImportOpen(true),
         },
         {
-          label: 'Chỉnh sửa thông tin / Xóa lớp',
-          desc: 'Đổi tên lớp, phòng học, GLV phụ trách',
+          label: 'Sửa / Xóa lớp học',
           icon: <PencilSimple size={20} />,
           onClick: () => setClassFormState({ open: true, existing: cls }),
         },
@@ -1177,20 +1168,22 @@ export function App() {
     const personCls = classes.find((c) => c.id === person.classId);
     const items: MoreActionItem[] = [
       {
-        label: 'Tải thẻ QR định danh (.png)',
-        desc: 'Mẫu thẻ Employee Card phân màu nhẹ theo ngành',
+        label: 'Tải thẻ QR (.png)',
         icon: <DownloadSimple size={20} />,
         onClick: async () => {
-          await downloadSingleQrCardPng(person, personCls);
-          showToast(`Đã tải thẻ QR của ${getFullName(person)}!`);
+          const ok = await downloadSingleQrCardPng(person, personCls);
+          showToast(
+            ok
+              ? `Đã tải thẻ QR của ${getFullName(person)}!`
+              : 'Mở thẻ QR để lưu trực tiếp trên điện thoại.',
+          );
         },
       },
     ];
 
     if (!isStaff) {
       items.push({
-        label: 'Xét lên lớp / Ở lại cuối năm',
-        desc: 'Ghi nhận kết quả năm học & lý do',
+        label: 'Xét lên lớp cuối năm',
         icon: <GraduationCap size={20} />,
         onClick: () =>
           setYearEndState({ open: true, classId: person.classId, singlePersonId: person.id }),
@@ -1198,8 +1191,7 @@ export function App() {
     }
 
     items.push({
-      label: 'Xóa hồ sơ này',
-      desc: 'Xóa vĩnh viễn khỏi danh sách hiện tại',
+      label: 'Xóa hồ sơ',
       icon: <Trash size={20} />,
       destructive: true,
       onClick: () => handleDeletePerson(person.id),
@@ -1212,17 +1204,12 @@ export function App() {
     });
   };
 
+  const allStudentList = people.filter((p) => !PERSON_TYPES[p.personType].isStaff);
   const exportCls = exportClassId ? classes.find((c) => c.id === exportClassId) ?? null : null;
   const qrBatchCls =
     qrBatchClassId && qrBatchClassId !== 'ALL'
       ? classes.find((c) => c.id === qrBatchClassId) ?? null
       : null;
-  const qrBatchStudents =
-    qrBatchClassId === 'ALL'
-      ? people.filter((p) => !PERSON_TYPES[p.personType].isStaff)
-      : qrBatchCls
-        ? people.filter((p) => !PERSON_TYPES[p.personType].isStaff && p.classId === qrBatchCls.id)
-        : [];
   const shareCls = shareClassId ? classes.find((c) => c.id === shareClassId) ?? null : null;
   const addStudentsCls = addStudentsClassId
     ? classes.find((c) => c.id === addStudentsClassId) ?? null
@@ -1264,11 +1251,8 @@ export function App() {
             onOpenAccount={openAccount}
             onOpenSettings={openSettings}
             onOpenImport={() => setImportOpen(true)}
-            onOpenStaff={openStaff}
             onOpenFilter={() => setFilterOpen(true)}
-            onOpenBatchQr={() => setQrBatchClassId('ALL')}
             onOpenHolidays={openHolidays}
-            onQuickGenerateSundays={handleQuickGenerateSundays}
             onOpenMoreMenu={openTopTabMoreMenu}
           />
         )}
@@ -1625,8 +1609,9 @@ export function App() {
         open={Boolean(qrBatchClassId)}
         onClose={() => setQrBatchClassId(null)}
         cls={qrBatchCls}
-        students={qrBatchStudents}
+        allStudents={allStudentList}
         classes={classes}
+        initialDivision={activeTab === 'classes' ? classesDiv : studentDiv}
         onToast={showToast}
       />
 
@@ -1666,6 +1651,8 @@ export function App() {
       />
 
       <InfoSheet infoKey={infoKey} onClose={() => setInfoKey(null)} />
+
+      <BackToTopButton hasBottomNav={showMainNav} />
 
       <Toast message={toastMsg} />
     </div>

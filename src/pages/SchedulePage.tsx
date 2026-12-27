@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import {
   CalendarCheck,
-  CalendarPlus,
   CalendarSlash,
   CaretRight,
   Clock,
   PencilSimple,
+  Plus,
   Sparkle,
 } from '@phosphor-icons/react';
 import {
@@ -165,7 +165,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({
                 onClick={onAddSession}
                 className="btn-secondary w-full py-2.5 px-4 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <CalendarPlus size={16} /> Tạo buổi lẻ
+                <Plus size={16} weight="bold" /> Tạo buổi lẻ
               </button>
             </div>
           </div>

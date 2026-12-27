@@ -67,8 +67,7 @@ export const HolidayConfigPage: React.FC<HolidayConfigPageProps> = ({
         <button
           type="button"
           onClick={subTab === 'events' ? onAddHolidayEvent : onAddHolidayType}
-          className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer shrink-0"
-          style={{ color: 'var(--p-brand-text)' }}
+          className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer shrink-0"
           title={subTab === 'events' ? 'Thêm ngày nghỉ' : 'Thêm loại ngày nghỉ'}
           aria-label="Thêm mới"
         >
