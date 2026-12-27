@@ -5,6 +5,7 @@ import {
   DownloadSimple,
   GearSix,
   GraduationCap,
+  House,
   IdentificationBadge,
   Info,
   Moon,
@@ -25,6 +26,10 @@ import { Toast } from './components/Toast';
 import { AddStudentsToClassSheet } from './components/sheets/AddStudentsToClassSheet';
 import { ClassFormSheet } from './components/sheets/ClassFormSheet';
 import { ImportSheet } from './components/sheets/ImportSheet';
+import {
+  NavHistorySheet,
+  type NavHistoryEntry,
+} from './components/sheets/NavHistorySheet';
 import {
   NotificationsSheet,
   useParishNotifications,
@@ -254,6 +259,7 @@ export function App() {
   }>({ open: false, title: '', items: [] });
   const [infoKey, setInfoKey] = useState<InfoKey | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [navHistoryOpen, setNavHistoryOpen] = useState(false);
   const [dangerConfirm, setDangerConfirm] = useState<{
     open: boolean;
     title: string;
@@ -912,7 +918,30 @@ export function App() {
     moreMenuState.open ||
     Boolean(infoKey) ||
     notificationsOpen ||
+    navHistoryOpen ||
     dangerConfirm.open;
+
+  const jumpToStackDepth = useCallback((depth: number) => {
+    const stack = viewStackRef.current;
+    if (depth <= 0) {
+      const targetY = mainTabScrollRef.current[activeTabRef.current] ?? 0;
+      setViewStack([]);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          window.scrollTo({ top: targetY, behavior: 'auto' });
+        });
+      });
+      return;
+    }
+    const clamped = Math.min(depth, stack.length);
+    const targetY = stack[clamped - 1]?.scrollY ?? 0;
+    setViewStack((prev) => prev.slice(0, clamped));
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: targetY, behavior: 'auto' });
+      });
+    });
+  }, []);
 
   const [suppressEnterAnim, setSuppressEnterAnim] = useState(false);
 
@@ -1563,37 +1592,45 @@ export function App() {
   };
 
   const openClassDetailMoreMenu = (cls: ParishClass) => {
+    const items: MoreActionItem[] = [
+      {
+        label: 'Xét lên lớp cuối năm',
+        icon: <GraduationCap size={20} />,
+        onClick: () =>
+          setYearEndState({ open: true, classId: cls.id, singlePersonId: null }),
+      },
+      {
+        label: 'Tải thẻ QR cả lớp',
+        icon: <QrCode size={20} />,
+        onClick: () => setQrBatchClassId(cls.id),
+      },
+      {
+        label: 'Chia sẻ danh sách lớp',
+        icon: <ShareNetwork size={20} />,
+        onClick: () => setShareClassId(cls.id),
+      },
+      {
+        label: 'Nhập thêm từ File / Link',
+        icon: <UploadSimple size={20} />,
+        onClick: () => setImportOpen(true),
+      },
+      {
+        label: 'Sửa / Xóa lớp học',
+        icon: <PencilSimple size={20} />,
+        onClick: () => setClassFormState({ open: true, existing: cls }),
+      },
+    ];
+    if (viewStack.length >= 2) {
+      items.push({
+        label: 'Về trang chủ',
+        icon: <House size={20} />,
+        onClick: () => selectMainTab('home'),
+      });
+    }
     setMoreMenuState({
       open: true,
       title: cls.name,
-      items: [
-        {
-          label: 'Xét lên lớp cuối năm',
-          icon: <GraduationCap size={20} />,
-          onClick: () =>
-            setYearEndState({ open: true, classId: cls.id, singlePersonId: null }),
-        },
-        {
-          label: 'Tải thẻ QR cả lớp',
-          icon: <QrCode size={20} />,
-          onClick: () => setQrBatchClassId(cls.id),
-        },
-        {
-          label: 'Chia sẻ danh sách lớp',
-          icon: <ShareNetwork size={20} />,
-          onClick: () => setShareClassId(cls.id),
-        },
-        {
-          label: 'Nhập thêm từ File / Link',
-          icon: <UploadSimple size={20} />,
-          onClick: () => setImportOpen(true),
-        },
-        {
-          label: 'Sửa / Xóa lớp học',
-          icon: <PencilSimple size={20} />,
-          onClick: () => setClassFormState({ open: true, existing: cls }),
-        },
-      ],
+      items,
     });
   };
 
@@ -1621,6 +1658,14 @@ export function App() {
         icon: <GraduationCap size={20} />,
         onClick: () =>
           setYearEndState({ open: true, classId: person.classId, singlePersonId: person.id }),
+      });
+    }
+
+    if (viewStack.length >= 2) {
+      items.push({
+        label: 'Về trang chủ',
+        icon: <House size={20} />,
+        onClick: () => selectMainTab('home'),
       });
     }
 
@@ -1674,36 +1719,36 @@ export function App() {
         icon: <PencilSimple size={20} />,
         onClick: () => setSessionFormState({ open: true, existing: session }),
       },
-      {
-        label: 'Đặt lại điểm danh buổi này',
-        icon: <Trash size={20} />,
-        destructive: true,
-        onClick: () =>
-          setDangerConfirm({
-            open: true,
-            title: 'Đặt lại điểm danh buổi này?',
-            description: `Toàn bộ trạng thái điểm danh của ${list.length} em trong buổi "${session.title}" sẽ bị xóa về chưa điểm danh.`,
-            confirmLabel: 'Đặt lại điểm danh',
-            onConfirm: () => {
-              setDangerConfirm((d) => ({ ...d, open: false }));
-              handleClearSessionAttendance(session.id, list);
-            },
-          }),
-      },
     );
+    if (viewStack.length >= 2) {
+      items.push({
+        label: 'Về trang chủ',
+        icon: <House size={20} />,
+        onClick: () => selectMainTab('home'),
+      });
+    }
+    items.push({
+      label: 'Đặt lại điểm danh buổi này',
+      icon: <Trash size={20} />,
+      destructive: true,
+      onClick: () =>
+        setDangerConfirm({
+          open: true,
+          title: 'Đặt lại điểm danh buổi này?',
+          description: `Toàn bộ trạng thái điểm danh của ${list.length} em trong buổi "${session.title}" sẽ bị xóa về chưa điểm danh.`,
+          confirmLabel: 'Đặt lại điểm danh',
+          onConfirm: () => {
+            setDangerConfirm((d) => ({ ...d, open: false }));
+            handleClearSessionAttendance(session.id, list);
+          },
+        }),
+    });
     setMoreMenuState({
       open: true,
       title: session.title,
       items,
     });
   };
-
-  const scannerSession = scannerState.sessionId
-    ? schedules.find((s) => s.id === scannerState.sessionId) ?? null
-    : null;
-  const scannerClass = scannerState.classId
-    ? classes.find((c) => c.id === scannerState.classId) ?? null
-    : null;
 
   const allStudentList = people.filter((p) => !PERSON_TYPES[p.personType].isStaff);
   const exportCls = exportClassId ? classes.find((c) => c.id === exportClassId) ?? null : null;
@@ -1719,6 +1764,68 @@ export function App() {
   const qrPersonCls = qrPerson ? classes.find((c) => c.id === qrPerson.classId) : undefined;
   const assignedClassIds =
     userAccount?.assignedClassIds ?? localAccount.assignedClassIds ?? [];
+
+  const handlePrimaryAdd = () => {
+    if (activeTab === 'classes') setClassFormState({ open: true, existing: null });
+    else if (activeTab === 'schedule') setSessionFormState({ open: true, existing: null });
+    else {
+      setPersonFormState({
+        open: true,
+        existing: null,
+        defaultIsStaff: false,
+        presetClassId: studentClass !== 'ALL' ? studentClass : null,
+      });
+    }
+  };
+
+  // Build readable navigation history entries for Long-Press Back BottomSheet (newest first)
+  const navHistoryEntries: NavHistoryEntry[] = (() => {
+    const out: NavHistoryEntry[] = [];
+    const describeSubView = (v: ActiveSubView): { label: string; subtitle?: string } => {
+      if (v.type === 'profile') {
+        const person = people.find((p) => p.id === v.personId);
+        return {
+          label: person ? getFullName(person) : 'Chi tiết hồ sơ',
+          subtitle: 'Hồ sơ 360',
+        };
+      }
+      if (v.type === 'classDetail') {
+        const cls = classes.find((c) => c.id === v.classId);
+        return { label: cls ? `Lớp ${cls.name}` : 'Chi tiết lớp học', subtitle: 'Lớp học' };
+      }
+      if (v.type === 'attendanceSession') {
+        const sch = schedules.find((s) => s.id === v.sessionId);
+        return { label: sch ? sch.title : 'Chi tiết điểm danh', subtitle: 'Điểm danh' };
+      }
+      if (v.type === 'staff') return { label: 'Ban Giáo Lý · Nhân sự' };
+      if (v.type === 'holidays') return { label: 'Cấu hình ngày nghỉ' };
+      if (v.type === 'settings') return { label: 'Cài đặt' };
+      if (v.type === 'account') return { label: 'Tài khoản' };
+      if (v.type === 'accountProfile') return { label: 'Thông tin tài khoản' };
+      return { label: 'Lớp đang phụ trách' };
+    };
+
+    for (let i = viewStack.length - 2; i >= 0; i--) {
+      const info = describeSubView(viewStack[i]);
+      out.push({
+        key: `stack-${i}`,
+        label: info.label,
+        subtitle: info.subtitle,
+        depth: i + 1,
+      });
+    }
+
+    if (activeTab !== 'home') {
+      const rootLabel =
+        activeTab === 'classes'
+          ? 'Danh sách Lớp học'
+          : activeTab === 'students'
+            ? 'Danh sách Thiếu nhi'
+            : 'Lịch học & Điểm danh';
+      out.push({ key: 'root-tab', label: rootLabel, subtitle: 'Màn hình gốc hiện tại', depth: 0 });
+    }
+    return out;
+  })();
 
   const notifications = useParishNotifications({
     people,
@@ -1829,8 +1936,8 @@ export function App() {
     );
   };
 
-  const renderSubViewPage = (view: ActiveSubView, depth: number) => {
-    const goHomeForDepth = depth >= 2 ? () => selectMainTab('home') : undefined;
+  const renderSubViewPage = (view: ActiveSubView, _depth: number) => {
+    const openNavHistory = () => setNavHistoryOpen(true);
 
     if (view.type === 'profile') {
       const targetProfile = people.find((p) => p.id === view.personId) ?? null;
@@ -1847,7 +1954,7 @@ export function App() {
           holidayTypes={holidayTypes}
           attendance={attendance}
           onBack={popSubView}
-          onGoHome={goHomeForDepth}
+          onLongPressBack={openNavHistory}
           onSwitchPerson={handleSwitchProfilePerson}
           onEdit={() =>
             setPersonFormState({
@@ -1889,7 +1996,7 @@ export function App() {
           holidayTypes={holidayTypes}
           attendance={attendance}
           onBack={popSubView}
-          onGoHome={goHomeForDepth}
+          onLongPressBack={openNavHistory}
           onOpenScanner={(cid) => openScannerForSession(targetSession.id, cid)}
           onSetStatus={handleSetAttendanceStatus}
           onOpenMoreMenu={(cid, list, isFuture) =>
@@ -1926,7 +2033,7 @@ export function App() {
           search={classSearch}
           onSearchChange={setClassSearch}
           onBack={popSubView}
-          onGoHome={goHomeForDepth}
+          onLongPressBack={openNavHistory}
           onAddStudent={() => setAddStudentsClassId(targetClass.id)}
           onAddSession={() => setSessionFormState({ open: true, existing: null })}
           onExportClass={() => setExportClassId(targetClass.id)}
@@ -1948,7 +2055,7 @@ export function App() {
           selectedTab={staffTab}
           search={staffSearch}
           onBack={popSubView}
-          onGoHome={goHomeForDepth}
+          onLongPressBack={openNavHistory}
           onSelectTab={setStaffTab}
           onSearchChange={setStaffSearch}
           onOpenProfile={openProfile}
@@ -1972,7 +2079,7 @@ export function App() {
           holidayTypes={holidayTypes}
           holidays={holidays}
           onBack={popSubView}
-          onGoHome={goHomeForDepth}
+          onLongPressBack={openNavHistory}
           onAddHolidayEvent={() =>
             setHolidayEventFormState({ open: true, existing: null, preset: null })
           }
@@ -1999,7 +2106,7 @@ export function App() {
           cloudSyncing={cloudSyncing}
           lastSyncedLabel={lastSyncedLabel}
           onBack={popSubView}
-          onGoHome={goHomeForDepth}
+          onLongPressBack={openNavHistory}
           onToggleTheme={() => setDark((d) => !d)}
           onChangeFontScale={setFontScale}
           onOpenHolidays={openHolidays}
@@ -2034,7 +2141,7 @@ export function App() {
           classes={classes}
           people={people}
           onBack={popSubView}
-          onGoHome={goHomeForDepth}
+          onLongPressBack={openNavHistory}
           onSignInGoogle={handleSignInGoogle}
           onSignOut={handleSignOut}
           onOpenAccountProfile={() => pushSubView({ type: 'accountProfile' })}
@@ -2053,7 +2160,7 @@ export function App() {
           localProfile={localAccount}
           people={people}
           onBack={popSubView}
-          onGoHome={goHomeForDepth}
+          onLongPressBack={openNavHistory}
           onSignInGoogle={handleSignInGoogle}
           onSaveProfile={handleSaveAccountProfile}
         />
@@ -2067,7 +2174,7 @@ export function App() {
           classes={classes}
           people={people}
           onBack={popSubView}
-          onGoHome={goHomeForDepth}
+          onLongPressBack={openNavHistory}
           onSaveAssignedClasses={handleSaveAssignedClasses}
           onOpenClassDetail={openClassDetail}
         />
@@ -2123,6 +2230,7 @@ export function App() {
                     onOpenImport={() => {}}
                     onOpenFilter={() => {}}
                     onOpenHolidays={() => {}}
+                    onPrimaryAdd={() => {}}
                     onOpenMoreMenu={() => {}}
                   />
                   <div className="flex-1 flex flex-col">{renderMainTabPage()}</div>
@@ -2169,6 +2277,7 @@ export function App() {
               onOpenImport={() => setImportOpen(true)}
               onOpenFilter={() => setFilterOpen(true)}
               onOpenHolidays={openHolidays}
+              onPrimaryAdd={handlePrimaryAdd}
               onOpenMoreMenu={openTopTabMoreMenu}
             />
           )}
@@ -2179,39 +2288,32 @@ export function App() {
         </div>
       </div>
 
-      {/* Balanced 4-Tab Floating Navigation + Detached Circular + FAB (Hidden on Subpages) */}
+      {/* Balanced 4-Tab Floating Navigation + Detached Circular QR Scan FAB (Hidden on Subpages) */}
       <FloatingNav
         visible={showMainNav}
         activeTab={activeTab}
         onSelectTab={selectMainTab}
-        onMainFab={() => {
-          if (activeTab === 'classes') setClassFormState({ open: true, existing: null });
-          else if (activeTab === 'schedule') setSessionFormState({ open: true, existing: null });
-          else {
-            setPersonFormState({
-              open: true,
-              existing: null,
-              defaultIsStaff: false,
-              presetClassId: studentClass !== 'ALL' ? studentClass : null,
-            });
-          }
-        }}
+        onQuickQrScan={() => setScannerState({ open: true, sessionId: null, classId: null })}
       />
 
       {/* Interactive Bottom Sheets */}
       <QrScannerSheet
         open={scannerState.open}
         onClose={() => setScannerState({ open: false, sessionId: null, classId: null })}
-        session={scannerSession}
-        targetClass={scannerClass}
+        initialSessionId={scannerState.sessionId}
+        initialClassId={scannerState.classId}
+        schedules={schedules}
+        holidays={holidays}
+        holidayTypes={holidayTypes}
         classes={classes}
+        assignedClassIds={assignedClassIds}
         people={people}
         attendance={attendance}
-        onRecordScan={(person) =>
-          scannerSession
-            ? handleRecordQrScan(scannerSession.id, scannerState.classId, person)
-            : { alreadyChecked: false, checkedAt: formatNowTime() }
-        }
+        onRecordScan={handleRecordQrScan}
+        onOpenProfile={(pid) => openProfile(pid)}
+        onOpenClassDetail={openClassDetail}
+        onOpenSessionDetail={(sid, cid) => openAttendanceSession(sid, cid)}
+        onCreateSession={() => setSessionFormState({ open: true, existing: null })}
       />
 
       <PersonFormSheet
@@ -2388,6 +2490,14 @@ export function App() {
         open={notificationsOpen}
         onClose={() => setNotificationsOpen(false)}
         items={notifications}
+      />
+
+      <NavHistorySheet
+        open={navHistoryOpen}
+        onClose={() => setNavHistoryOpen(false)}
+        entries={navHistoryEntries}
+        onJumpHome={() => selectMainTab('home')}
+        onJumpToDepth={jumpToStackDepth}
       />
 
       <ConfirmSheet

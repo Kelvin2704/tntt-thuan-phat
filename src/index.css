@@ -185,9 +185,11 @@ body {
   cursor: pointer;
   transition: background-color 160ms ease, color 160ms ease;
 }
-.drill-chip:hover:not(.is-active) {
-  background-color: color-mix(in srgb, var(--d-pri) 9%, transparent);
-  color: var(--d-fg);
+@media (hover: hover) and (pointer: fine) {
+  .drill-chip:hover:not(.is-active) {
+    background-color: color-mix(in srgb, var(--d-pri) 9%, transparent);
+    color: var(--d-fg);
+  }
 }
 .drill-chip.is-active {
   background-color: var(--d-soft);
@@ -261,9 +263,6 @@ body {
   border: none;
   transition: background-color 160ms ease;
 }
-.class-hdr:hover {
-  background-color: color-mix(in srgb, var(--d-pri) 14%, var(--p-surface));
-}
 
 /* Borderless Semantic Status Badges */
 .st-pill {
@@ -298,8 +297,7 @@ body {
   border-radius: 9999px;
   transition: background-color 180ms ease, transform 140ms ease;
 }
-.btn-ghost:hover { background-color: rgba(113, 113, 122, 0.14); }
-.btn-ghost:active { transform: scale(0.97); }
+.btn-ghost:active { background-color: rgba(113, 113, 122, 0.14); transform: scale(0.97); }
 
 /* Highlighted soft-background Primary Icon Action on Headers */
 .header-btn-primary {
@@ -308,8 +306,7 @@ body {
   border-radius: 9999px;
   transition: background-color 180ms ease, transform 140ms ease, filter 160ms ease;
 }
-.header-btn-primary:hover { filter: brightness(0.95); }
-.header-btn-primary:active { transform: scale(0.95); }
+.header-btn-primary:active { transform: scale(0.95); filter: brightness(0.95); }
 
 .btn-secondary {
   background-color: var(--p-subtle);
@@ -317,8 +314,7 @@ body {
   border-radius: 9999px;
   transition: background-color 180ms ease, transform 140ms ease;
 }
-.btn-secondary:hover { filter: brightness(0.96); }
-.btn-secondary:active { transform: scale(0.97); }
+.btn-secondary:active { transform: scale(0.97); filter: brightness(0.96); }
 
 .btn-primary {
   background-color: var(--p-brand);
@@ -326,8 +322,7 @@ body {
   border-radius: 9999px;
   transition: background-color 180ms ease, transform 140ms ease;
 }
-.btn-primary:hover { background-color: var(--p-brand-hover); }
-.btn-primary:active { transform: scale(0.97); }
+.btn-primary:active { transform: scale(0.97); background-color: var(--p-brand-hover); }
 
 .btn-destructive-ghost {
   background: transparent;
@@ -335,18 +330,38 @@ body {
   border-radius: 9999px;
   transition: background-color 200ms ease, color 200ms ease;
 }
-.btn-destructive-ghost:hover,
-.btn-destructive-ghost:focus-visible {
+.btn-destructive-ghost:focus-visible,
+.btn-destructive-ghost:active {
   background-color: rgba(220, 38, 38, 0.14);
   color: #DC2626;
 }
-#app-shell.theme-dark .btn-destructive-ghost:hover {
+#app-shell.theme-dark .btn-destructive-ghost:focus-visible,
+#app-shell.theme-dark .btn-destructive-ghost:active {
   background-color: rgba(239, 68, 68, 0.22);
   color: #FCA5A5;
 }
 
-.list-row { transition: background-color 150ms ease; }
-.list-row:hover { background-color: var(--p-subtle); }
+.list-row { transition: background-color 120ms ease; }
+
+/* Hover effects ONLY on true mouse/trackpad devices (eliminates sticky touch hover on iOS/Android) */
+@media (hover: hover) and (pointer: fine) {
+  .class-hdr:hover {
+    background-color: color-mix(in srgb, var(--d-pri) 14%, var(--p-surface));
+  }
+  .btn-ghost:hover { background-color: rgba(113, 113, 122, 0.14); }
+  .header-btn-primary:hover { filter: brightness(0.95); }
+  .btn-secondary:hover { filter: brightness(0.96); }
+  .btn-primary:hover { background-color: var(--p-brand-hover); }
+  .btn-destructive-ghost:hover {
+    background-color: rgba(220, 38, 38, 0.14);
+    color: #DC2626;
+  }
+  #app-shell.theme-dark .btn-destructive-ghost:hover {
+    background-color: rgba(239, 68, 68, 0.22);
+    color: #FCA5A5;
+  }
+  .list-row:hover { background-color: var(--p-subtle); }
+}
 
 /* Calm Bottom-Up Page Transition (380ms) */
 @keyframes pageFadeUp {
@@ -452,8 +467,10 @@ body {
   box-shadow: 0 10px 24px -6px rgba(184, 58, 75, 0.45);
   transition: transform 180ms ease, background-color 180ms ease;
 }
-.fab-btn:hover { background-color: var(--p-brand-hover); transform: scale(1.04); }
-.fab-btn:active { transform: scale(0.95); }
+@media (hover: hover) and (pointer: fine) {
+  .fab-btn:hover { background-color: var(--p-brand-hover); transform: scale(1.04); }
+}
+.fab-btn:active { transform: scale(0.95); background-color: var(--p-brand-hover); }
 
 /* Form inputs: 16px prevents iOS Safari auto-zoom AND uniform height for input & select */
 .p-input {

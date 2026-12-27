@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
 import {
   CalendarSlash,
-  CaretLeft,
-  House,
   PencilSimple,
   Plus,
   Tag,
 } from '@phosphor-icons/react';
+import { BackButton } from '../components/BackButton';
 import { HOLIDAY_COLOR_META, formatViDate } from '../data/scheduleDefaults';
 import type { HolidayEvent, HolidayType, ParishClass } from '../types/parish';
 
@@ -15,7 +14,7 @@ interface HolidayConfigPageProps {
   holidayTypes: HolidayType[];
   holidays: HolidayEvent[];
   onBack: () => void;
-  onGoHome?: () => void;
+  onLongPressBack?: () => void;
   onAddHolidayEvent: () => void;
   onEditHolidayEvent: (event: HolidayEvent) => void;
   onAddHolidayType: () => void;
@@ -27,7 +26,7 @@ export const HolidayConfigPage: React.FC<HolidayConfigPageProps> = ({
   holidayTypes,
   holidays,
   onBack,
-  onGoHome,
+  onLongPressBack,
   onAddHolidayEvent,
   onEditHolidayEvent,
   onAddHolidayType,
@@ -56,26 +55,7 @@ export const HolidayConfigPage: React.FC<HolidayConfigPageProps> = ({
         }}
       >
         <div className="flex items-center gap-1 min-w-0">
-          <button
-            type="button"
-            onClick={onBack}
-            className="btn-ghost w-9 h-9 -ml-1.5 flex items-center justify-center cursor-pointer shrink-0"
-            title="Quay lại"
-            aria-label="Quay lại"
-          >
-            <CaretLeft size={21} weight="bold" />
-          </button>
-          {onGoHome && (
-            <button
-              type="button"
-              onClick={onGoHome}
-              className="btn-ghost w-8 h-8 flex items-center justify-center p-muted cursor-pointer shrink-0"
-              title="Về Trang chủ"
-              aria-label="Về Trang chủ"
-            >
-              <House size={18} />
-            </button>
-          )}
+          <BackButton onBack={onBack} onLongPress={onLongPressBack} />
           <h1 className="text-lg font-bold tracking-tight clamp-1">Cấu hình ngày nghỉ</h1>
         </div>
         <button

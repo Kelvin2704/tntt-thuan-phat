@@ -3,7 +3,7 @@ import {
   Books,
   CalendarBlank,
   House,
-  Plus,
+  QrCode,
   UsersThree,
 } from '@phosphor-icons/react';
 import type { AppTab } from '../types/parish';
@@ -12,7 +12,7 @@ interface FloatingNavProps {
   visible: boolean;
   activeTab: AppTab;
   onSelectTab: (tab: AppTab) => void;
-  onMainFab: () => void;
+  onQuickQrScan: () => void;
 }
 
 const MAIN_ITEMS: Array<{ id: AppTab; label: string; Icon: typeof House }> = [
@@ -26,7 +26,7 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
   visible,
   activeTab,
   onSelectTab,
-  onMainFab,
+  onQuickQrScan,
 }) => {
   const [hiddenOnScroll, setHiddenOnScroll] = useState(false);
 
@@ -76,16 +76,16 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
           })}
         </nav>
 
-        {/* Detached circular + FAB matching dock height (56px) */}
+        {/* Detached circular QR Scan FAB matching dock height (56px) */}
         <button
           type="button"
-          onClick={onMainFab}
+          onClick={onQuickQrScan}
           className="fab-btn rounded-full flex items-center justify-center shrink-0 cursor-pointer"
           style={{ width: 56, height: 56 }}
-          title="Thêm mới"
-          aria-label="Thêm mới"
+          title="Quét mã QR điểm danh & tra cứu"
+          aria-label="Quét mã QR"
         >
-          <Plus size={23} weight="bold" />
+          <QrCode size={25} weight="bold" />
         </button>
       </div>
     </div>

@@ -3,18 +3,17 @@ import {
   ArrowSquareOut,
   Books,
   CalendarSlash,
-  CaretLeft,
   CaretRight,
   Check,
   CloudCheck,
   GearSix,
   GoogleLogo,
-  House,
   IdentificationBadge,
   MagnifyingGlass,
   SignOut,
   UserCircle,
 } from '@phosphor-icons/react';
+import { BackButton } from '../components/BackButton';
 import { ConfirmSheet } from '../components/ConfirmSheet';
 import { SearchableSelect } from '../components/SearchableSelect';
 import { DIVISIONS, PERSON_TYPES } from '../data/constants';
@@ -30,7 +29,7 @@ interface AccountPageProps {
   classes: ParishClass[];
   people: Person[];
   onBack: () => void;
-  onGoHome?: () => void;
+  onLongPressBack?: () => void;
   onSignInGoogle: () => void;
   onSignOut: () => void;
   onOpenAccountProfile: () => void;
@@ -47,7 +46,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
   classes,
   people,
   onBack,
-  onGoHome,
+  onLongPressBack,
   onSignInGoogle,
   onSignOut,
   onOpenAccountProfile,
@@ -73,26 +72,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
         }}
       >
         <div className="flex items-center gap-1 min-w-0">
-          <button
-            type="button"
-            onClick={onBack}
-            className="btn-ghost w-9 h-9 -ml-1.5 flex items-center justify-center cursor-pointer shrink-0"
-            title="Quay lại"
-            aria-label="Quay lại"
-          >
-            <CaretLeft size={21} weight="bold" />
-          </button>
-          {onGoHome && (
-            <button
-              type="button"
-              onClick={onGoHome}
-              className="btn-ghost w-8 h-8 flex items-center justify-center p-muted cursor-pointer shrink-0"
-              title="Về Trang chủ"
-              aria-label="Về Trang chủ"
-            >
-              <House size={18} />
-            </button>
-          )}
+          <BackButton onBack={onBack} onLongPress={onLongPressBack} />
           <h1 className="text-lg font-bold tracking-tight clamp-1">Tài khoản</h1>
         </div>
 
@@ -302,7 +282,7 @@ interface AccountProfileSubpageProps {
   localProfile: Partial<UserAccountProfile>;
   people: Person[];
   onBack: () => void;
-  onGoHome?: () => void;
+  onLongPressBack?: () => void;
   onSignInGoogle: () => void;
   onSaveProfile: (patch: Partial<UserAccountProfile>) => void;
 }
@@ -312,7 +292,7 @@ export const AccountProfileSubpage: React.FC<AccountProfileSubpageProps> = ({
   localProfile,
   people,
   onBack,
-  onGoHome,
+  onLongPressBack,
   onSignInGoogle,
   onSaveProfile,
 }) => {
@@ -425,26 +405,10 @@ export const AccountProfileSubpage: React.FC<AccountProfileSubpageProps> = ({
         }}
       >
         <div className="flex items-center gap-1 min-w-0 flex-1">
-          <button
-            type="button"
-            onClick={handleBackTap}
-            className="btn-ghost w-9 h-9 -ml-1.5 flex items-center justify-center cursor-pointer shrink-0"
-            title="Quay lại"
-            aria-label="Quay lại"
-          >
-            <CaretLeft size={21} weight="bold" />
-          </button>
-          {onGoHome && (
-            <button
-              type="button"
-              onClick={onGoHome}
-              className="btn-ghost w-8 h-8 flex items-center justify-center p-muted cursor-pointer shrink-0"
-              title="Về Trang chủ"
-              aria-label="Về Trang chủ"
-            >
-              <House size={18} />
-            </button>
-          )}
+          <BackButton
+            onBack={handleBackTap}
+            onLongPress={isDirty ? () => setConfirmExitOpen(true) : onLongPressBack}
+          />
 
           <div className="relative h-9 flex-1 min-w-0 overflow-hidden">
             <div
@@ -624,7 +588,7 @@ interface AccountClassesSubpageProps {
   classes: ParishClass[];
   people: Person[];
   onBack: () => void;
-  onGoHome?: () => void;
+  onLongPressBack?: () => void;
   onSaveAssignedClasses: (nextClassIds: string[]) => void;
   onOpenClassDetail: (classId: string) => void;
 }
@@ -634,7 +598,7 @@ export const AccountClassesSubpage: React.FC<AccountClassesSubpageProps> = ({
   classes,
   people,
   onBack,
-  onGoHome,
+  onLongPressBack,
   onSaveAssignedClasses,
   onOpenClassDetail,
 }) => {
@@ -693,26 +657,10 @@ export const AccountClassesSubpage: React.FC<AccountClassesSubpageProps> = ({
         }}
       >
         <div className="flex items-center gap-1 min-w-0">
-          <button
-            type="button"
-            onClick={handleBackTap}
-            className="btn-ghost w-9 h-9 -ml-1.5 flex items-center justify-center cursor-pointer shrink-0"
-            title="Quay lại"
-            aria-label="Quay lại"
-          >
-            <CaretLeft size={21} weight="bold" />
-          </button>
-          {onGoHome && (
-            <button
-              type="button"
-              onClick={onGoHome}
-              className="btn-ghost w-8 h-8 flex items-center justify-center p-muted cursor-pointer shrink-0"
-              title="Về Trang chủ"
-              aria-label="Về Trang chủ"
-            >
-              <House size={18} />
-            </button>
-          )}
+          <BackButton
+            onBack={handleBackTap}
+            onLongPress={isDirty ? () => setConfirmExitOpen(true) : onLongPressBack}
+          />
           <h1 className="text-lg font-bold tracking-tight clamp-1">Lớp đang phụ trách</h1>
         </div>
         {isDirty && (

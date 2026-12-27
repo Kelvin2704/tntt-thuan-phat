@@ -1,16 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   CalendarSlash,
-  CaretLeft,
   CaretRight,
   Clock,
   DotsThree,
   DownloadSimple,
-  House,
   Info,
   MagnifyingGlass,
   QrCode,
 } from '@phosphor-icons/react';
+import { BackButton } from '../components/BackButton';
 import {
   HOLIDAY_COLOR_META,
   SESSION_TYPE_META,
@@ -44,7 +43,7 @@ interface AttendanceSessionPageProps {
   holidayTypes: HolidayType[];
   attendance: AttendanceRecord[];
   onBack: () => void;
-  onGoHome?: () => void;
+  onLongPressBack?: () => void;
   onOpenScanner: (classId: string | null) => void;
   onSetStatus: (
     sessionId: string,
@@ -69,7 +68,7 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
   holidayTypes,
   attendance,
   onBack,
-  onGoHome,
+  onLongPressBack,
   onOpenScanner,
   onSetStatus,
   onOpenMoreMenu,
@@ -192,26 +191,7 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
         }}
       >
         <div className="flex items-center gap-1 min-w-0 flex-1">
-          <button
-            type="button"
-            onClick={onBack}
-            className="btn-ghost w-9 h-9 -ml-1.5 flex items-center justify-center cursor-pointer shrink-0"
-            title="Quay lại"
-            aria-label="Quay lại"
-          >
-            <CaretLeft size={21} weight="bold" />
-          </button>
-          {onGoHome && (
-            <button
-              type="button"
-              onClick={onGoHome}
-              className="btn-ghost w-8 h-8 flex items-center justify-center p-muted cursor-pointer shrink-0"
-              title="Về Trang chủ"
-              aria-label="Về Trang chủ"
-            >
-              <House size={18} />
-            </button>
-          )}
+          <BackButton onBack={onBack} onLongPress={onLongPressBack} />
 
           <div className="relative h-9 flex-1 min-w-0 overflow-hidden">
             <div

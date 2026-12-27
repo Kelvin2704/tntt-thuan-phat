@@ -2,18 +2,17 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   CalendarCheck,
   CalendarSlash,
-  CaretLeft,
   CaretRight,
   Clock,
   Copy,
   DotsThree,
   DownloadSimple,
-  House,
   MagnifyingGlass,
   Plus,
   QrCode,
 } from '@phosphor-icons/react';
 import { AssignedStaffSection } from '../components/AssignedStaffSection';
+import { BackButton } from '../components/BackButton';
 import { InlineQrSvg } from '../components/InlineQrSvg';
 import { WeeklyCalendarStrip } from '../components/WeeklyCalendarStrip';
 import { DIVISIONS, GRADES, PERSON_TYPES } from '../data/constants';
@@ -58,7 +57,7 @@ interface ClassDetailPageProps {
   search: string;
   onSearchChange: (val: string) => void;
   onBack: () => void;
-  onGoHome?: () => void;
+  onLongPressBack?: () => void;
   onAddStudent: () => void;
   onAddSession: () => void;
   onExportClass: () => void;
@@ -84,7 +83,7 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
   search,
   onSearchChange,
   onBack,
-  onGoHome,
+  onLongPressBack,
   onAddStudent,
   onAddSession,
   onExportClass,
@@ -193,26 +192,7 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
         }}
       >
         <div className="flex items-center gap-1 min-w-0 flex-1">
-          <button
-            type="button"
-            onClick={onBack}
-            className="btn-ghost w-9 h-9 -ml-1.5 flex items-center justify-center cursor-pointer shrink-0"
-            title="Quay lại"
-            aria-label="Quay lại"
-          >
-            <CaretLeft size={21} weight="bold" />
-          </button>
-          {onGoHome && (
-            <button
-              type="button"
-              onClick={onGoHome}
-              className="btn-ghost w-8 h-8 flex items-center justify-center p-muted cursor-pointer shrink-0"
-              title="Về Trang chủ"
-              aria-label="Về Trang chủ"
-            >
-              <House size={18} />
-            </button>
-          )}
+          <BackButton onBack={onBack} onLongPress={onLongPressBack} />
 
           <div className="relative h-9 flex-1 min-w-0 overflow-hidden">
             <div

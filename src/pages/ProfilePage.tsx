@@ -13,7 +13,6 @@ import {
   Eye,
   EyeSlash,
   GraduationCap,
-  House,
   Info,
   MagnifyingGlass,
   PencilSimple,
@@ -22,6 +21,7 @@ import {
   WarningCircle,
 } from '@phosphor-icons/react';
 import { AssignedStaffSection } from '../components/AssignedStaffSection';
+import { BackButton } from '../components/BackButton';
 import { BottomSheet } from '../components/BottomSheet';
 import { InlineQrSvg } from '../components/InlineQrSvg';
 import { DIVISIONS, PERSON_TYPES } from '../data/constants';
@@ -79,7 +79,7 @@ interface ProfilePageProps {
   holidayTypes: HolidayType[];
   attendance: AttendanceRecord[];
   onBack: () => void;
-  onGoHome?: () => void;
+  onLongPressBack?: () => void;
   onSwitchPerson: (personId: string, keepTab: ProfileTabKey) => void;
   onEdit: () => void;
   onOpenQr: () => void;
@@ -111,7 +111,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   holidayTypes,
   attendance,
   onBack,
-  onGoHome,
+  onLongPressBack,
   onSwitchPerson,
   onEdit,
   onOpenQr,
@@ -350,26 +350,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         }}
       >
         <div className="flex items-center gap-1 min-w-0 flex-1">
-          <button
-            type="button"
-            onClick={onBack}
-            className="btn-ghost w-9 h-9 -ml-1.5 flex items-center justify-center cursor-pointer shrink-0"
-            title="Quay lại"
-            aria-label="Quay lại"
-          >
-            <CaretLeft size={21} weight="bold" />
-          </button>
-          {onGoHome && (
-            <button
-              type="button"
-              onClick={onGoHome}
-              className="btn-ghost w-8 h-8 flex items-center justify-center p-muted cursor-pointer shrink-0"
-              title="Về Trang chủ"
-              aria-label="Về Trang chủ"
-            >
-              <House size={18} />
-            </button>
-          )}
+          <BackButton onBack={onBack} onLongPress={onLongPressBack} />
 
           <div className="relative h-9 flex-1 min-w-0 overflow-hidden">
             <div

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { CaretLeft, CaretRight, House, MagnifyingGlass, Plus, Sparkle } from '@phosphor-icons/react';
+import { CaretRight, MagnifyingGlass, Plus, Sparkle } from '@phosphor-icons/react';
+import { BackButton } from '../components/BackButton';
 import { PERSON_TYPES, STAFF_GROUPS, STAFF_TABS } from '../data/constants';
 import type { Person, StaffTabKey } from '../types/parish';
 import { formatActivePeriod, getFullName, getInitials, normalizeVi } from '../utils/formatters';
@@ -10,7 +11,7 @@ interface StaffPageProps {
   selectedTab: StaffTabKey;
   search: string;
   onBack: () => void;
-  onGoHome?: () => void;
+  onLongPressBack?: () => void;
   onSelectTab: (tab: StaffTabKey) => void;
   onSearchChange: (val: string) => void;
   onOpenProfile: (personId: string) => void;
@@ -24,7 +25,7 @@ export const StaffPage: React.FC<StaffPageProps> = ({
   selectedTab,
   search,
   onBack,
-  onGoHome,
+  onLongPressBack,
   onSelectTab,
   onSearchChange,
   onOpenProfile,
@@ -75,26 +76,7 @@ export const StaffPage: React.FC<StaffPageProps> = ({
         }}
       >
         <div className="flex items-center gap-1 min-w-0">
-          <button
-            type="button"
-            onClick={onBack}
-            className="btn-ghost w-9 h-9 -ml-1.5 flex items-center justify-center cursor-pointer shrink-0"
-            title="Quay lại"
-            aria-label="Quay lại"
-          >
-            <CaretLeft size={21} weight="bold" />
-          </button>
-          {onGoHome && (
-            <button
-              type="button"
-              onClick={onGoHome}
-              className="btn-ghost w-8 h-8 flex items-center justify-center p-muted cursor-pointer shrink-0"
-              title="Về Trang chủ"
-              aria-label="Về Trang chủ"
-            >
-              <House size={18} />
-            </button>
-          )}
+          <BackButton onBack={onBack} onLongPress={onLongPressBack} />
           <h1 className="text-lg font-bold tracking-tight clamp-1">Nhân sự</h1>
         </div>
         <button

@@ -1,19 +1,18 @@
 import React from 'react';
 import {
   CalendarSlash,
-  CaretLeft,
   CaretRight,
   CloudArrowDown,
   CloudArrowUp,
   CloudCheck,
   Database,
   GoogleLogo,
-  House,
   Moon,
   Sparkle,
   Sun,
   Trash,
 } from '@phosphor-icons/react';
+import { BackButton } from '../components/BackButton';
 import { BrandLogo } from '../components/BrandLogo';
 import type { FontScale, UserAccountProfile } from '../types/parish';
 
@@ -29,7 +28,7 @@ interface SettingsPageProps {
   cloudSyncing: boolean;
   lastSyncedLabel: string | null;
   onBack: () => void;
-  onGoHome?: () => void;
+  onLongPressBack?: () => void;
   onToggleTheme: () => void;
   onChangeFontScale: (scale: FontScale) => void;
   onOpenHolidays: () => void;
@@ -52,7 +51,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   cloudSyncing,
   lastSyncedLabel,
   onBack,
-  onGoHome,
+  onLongPressBack,
   onToggleTheme,
   onChangeFontScale,
   onOpenHolidays,
@@ -73,26 +72,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         }}
       >
         <div className="flex items-center gap-1 min-w-0">
-          <button
-            type="button"
-            onClick={onBack}
-            className="btn-ghost w-9 h-9 -ml-1.5 flex items-center justify-center cursor-pointer shrink-0"
-            title="Quay lại"
-            aria-label="Quay lại"
-          >
-            <CaretLeft size={21} weight="bold" />
-          </button>
-          {onGoHome && (
-            <button
-              type="button"
-              onClick={onGoHome}
-              className="btn-ghost w-8 h-8 flex items-center justify-center p-muted cursor-pointer shrink-0"
-              title="Về Trang chủ"
-              aria-label="Về Trang chủ"
-            >
-              <House size={18} />
-            </button>
-          )}
+          <BackButton onBack={onBack} onLongPress={onLongPressBack} />
           <h1 className="text-lg font-bold tracking-tight clamp-1">Cài đặt</h1>
         </div>
       </header>

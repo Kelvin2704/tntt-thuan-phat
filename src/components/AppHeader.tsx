@@ -3,6 +3,7 @@ import {
   Bell,
   CalendarSlash,
   DotsThree,
+  Plus,
   SlidersHorizontal,
   UploadSimple,
   UserCircle,
@@ -20,6 +21,7 @@ interface AppHeaderProps {
   onOpenImport: () => void;
   onOpenFilter: () => void;
   onOpenHolidays: () => void;
+  onPrimaryAdd: () => void;
   onOpenMoreMenu: () => void;
 }
 
@@ -27,6 +29,12 @@ const TAB_TITLES: Record<Exclude<AppTab, 'home'>, string> = {
   classes: 'Lớp học',
   students: 'Thiếu nhi',
   schedule: 'Lịch học',
+};
+
+const TAB_ADD_LABELS: Record<Exclude<AppTab, 'home'>, string> = {
+  classes: 'Tạo lớp học mới',
+  students: 'Thêm thiếu nhi',
+  schedule: 'Thêm buổi học / Thánh lễ',
 };
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
@@ -39,6 +47,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onOpenImport,
   onOpenFilter,
   onOpenHolidays,
+  onPrimaryAdd,
   onOpenMoreMenu,
 }) => {
   const accountInitials = (userAccount?.displayName || 'TK').trim().slice(0, 2).toUpperCase();
@@ -127,8 +136,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     );
   }
 
-  // Other main tabs: Left pure Page Title | Right: More + Account Avatar + Highlighted Primary (rightmost)
+  // Other main tabs: Left pure Page Title | Right: More + Account Avatar + Secondary + Highlighted + Primary (rightmost)
   const title = TAB_TITLES[activeTab];
+  const addLabel = TAB_ADD_LABELS[activeTab];
 
   return (
     <header
@@ -154,7 +164,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           <button
             type="button"
             onClick={onOpenImport}
-            className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
+            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
             title="Nhập danh sách lớp"
             aria-label="Nhập danh sách lớp"
           >
@@ -166,7 +176,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           <button
             type="button"
             onClick={onOpenFilter}
-            className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
+            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
             title="Lọc & Sắp xếp"
             aria-label="Lọc & Sắp xếp"
           >
@@ -178,13 +188,23 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           <button
             type="button"
             onClick={onOpenHolidays}
-            className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
+            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
             title="Cấu hình ngày nghỉ"
             aria-label="Cấu hình ngày nghỉ"
           >
             <CalendarSlash size={20} weight="bold" />
           </button>
         )}
+
+        <button
+          type="button"
+          onClick={onPrimaryAdd}
+          className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
+          title={addLabel}
+          aria-label={addLabel}
+        >
+          <Plus size={20} weight="bold" />
+        </button>
       </div>
     </header>
   );
