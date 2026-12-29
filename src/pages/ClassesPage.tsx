@@ -13,6 +13,9 @@ interface ClassesPageProps {
   classes: ParishClass[];
   people: Person[];
   currentUserStaffId?: string;
+  visibleDivisions?: DivisionCode[];
+  canLoadDemo?: boolean;
+  canBulkImport?: boolean;
   selectedDiv: DivisionCode;
   search: string;
   onSelectDiv: (div: DivisionCode) => void;
@@ -26,6 +29,9 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
   classes,
   people,
   currentUserStaffId,
+  visibleDivisions,
+  canLoadDemo = true,
+  canBulkImport = true,
   selectedDiv,
   search,
   onSelectDiv,
@@ -37,20 +43,25 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
   const stripRef = useRef<HTMLDivElement | null>(null);
   const isEmpty = classes.length === 0 && people.length === 0;
   const students = people.filter((p) => !PERSON_TYPES[p.personType].isStaff);
-  const activeDiv = DIVISIONS[selectedDiv];
+  const tabsToShow: DivisionCode[] =
+    visibleDivisions && visibleDivisions.length > 0
+      ? (['ALL', ...visibleDivisions] as DivisionCode[])
+      : STUDENT_DIV_TABS;
+  const effectiveDiv: DivisionCode = tabsToShow.includes(selectedDiv) ? selectedDiv : 'ALL';
+  const activeDiv = DIVISIONS[effectiveDiv];
 
   useEffect(() => {
     const strip = stripRef.current;
     if (!strip) return;
-    const target = strip.querySelector<HTMLElement>(`[data-div="${selectedDiv}"]`);
+    const target = strip.querySelector<HTMLElement>(`[data-div="${effectiveDiv}"]`);
     if (!target) return;
     const left = Math.max(0, target.offsetLeft - strip.clientWidth / 2 + target.offsetWidth / 2);
     strip.scrollTo({ left, behavior: 'auto' });
-  }, [selectedDiv]);
+  }, [effectiveDiv]);
 
   const q = normalizeVi(search);
   const filteredClasses = classes.filter((c) => {
-    if (selectedDiv !== 'ALL' && c.division !== selectedDiv) return false;
+    if (effectiveDiv !== 'ALL' && c.division !== effectiveDiv) return false;
     if (!q) return true;
     const staff = people.filter(
       (p) => PERSON_TYPES[p.personType].isStaff && (p.assignedClasses || []).includes(c.id),
@@ -85,11 +96,11 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
       </div>
 
       {/* Edge-to-Edge Division Folder Tabs */}
-      <div className={`div-${selectedDiv} flex-1 flex flex-col`}>
+      <div className={`div-${effectiveDiv} flex-1 flex flex-col`}>
         <div ref={stripRef} className="flex items-end overflow-x-auto no-scrollbar pr-4">
-          {STUDENT_DIV_TABS.map((code, idx) => {
+          {tabsToShow.map((code, idx) => {
             const d = DIVISIONS[code];
-            const active = selectedDiv === code;
+            const active = effectiveDiv === code;
             const cnt = code === 'ALL' ? classes.length : classes.filter((c) => c.division === code).length;
             return (
               <button
@@ -132,24 +143,32 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
               <div className="py-12 px-4 text-center space-y-3">
                 <div className="text-base font-semibold">Chưa có lớp học nào</div>
                 <p className="text-sm p-muted clamp-2">
-                  Tải file PDF/CSV, dán đường dẫn hoặc nạp dữ liệu mẫu để bắt đầu ngay.
+                  {canLoadDemo || canBulkImport
+                    ? 'Tải file PDF/CSV, dán đường dẫn hoặc nạp dữ liệu mẫu để bắt đầu ngay.'
+                    : 'Chưa có lớp nào trong phạm vi phân công của bạn.'}
                 </p>
-                <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1 max-w-xs mx-auto">
-                  <button
-                    type="button"
-                    onClick={onLoadDemo}
-                    className="btn-primary w-full py-2.5 px-4 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Sparkle size={16} weight="bold" /> Nạp dữ liệu mẫu
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onOpenImport}
-                    className="btn-secondary w-full py-2.5 px-4 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <UploadSimple size={16} /> Nhập file / Link
-                  </button>
-                </div>
+                {(canLoadDemo || canBulkImport) && (
+                  <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1 max-w-xs mx-auto">
+                    {canLoadDemo && (
+                      <button
+                        type="button"
+                        onClick={onLoadDemo}
+                        className="btn-primary w-full py-2.5 px-4 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Sparkle size={16} weight="bold" /> Nạp dữ liệu mẫu
+                      </button>
+                    )}
+                    {canBulkImport && (
+                      <button
+                        type="button"
+                        onClick={onOpenImport}
+                        className="btn-secondary w-full py-2.5 px-4 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <UploadSimple size={16} /> Nhập file / Link
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             ) : (
               <div className="py-12 px-4 text-center text-sm p-muted">Không tìm thấy lớp học phù hợp.</div>

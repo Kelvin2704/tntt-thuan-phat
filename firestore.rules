@@ -1,16 +1,21 @@
 rules_version = '2';
 
-// Assumed Data Model:
-// - Collection users (ID: {userId}): uid (string == userId, immutable), displayName (string <= 120), email (string <= 320), photoURL (optional string <= 2048), saintName (optional string <= 80), roleTitle (optional string <= 160), phone (optional string <= 30), linkedStaffId (optional string <= 64), assignedClassIds (optional list <= 50), updatedAt (timestamp)
-// - Collection parish_classes (ID: {ownerId}_{classId}): ownerId (string == auth.uid, immutable), classId (string <= 64), gradeId (string <= 64), division (string <= 32), name (string <= 100), short (string <= 12), room (optional string <= 120), updatedAt (timestamp)
-// - Collection parish_rosters (ID: {ownerId}_{bucketId}): ownerId (string == auth.uid, immutable), bucketId (string <= 64), recordsJson (string <= 250000), recordCount (int 0..300), updatedAt (timestamp)
-// - Collection parish_schedules (ID: {ownerId}_{sessionId}): ownerId (string == auth.uid, immutable), sessionId (string <= 64), title (string <= 160), date (string YYYY-MM-DD), startTime (string <= 10), endTime (string <= 10), sessionType (string enum), scope (string enum), classIds (list <= 50), note (optional string <= 500), updatedAt (timestamp)
-// - Collection parish_holiday_types (ID: {ownerId}_{typeId}): ownerId (string == auth.uid, immutable), typeId (string <= 64), name (string <= 100), color (string <= 24), skipAttendance (bool), description (optional string <= 300), updatedAt (timestamp)
-// - Collection parish_holidays (ID: {ownerId}_{holidayId}): ownerId (string == auth.uid, immutable), holidayId (string <= 64), title (string <= 160), typeId (string <= 64), startDate (string YYYY-MM-DD), endDate (string YYYY-MM-DD), scope (string enum), classIds (list <= 50), skipAttendance (bool), note (optional string <= 500), updatedAt (timestamp)
-// - Collection parish_attendance (ID: {ownerId}_{sessionId}): ownerId (string == auth.uid, immutable), sessionId (string <= 64), recordsJson (string <= 350000), recordCount (int 0..1500), updatedAt (timestamp)
+// Assumed Data Model (Multi-Parish Shared Workspace + RBAC + Permission Matrix):
+// - Collection users (ID: {userId}): owner-only personal profile; email optional when signed in via Phone Auth
+// - Collection parishes (ID: {parishId}): multi-parish tenant metadata + SuperAdmin-editable roleMatrixJson
+// - Collection parish_members (ID: {parishId}__{uid}): active/pending/suspended membership with role & scope (ALL | DIVISIONS | CLASSES)
+// - Collection parish_invites (ID: {parishId}__{emailLower} | {parishId}__tel_{digits}): single-use pre-authorized invites by email or phone
+// - Collections parish_classes, parish_rosters, parish_schedules, parish_holiday_types, parish_holidays, parish_attendance
+//   (ID: {parishId}__{itemId}): shared parish data protected by parish membership & role
+//   (legacy unmigrated docs lacking parishId remain read-only to their original ownerId for 1-time migration)
 //
 // Access Matrix:
-// - All collections are strictly owner-scoped (isOwner(userId) or resource.data.ownerId == request.auth.uid) for get, list, create, update, and delete. No unauthenticated access and no cross-user PII exposure.
+// - SUPER_ADMIN (locnguyenphuocloc67@gmail.com): full cross-parish access, parish creation, permission matrix editing, member management
+// - ADMIN: full parish management (cannot escalate to or modify SUPER_ADMIN, cannot modify permission matrix)
+// - SUPERVISOR (Cha Xu / Quy So / Quy Thay): read-only oversight across their parish (zero write/delete on parish content)
+// - DIVISION_LEAD: manage classes, schedules, rosters, attendance, and CATECHIST invites/assignments within parish
+// - CATECHIST: read parish data (UI-scoped to assigned classes), write rosters & attendance; cannot create/delete classes, holidays, or members
+// - PENDING / SUSPENDED / Unauthenticated: zero access to any parish data
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -22,12 +27,78 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
-    function isDocOwner() {
-      return isAuthenticated() && resource != null && resource.data.ownerId == request.auth.uid;
+    function tokenEmailVerified() {
+      return isAuthenticated() && request.auth.token.get('email_verified', false) == true;
     }
 
-    function isOwnDocPrefix(docId) {
-      return isAuthenticated() && resource == null && docId.matches('^' + request.auth.uid + '_.*');
+    function tokenEmailLower() {
+      return request.auth.token.get('email', '') is string
+        ? request.auth.token.get('email', '').lower()
+        : '';
+    }
+
+    function tokenPhoneNumber() {
+      return request.auth.token.get('phone_number', '') is string
+        ? request.auth.token.get('phone_number', '')
+        : '';
+    }
+
+    function isSuperAdmin() {
+      return tokenEmailVerified()
+        && tokenEmailLower() == 'locnguyenphuocloc67@gmail.com';
+    }
+
+    function isValidParishId(pid) {
+      return pid is string && pid.size() >= 1 && pid.size() <= 64 && pid.matches("^[a-zA-Z0-9-]+$");
+    }
+
+    function memberPath(parishId) {
+      return /databases/$(database)/documents/parish_members/$(parishId + '__' + request.auth.uid);
+    }
+
+    function hasActiveMembership(parishId) {
+      return isAuthenticated()
+        && isValidParishId(parishId)
+        && exists(memberPath(parishId))
+        && get(memberPath(parishId)).data.status == 'ACTIVE';
+    }
+
+    function isActiveParishMember(parishId) {
+      return isSuperAdmin() || hasActiveMembership(parishId);
+    }
+
+    function callerRole(parishId) {
+      return get(memberPath(parishId)).data.role;
+    }
+
+    function isParishAdmin(parishId) {
+      return isSuperAdmin() || (
+        hasActiveMembership(parishId)
+        && callerRole(parishId) in ['SUPER_ADMIN', 'ADMIN']
+      );
+    }
+
+    function isParishLeadOrAdmin(parishId) {
+      return isSuperAdmin() || (
+        hasActiveMembership(parishId)
+        && callerRole(parishId) in ['SUPER_ADMIN', 'ADMIN', 'DIVISION_LEAD']
+      );
+    }
+
+    function canWriteParishContent(parishId) {
+      return isSuperAdmin() || (
+        hasActiveMembership(parishId)
+        && callerRole(parishId) in ['SUPER_ADMIN', 'ADMIN', 'DIVISION_LEAD', 'CATECHIST']
+      );
+    }
+
+    // Legacy read-only migration helper: ONLY matches old pre-RBAC documents that have NO parishId field
+    function isLegacyUnmigratedOwner() {
+      return isAuthenticated()
+        && resource != null
+        && !('parishId' in resource.data)
+        && 'ownerId' in resource.data
+        && resource.data.ownerId == request.auth.uid;
     }
 
     function areImmutableFieldsUnchanged(fields) {
@@ -38,8 +109,16 @@ service cloud.firestore {
       return val is string && val.size() == 10 && val.matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}$");
     }
 
-    function isValidEmail(email) {
-      return email is string && email.size() <= 320 && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$");
+    function isValidTimeStr(val) {
+      return val is string && val.size() <= 10 && (val == '' || val.matches("^[0-9]{2}:[0-9]{2}$"));
+    }
+
+    function isValidOptionalEmail(email) {
+      return email == '' || (email is string && email.size() <= 320 && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$"));
+    }
+
+    function isValidOptionalE164Phone(phone) {
+      return phone == '' || (phone is string && phone.size() <= 30 && phone.matches("^[+][0-9]{9,15}$"));
     }
 
     function isValidOptionalUrl(url) {
@@ -47,23 +126,121 @@ service cloud.firestore {
     }
 
     function isValidUser(data, userId) {
-      return data.keys().hasAll(['uid', 'displayName', 'email', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'saintName', 'roleTitle', 'phone', 'linkedStaffId', 'assignedClassIds', 'updatedAt'])
+      return data.keys().hasAll(['uid', 'displayName', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'saintName', 'roleTitle', 'phone', 'linkedStaffId', 'assignedClassIds', 'activeParishId', 'updatedAt'])
         && data.uid is string && data.uid == userId && data.uid == request.auth.uid
         && data.displayName is string && data.displayName.size() <= 120
-        && isValidEmail(data.email)
+        && (!('email' in data) || isValidOptionalEmail(data.email))
         && (!('photoURL' in data) || isValidOptionalUrl(data.photoURL))
         && (!('saintName' in data) || (data.saintName is string && data.saintName.size() <= 80))
         && (!('roleTitle' in data) || (data.roleTitle is string && data.roleTitle.size() <= 160))
         && (!('phone' in data) || (data.phone is string && data.phone.size() <= 30))
         && (!('linkedStaffId' in data) || (data.linkedStaffId is string && data.linkedStaffId.size() <= 64))
         && (!('assignedClassIds' in data) || (data.assignedClassIds is list && data.assignedClassIds.size() <= 50 && data.assignedClassIds.toSet().size() == data.assignedClassIds.size()))
+        && (!('activeParishId' in data) || isValidParishId(data.activeParishId))
         && data.updatedAt is timestamp;
     }
 
+    function isValidParish(data, pid) {
+      return data.keys().hasAll(['parishId', 'updatedAt'])
+        && data.keys().hasOnly(['parishId', 'name', 'diocese', 'code', 'roleMatrixJson', 'createdByUid', 'updatedAt'])
+        && isValidParishId(data.parishId) && data.parishId == pid
+        && (!('name' in data) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 120))
+        && (!('diocese' in data) || (data.diocese is string && data.diocese.size() <= 120))
+        && (!('code' in data) || (data.code is string && data.code.size() <= 24))
+        && (!('roleMatrixJson' in data) || (data.roleMatrixJson is string && data.roleMatrixJson.size() <= 16000))
+        && (!('createdByUid' in data) || (data.createdByUid is string && data.createdByUid.size() <= 128))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidParishMember(data) {
+      return data.keys().hasAll(['parishId', 'uid', 'displayName', 'role', 'status', 'scopeType', 'divisionIds', 'classIds', 'updatedAt'])
+        && data.keys().hasOnly(['parishId', 'uid', 'email', 'phone', 'displayName', 'saintName', 'photoURL', 'role', 'status', 'scopeType', 'divisionIds', 'classIds', 'linkedStaffId', 'requestNote', 'updatedAt'])
+        && isValidParishId(data.parishId)
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && (!('email' in data) || isValidOptionalEmail(data.email))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 30))
+        && data.displayName is string && data.displayName.size() <= 120
+        && (!('saintName' in data) || (data.saintName is string && data.saintName.size() <= 80))
+        && (!('photoURL' in data) || isValidOptionalUrl(data.photoURL))
+        && data.role is string && data.role in ['SUPER_ADMIN', 'ADMIN', 'SUPERVISOR', 'DIVISION_LEAD', 'CATECHIST']
+        && data.status is string && data.status in ['ACTIVE', 'PENDING', 'SUSPENDED']
+        && data.scopeType is string && data.scopeType in ['ALL', 'DIVISIONS', 'CLASSES']
+        && data.divisionIds is list && data.divisionIds.size() <= 10 && data.divisionIds.toSet().size() == data.divisionIds.size()
+        && data.classIds is list && data.classIds.size() <= 50 && data.classIds.toSet().size() == data.classIds.size()
+        && (!('linkedStaffId' in data) || (data.linkedStaffId is string && data.linkedStaffId.size() <= 64))
+        && (!('requestNote' in data) || (data.requestNote is string && data.requestNote.size() <= 400))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInvite(data) {
+      return data.keys().hasAll(['parishId', 'role', 'scopeType', 'divisionIds', 'classIds', 'updatedAt'])
+        && data.keys().hasOnly(['parishId', 'email', 'phone', 'displayName', 'role', 'scopeType', 'divisionIds', 'classIds', 'linkedStaffId', 'createdByUid', 'note', 'updatedAt'])
+        && isValidParishId(data.parishId)
+        && (!('email' in data) || (isValidOptionalEmail(data.email) && data.email == data.email.lower()))
+        && (!('phone' in data) || isValidOptionalE164Phone(data.phone))
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        && data.role is string && data.role in ['ADMIN', 'SUPERVISOR', 'DIVISION_LEAD', 'CATECHIST']
+        && data.scopeType is string && data.scopeType in ['ALL', 'DIVISIONS', 'CLASSES']
+        && data.divisionIds is list && data.divisionIds.size() <= 10 && data.divisionIds.toSet().size() == data.divisionIds.size()
+        && data.classIds is list && data.classIds.size() <= 50 && data.classIds.toSet().size() == data.classIds.size()
+        && (!('linkedStaffId' in data) || (data.linkedStaffId is string && data.linkedStaffId.size() <= 64))
+        && (!('createdByUid' in data) || (data.createdByUid is string && data.createdByUid.size() <= 128))
+        && (!('note' in data) || (data.note is string && data.note.size() <= 300))
+        && data.updatedAt is timestamp;
+    }
+
+    function isOwnInviteId(inviteId) {
+      return isAuthenticated() && inviteId.split('__').size() == 2 && (
+        (tokenEmailVerified() && tokenEmailLower() != '' && inviteId.split('__')[1] == tokenEmailLower())
+        || (tokenPhoneNumber() != '' && inviteId.split('__')[1] == 'tel_' + tokenPhoneNumber().replace('[+]', ''))
+      );
+    }
+
+    function matchesEmailInvite(data) {
+      return tokenEmailVerified()
+        && tokenEmailLower() != ''
+        && exists(/databases/$(database)/documents/parish_invites/$(data.parishId + '__' + tokenEmailLower()))
+        && get(/databases/$(database)/documents/parish_invites/$(data.parishId + '__' + tokenEmailLower())).data.role == data.role
+        && get(/databases/$(database)/documents/parish_invites/$(data.parishId + '__' + tokenEmailLower())).data.scopeType == data.scopeType
+        && get(/databases/$(database)/documents/parish_invites/$(data.parishId + '__' + tokenEmailLower())).data.divisionIds == data.divisionIds
+        && get(/databases/$(database)/documents/parish_invites/$(data.parishId + '__' + tokenEmailLower())).data.classIds == data.classIds
+        && get(/databases/$(database)/documents/parish_invites/$(data.parishId + '__' + tokenEmailLower())).data.get('linkedStaffId', '') == data.get('linkedStaffId', '');
+    }
+
+    function matchesPhoneInvite(data) {
+      return tokenPhoneNumber() != ''
+        && tokenPhoneNumber().size() >= 10
+        && exists(/databases/$(database)/documents/parish_invites/$(data.parishId + '__tel_' + tokenPhoneNumber().replace('[+]', '')))
+        && get(/databases/$(database)/documents/parish_invites/$(data.parishId + '__tel_' + tokenPhoneNumber().replace('[+]', ''))).data.role == data.role
+        && get(/databases/$(database)/documents/parish_invites/$(data.parishId + '__tel_' + tokenPhoneNumber().replace('[+]', ''))).data.scopeType == data.scopeType
+        && get(/databases/$(database)/documents/parish_invites/$(data.parishId + '__tel_' + tokenPhoneNumber().replace('[+]', ''))).data.divisionIds == data.divisionIds
+        && get(/databases/$(database)/documents/parish_invites/$(data.parishId + '__tel_' + tokenPhoneNumber().replace('[+]', ''))).data.classIds == data.classIds
+        && get(/databases/$(database)/documents/parish_invites/$(data.parishId + '__tel_' + tokenPhoneNumber().replace('[+]', ''))).data.get('linkedStaffId', '') == data.get('linkedStaffId', '');
+    }
+
+    function isValidInviteClaim(data) {
+      return data.uid == request.auth.uid
+        && data.status == 'ACTIVE'
+        && data.role != 'SUPER_ADMIN'
+        && (matchesEmailInvite(data) || matchesPhoneInvite(data));
+    }
+
+    function isValidPendingSelfRequest(data) {
+      return data.uid == request.auth.uid
+        && exists(/databases/$(database)/documents/parishes/$(data.parishId))
+        && data.status == 'PENDING'
+        && data.role == 'CATECHIST'
+        && data.scopeType == 'CLASSES'
+        && data.divisionIds.size() == 0
+        && data.classIds.size() == 0
+        && data.get('linkedStaffId', '') == '';
+    }
+
     function isValidParishClass(data) {
-      return data.keys().hasAll(['ownerId', 'classId', 'gradeId', 'division', 'name', 'short', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'classId', 'gradeId', 'division', 'name', 'short', 'room', 'updatedAt'])
+      return data.keys().hasAll(['parishId', 'ownerId', 'classId', 'gradeId', 'division', 'name', 'short', 'updatedAt'])
+        && data.keys().hasOnly(['parishId', 'ownerId', 'classId', 'gradeId', 'division', 'name', 'short', 'room', 'updatedAt'])
+        && isValidParishId(data.parishId)
         && data.ownerId is string && data.ownerId == request.auth.uid
         && data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 64
         && data.gradeId is string && data.gradeId.size() >= 1 && data.gradeId.size() <= 64
@@ -75,8 +252,9 @@ service cloud.firestore {
     }
 
     function isValidRosterBucket(data) {
-      return data.keys().hasAll(['ownerId', 'bucketId', 'recordsJson', 'recordCount', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'bucketId', 'recordsJson', 'recordCount', 'updatedAt'])
+      return data.keys().hasAll(['parishId', 'ownerId', 'bucketId', 'recordsJson', 'recordCount', 'updatedAt'])
+        && data.keys().hasOnly(['parishId', 'ownerId', 'bucketId', 'recordsJson', 'recordCount', 'updatedAt'])
+        && isValidParishId(data.parishId)
         && data.ownerId is string && data.ownerId == request.auth.uid
         && data.bucketId is string && data.bucketId.size() >= 1 && data.bucketId.size() <= 64
         && data.recordsJson is string && data.recordsJson.size() <= 250000
@@ -85,14 +263,15 @@ service cloud.firestore {
     }
 
     function isValidSchedule(data) {
-      return data.keys().hasAll(['ownerId', 'sessionId', 'title', 'date', 'startTime', 'endTime', 'sessionType', 'scope', 'classIds', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'sessionId', 'title', 'date', 'startTime', 'endTime', 'sessionType', 'scope', 'classIds', 'note', 'updatedAt'])
+      return data.keys().hasAll(['parishId', 'ownerId', 'sessionId', 'title', 'date', 'startTime', 'endTime', 'sessionType', 'scope', 'classIds', 'updatedAt'])
+        && data.keys().hasOnly(['parishId', 'ownerId', 'sessionId', 'title', 'date', 'startTime', 'endTime', 'sessionType', 'scope', 'classIds', 'note', 'updatedAt'])
+        && isValidParishId(data.parishId)
         && data.ownerId is string && data.ownerId == request.auth.uid
         && data.sessionId is string && data.sessionId.size() >= 1 && data.sessionId.size() <= 64
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
         && isValidDateStr(data.date)
-        && data.startTime is string && data.startTime.size() <= 10
-        && data.endTime is string && data.endTime.size() <= 10
+        && isValidTimeStr(data.startTime)
+        && isValidTimeStr(data.endTime)
         && data.sessionType is string && data.sessionType in ['CATECHISM', 'SUNDAY_MASS', 'WEEKDAY_MASS', 'EVENT']
         && data.scope is string && data.scope in ['ALL', 'CLASSES']
         && data.classIds is list && data.classIds.size() <= 50 && data.classIds.toSet().size() == data.classIds.size()
@@ -101,8 +280,9 @@ service cloud.firestore {
     }
 
     function isValidHolidayType(data) {
-      return data.keys().hasAll(['ownerId', 'typeId', 'name', 'color', 'skipAttendance', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'typeId', 'name', 'color', 'skipAttendance', 'description', 'updatedAt'])
+      return data.keys().hasAll(['parishId', 'ownerId', 'typeId', 'name', 'color', 'skipAttendance', 'updatedAt'])
+        && data.keys().hasOnly(['parishId', 'ownerId', 'typeId', 'name', 'color', 'skipAttendance', 'description', 'updatedAt'])
+        && isValidParishId(data.parishId)
         && data.ownerId is string && data.ownerId == request.auth.uid
         && data.typeId is string && data.typeId.size() >= 1 && data.typeId.size() <= 64
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
@@ -113,8 +293,9 @@ service cloud.firestore {
     }
 
     function isValidHoliday(data) {
-      return data.keys().hasAll(['ownerId', 'holidayId', 'title', 'typeId', 'startDate', 'endDate', 'scope', 'classIds', 'skipAttendance', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'holidayId', 'title', 'typeId', 'startDate', 'endDate', 'scope', 'classIds', 'skipAttendance', 'note', 'updatedAt'])
+      return data.keys().hasAll(['parishId', 'ownerId', 'holidayId', 'title', 'typeId', 'startDate', 'endDate', 'scope', 'classIds', 'skipAttendance', 'updatedAt'])
+        && data.keys().hasOnly(['parishId', 'ownerId', 'holidayId', 'title', 'typeId', 'startDate', 'endDate', 'scope', 'classIds', 'skipAttendance', 'note', 'updatedAt'])
+        && isValidParishId(data.parishId)
         && data.ownerId is string && data.ownerId == request.auth.uid
         && data.holidayId is string && data.holidayId.size() >= 1 && data.holidayId.size() <= 64
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
@@ -129,48 +310,10 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    match /users/{userId} {
-      allow get, delete: if isOwner(userId);
-      allow list: if false;
-      allow create: if isOwner(userId) && isValidUser(request.resource.data, userId);
-      allow update: if isOwner(userId) && isValidUser(request.resource.data, userId) && areImmutableFieldsUnchanged(['uid']);
-    }
-
-    match /parish_classes/{docId} {
-      allow get: if isDocOwner() || isOwnDocPrefix(docId);
-      allow list: if isDocOwner();
-      allow create: if isAuthenticated() && isValidParishClass(request.resource.data) && docId == request.auth.uid + '_' + request.resource.data.classId;
-      allow update: if isDocOwner() && isValidParishClass(request.resource.data) && areImmutableFieldsUnchanged(['ownerId', 'classId']);
-      allow delete: if isDocOwner();
-    }
-
-    match /parish_rosters/{docId} {
-      allow get: if isDocOwner() || isOwnDocPrefix(docId);
-      allow list: if isDocOwner();
-      allow create: if isAuthenticated() && isValidRosterBucket(request.resource.data) && docId == request.auth.uid + '_' + request.resource.data.bucketId;
-      allow update: if isDocOwner() && isValidRosterBucket(request.resource.data) && areImmutableFieldsUnchanged(['ownerId', 'bucketId']);
-      allow delete: if isDocOwner();
-    }
-
-    match /parish_schedules/{docId} {
-      allow get: if isDocOwner() || isOwnDocPrefix(docId);
-      allow list: if isDocOwner();
-      allow create: if isAuthenticated() && isValidSchedule(request.resource.data) && docId == request.auth.uid + '_' + request.resource.data.sessionId;
-      allow update: if isDocOwner() && isValidSchedule(request.resource.data) && areImmutableFieldsUnchanged(['ownerId', 'sessionId']);
-      allow delete: if isDocOwner();
-    }
-
-    match /parish_holiday_types/{docId} {
-      allow get: if isDocOwner() || isOwnDocPrefix(docId);
-      allow list: if isDocOwner();
-      allow create: if isAuthenticated() && isValidHolidayType(request.resource.data) && docId == request.auth.uid + '_' + request.resource.data.typeId;
-      allow update: if isDocOwner() && isValidHolidayType(request.resource.data) && areImmutableFieldsUnchanged(['ownerId', 'typeId']);
-      allow delete: if isDocOwner();
-    }
-
     function isValidAttendanceBucket(data) {
-      return data.keys().hasAll(['ownerId', 'sessionId', 'recordsJson', 'recordCount', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'sessionId', 'recordsJson', 'recordCount', 'updatedAt'])
+      return data.keys().hasAll(['parishId', 'ownerId', 'sessionId', 'recordsJson', 'recordCount', 'updatedAt'])
+        && data.keys().hasOnly(['parishId', 'ownerId', 'sessionId', 'recordsJson', 'recordCount', 'updatedAt'])
+        && isValidParishId(data.parishId)
         && data.ownerId is string && data.ownerId == request.auth.uid
         && data.sessionId is string && data.sessionId.size() >= 1 && data.sessionId.size() <= 64
         && data.recordsJson is string && data.recordsJson.size() <= 350000
@@ -178,20 +321,178 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function canGetParishContentDoc(docId) {
+      return (resource != null && 'parishId' in resource.data && isActiveParishMember(resource.data.parishId))
+        || (resource == null && docId.split('__').size() >= 2 && isActiveParishMember(docId.split('__')[0]))
+        || isLegacyUnmigratedOwner();
+    }
+
+    function canListParishContentDoc() {
+      return (resource != null && 'parishId' in resource.data && isActiveParishMember(resource.data.parishId))
+        || isLegacyUnmigratedOwner();
+    }
+
+    match /users/{userId} {
+      allow get, delete: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidUser(request.resource.data, userId);
+      allow update: if isOwner(userId) && isValidUser(request.resource.data, userId) && areImmutableFieldsUnchanged(['uid']);
+    }
+
+    match /parishes/{parishId} {
+      allow get: if isSuperAdmin() || isActiveParishMember(parishId);
+      allow list: if isSuperAdmin();
+      allow create: if isSuperAdmin() && isValidParish(request.resource.data, parishId);
+      allow update: if isSuperAdmin() && isValidParish(request.resource.data, parishId) && areImmutableFieldsUnchanged(['parishId', 'createdByUid']);
+      allow delete: if isSuperAdmin();
+    }
+
+    match /parish_members/{memberDocId} {
+      allow get: if isSuperAdmin()
+        || (isAuthenticated() && resource == null && memberDocId.split('__').size() == 2 && memberDocId.split('__')[1] == request.auth.uid)
+        || (isAuthenticated() && resource != null && (resource.data.uid == request.auth.uid || isParishLeadOrAdmin(resource.data.parishId)));
+      allow list: if isSuperAdmin()
+        || (isAuthenticated() && resource != null && (resource.data.uid == request.auth.uid || isParishLeadOrAdmin(resource.data.parishId)));
+      allow create: if isAuthenticated()
+        && isValidParishMember(request.resource.data)
+        && memberDocId == request.resource.data.parishId + '__' + request.resource.data.uid
+        && (
+          isSuperAdmin()
+          || (isParishAdmin(request.resource.data.parishId) && request.resource.data.role != 'SUPER_ADMIN')
+          || isValidInviteClaim(request.resource.data)
+          || isValidPendingSelfRequest(request.resource.data)
+        );
+      allow update: if isAuthenticated()
+        && isValidParishMember(request.resource.data)
+        && areImmutableFieldsUnchanged(['parishId', 'uid'])
+        && (
+          isSuperAdmin()
+          || (isParishAdmin(resource.data.parishId) && resource.data.role != 'SUPER_ADMIN' && request.resource.data.role != 'SUPER_ADMIN')
+          || (isParishLeadOrAdmin(resource.data.parishId) && resource.data.role == 'CATECHIST' && request.resource.data.role == 'CATECHIST')
+          || (resource.data.uid == request.auth.uid && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['parishId', 'uid', 'role', 'status', 'scopeType', 'divisionIds', 'classIds', 'linkedStaffId']))
+        );
+      allow delete: if isSuperAdmin()
+        || (isAuthenticated() && resource != null && isParishAdmin(resource.data.parishId) && resource.data.role != 'SUPER_ADMIN');
+    }
+
+    match /parish_invites/{inviteId} {
+      allow get: if isSuperAdmin()
+        || (isAuthenticated() && resource != null && isParishLeadOrAdmin(resource.data.parishId))
+        || isOwnInviteId(inviteId);
+      allow list: if isSuperAdmin()
+        || (isAuthenticated() && resource != null && isParishLeadOrAdmin(resource.data.parishId));
+      allow create: if isAuthenticated()
+        && isValidInvite(request.resource.data)
+        && (!('createdByUid' in request.resource.data) || request.resource.data.createdByUid == '' || request.resource.data.createdByUid == request.auth.uid)
+        && (
+          (('email' in request.resource.data && request.resource.data.email != '') && inviteId == request.resource.data.parishId + '__' + request.resource.data.email)
+          || (('phone' in request.resource.data && request.resource.data.phone != '') && inviteId == request.resource.data.parishId + '__tel_' + request.resource.data.phone.replace('[+]', ''))
+        )
+        && (
+          isSuperAdmin()
+          || isParishAdmin(request.resource.data.parishId)
+          || (isParishLeadOrAdmin(request.resource.data.parishId) && request.resource.data.role == 'CATECHIST')
+        );
+      allow update: if isAuthenticated()
+        && isValidInvite(request.resource.data)
+        && areImmutableFieldsUnchanged(['parishId', 'createdByUid'])
+        && (
+          (('email' in request.resource.data && request.resource.data.email != '') && inviteId == request.resource.data.parishId + '__' + request.resource.data.email)
+          || (('phone' in request.resource.data && request.resource.data.phone != '') && inviteId == request.resource.data.parishId + '__tel_' + request.resource.data.phone.replace('[+]', ''))
+        )
+        && (
+          isSuperAdmin()
+          || isParishAdmin(resource.data.parishId)
+          || (isParishLeadOrAdmin(resource.data.parishId) && resource.data.role == 'CATECHIST' && request.resource.data.role == 'CATECHIST')
+        );
+      allow delete: if isSuperAdmin()
+        || (isAuthenticated() && resource != null && isParishAdmin(resource.data.parishId))
+        || (isAuthenticated() && resource != null && isParishLeadOrAdmin(resource.data.parishId) && resource.data.role == 'CATECHIST')
+        || isOwnInviteId(inviteId);
+    }
+
+    match /parish_classes/{docId} {
+      allow get: if canGetParishContentDoc(docId);
+      allow list: if canListParishContentDoc();
+      allow create: if isAuthenticated()
+        && isValidParishClass(request.resource.data)
+        && docId == request.resource.data.parishId + '__' + request.resource.data.classId
+        && isParishLeadOrAdmin(request.resource.data.parishId);
+      allow update: if isAuthenticated()
+        && isValidParishClass(request.resource.data)
+        && areImmutableFieldsUnchanged(['parishId', 'classId'])
+        && isParishLeadOrAdmin(resource.data.parishId);
+      allow delete: if isAuthenticated() && resource != null && 'parishId' in resource.data && isParishLeadOrAdmin(resource.data.parishId);
+    }
+
+    match /parish_rosters/{docId} {
+      allow get: if canGetParishContentDoc(docId);
+      allow list: if canListParishContentDoc();
+      allow create: if isAuthenticated()
+        && isValidRosterBucket(request.resource.data)
+        && docId == request.resource.data.parishId + '__' + request.resource.data.bucketId
+        && canWriteParishContent(request.resource.data.parishId);
+      allow update: if isAuthenticated()
+        && isValidRosterBucket(request.resource.data)
+        && areImmutableFieldsUnchanged(['parishId', 'bucketId'])
+        && canWriteParishContent(resource.data.parishId);
+      allow delete: if isAuthenticated() && resource != null && 'parishId' in resource.data && canWriteParishContent(resource.data.parishId);
+    }
+
+    match /parish_schedules/{docId} {
+      allow get: if canGetParishContentDoc(docId);
+      allow list: if canListParishContentDoc();
+      allow create: if isAuthenticated()
+        && isValidSchedule(request.resource.data)
+        && docId == request.resource.data.parishId + '__' + request.resource.data.sessionId
+        && isParishLeadOrAdmin(request.resource.data.parishId);
+      allow update: if isAuthenticated()
+        && isValidSchedule(request.resource.data)
+        && areImmutableFieldsUnchanged(['parishId', 'sessionId'])
+        && isParishLeadOrAdmin(resource.data.parishId);
+      allow delete: if isAuthenticated() && resource != null && 'parishId' in resource.data && isParishLeadOrAdmin(resource.data.parishId);
+    }
+
+    match /parish_holiday_types/{docId} {
+      allow get: if canGetParishContentDoc(docId);
+      allow list: if canListParishContentDoc();
+      allow create: if isAuthenticated()
+        && isValidHolidayType(request.resource.data)
+        && docId == request.resource.data.parishId + '__' + request.resource.data.typeId
+        && isParishAdmin(request.resource.data.parishId);
+      allow update: if isAuthenticated()
+        && isValidHolidayType(request.resource.data)
+        && areImmutableFieldsUnchanged(['parishId', 'typeId'])
+        && isParishAdmin(resource.data.parishId);
+      allow delete: if isAuthenticated() && resource != null && 'parishId' in resource.data && isParishAdmin(resource.data.parishId);
+    }
+
     match /parish_holidays/{docId} {
-      allow get: if isDocOwner() || isOwnDocPrefix(docId);
-      allow list: if isDocOwner();
-      allow create: if isAuthenticated() && isValidHoliday(request.resource.data) && docId == request.auth.uid + '_' + request.resource.data.holidayId;
-      allow update: if isDocOwner() && isValidHoliday(request.resource.data) && areImmutableFieldsUnchanged(['ownerId', 'holidayId']);
-      allow delete: if isDocOwner();
+      allow get: if canGetParishContentDoc(docId);
+      allow list: if canListParishContentDoc();
+      allow create: if isAuthenticated()
+        && isValidHoliday(request.resource.data)
+        && docId == request.resource.data.parishId + '__' + request.resource.data.holidayId
+        && isParishAdmin(request.resource.data.parishId);
+      allow update: if isAuthenticated()
+        && isValidHoliday(request.resource.data)
+        && areImmutableFieldsUnchanged(['parishId', 'holidayId'])
+        && isParishAdmin(resource.data.parishId);
+      allow delete: if isAuthenticated() && resource != null && 'parishId' in resource.data && isParishAdmin(resource.data.parishId);
     }
 
     match /parish_attendance/{docId} {
-      allow get: if isDocOwner() || isOwnDocPrefix(docId);
-      allow list: if isDocOwner();
-      allow create: if isAuthenticated() && isValidAttendanceBucket(request.resource.data) && docId == request.auth.uid + '_' + request.resource.data.sessionId;
-      allow update: if isDocOwner() && isValidAttendanceBucket(request.resource.data) && areImmutableFieldsUnchanged(['ownerId', 'sessionId']);
-      allow delete: if isDocOwner();
+      allow get: if canGetParishContentDoc(docId);
+      allow list: if canListParishContentDoc();
+      allow create: if isAuthenticated()
+        && isValidAttendanceBucket(request.resource.data)
+        && docId == request.resource.data.parishId + '__' + request.resource.data.sessionId
+        && canWriteParishContent(request.resource.data.parishId);
+      allow update: if isAuthenticated()
+        && isValidAttendanceBucket(request.resource.data)
+        && areImmutableFieldsUnchanged(['parishId', 'sessionId'])
+        && canWriteParishContent(resource.data.parishId);
+      allow delete: if isAuthenticated() && resource != null && 'parishId' in resource.data && canWriteParishContent(resource.data.parishId);
     }
 
     match /{document=**} {

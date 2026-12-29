@@ -44,6 +44,8 @@ interface AttendanceSessionPageProps {
   holidays: HolidayEvent[];
   holidayTypes: HolidayType[];
   attendance: AttendanceRecord[];
+  canTakeAttendance?: boolean;
+  canExport?: boolean;
   onBack: () => void;
   onLongPressBack?: () => void;
   onOpenScanner: (classId: string | null) => void;
@@ -69,6 +71,8 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
   holidays,
   holidayTypes,
   attendance,
+  canTakeAttendance = true,
+  canExport = true,
   onBack,
   onLongPressBack,
   onOpenScanner,
@@ -230,16 +234,18 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
           >
             <DotsThree size={22} weight="bold" />
           </button>
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className={`${isFuture || isWaived ? 'header-btn-primary' : 'btn-ghost'} w-9 h-9 flex items-center justify-center cursor-pointer`}
-            title="Tải xuống dữ liệu điểm danh (.csv)"
-            aria-label="Tải xuống điểm danh"
-          >
-            <DownloadSimple size={20} weight={isFuture || isWaived ? 'bold' : 'regular'} />
-          </button>
-          {!isFuture && !isWaived && (
+          {canExport && (
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className={`${isFuture || isWaived || !canTakeAttendance ? 'header-btn-primary' : 'btn-ghost'} w-9 h-9 flex items-center justify-center cursor-pointer`}
+              title="Tải xuống dữ liệu điểm danh (.csv)"
+              aria-label="Tải xuống điểm danh"
+            >
+              <DownloadSimple size={20} weight={isFuture || isWaived || !canTakeAttendance ? 'bold' : 'regular'} />
+            </button>
+          )}
+          {canTakeAttendance && !isFuture && !isWaived && (
             <button
               type="button"
               onClick={() => onOpenScanner(activeClassId)}
@@ -265,7 +271,9 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
                 </span>
               )}
               {isPast && !isWaived && (
-                <span className="st-pill p-subtle p-muted">Ngày đã qua · Có thể cập nhật</span>
+                <span className="st-pill p-subtle p-muted">
+                  {canTakeAttendance ? 'Ngày đã qua · Có thể cập nhật' : 'Ngày đã qua · Chỉ xem'}
+                </span>
               )}
               {isFuture && !isWaived && (
                 <span className="st-pill st-info">Sắp diễn ra</span>
@@ -301,7 +309,13 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
             >
               <Info size={18} style={{ color: 'var(--p-brand-text)' }} className="shrink-0" />
               <span className="leading-relaxed">
-                Chưa đến ngày diễn ra nên chưa thể quét QR điểm danh. Bạn có thể chạm vào từng em để <strong>ghi nhận xin phép trước</strong>.
+                {canTakeAttendance ? (
+                  <>
+                    Chưa đến ngày diễn ra nên chưa thể quét QR điểm danh. Bạn có thể chạm vào từng em để <strong>ghi nhận xin phép trước</strong>.
+                  </>
+                ) : (
+                  'Buổi học sắp diễn ra. Tài khoản của bạn đang ở chế độ chỉ xem điểm danh.'
+                )}
               </span>
             </div>
           )}
@@ -340,7 +354,7 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
           </div>
 
           {/* Start Camera QR Scanner (Today & Past only) */}
-          {!isWaived && !isFuture && (
+          {canTakeAttendance && !isWaived && !isFuture && (
             <button
               type="button"
               onClick={() => onOpenScanner(activeClassId)}
@@ -402,9 +416,11 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
           style={{ borderBottom: '1px solid var(--p-divider)' }}
         >
           <span className="clamp-1">
-            {isFuture
-              ? 'Chạm nút bên phải để ghi nhận xin phép trước'
-              : 'Chạm trạng thái để đổi nhanh · chạm tên xem hồ sơ'}
+            {!canTakeAttendance
+              ? 'Chế độ chỉ xem · chạm tên xem hồ sơ 360°'
+              : isFuture
+                ? 'Chạm nút bên phải để ghi nhận xin phép trước'
+                : 'Chạm trạng thái để đổi nhanh · chạm tên xem hồ sơ'}
           </span>
           <span className="tabular-nums shrink-0">{filtered.length} em</span>
         </div>
@@ -453,20 +469,26 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={(e) => handleToggleStatus(e, p)}
-                      className={`cursor-pointer ${
-                        meta ? `st-pill ${meta.badgeClass}` : 'st-pill p-subtle p-muted'
-                      }`}
-                      title={
-                        isFuture
-                          ? 'Chạm để ghi nhận / hủy xin phép trước'
-                          : 'Chạm để đổi trạng thái điểm danh'
-                      }
-                    >
-                      {meta ? meta.shortLabel : isFuture ? '+ Xin phép' : 'Chưa ĐD'}
-                    </button>
+                    {canTakeAttendance ? (
+                      <button
+                        type="button"
+                        onClick={(e) => handleToggleStatus(e, p)}
+                        className={`cursor-pointer ${
+                          meta ? `st-pill ${meta.badgeClass}` : 'st-pill p-subtle p-muted'
+                        }`}
+                        title={
+                          isFuture
+                            ? 'Chạm để ghi nhận / hủy xin phép trước'
+                            : 'Chạm để đổi trạng thái điểm danh'
+                        }
+                      >
+                        {meta ? meta.shortLabel : isFuture ? '+ Xin phép' : 'Chưa ĐD'}
+                      </button>
+                    ) : (
+                      <span className={meta ? `st-pill ${meta.badgeClass}` : 'st-pill p-subtle p-muted'}>
+                        {meta ? meta.shortLabel : 'Chưa ĐD'}
+                      </span>
+                    )}
                     <CaretRight size={15} className="p-muted" />
                   </div>
                 </div>

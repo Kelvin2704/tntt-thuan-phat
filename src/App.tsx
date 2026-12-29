@@ -4,6 +4,7 @@ import {
   BookOpenText,
   CalendarSlash,
   DownloadSimple,
+  Eye,
   GearSix,
   GraduationCap,
   House,
@@ -14,6 +15,7 @@ import {
   Plus,
   QrCode,
   ShareNetwork,
+  ShieldCheck,
   Sparkle,
   Sun,
   Trash,
@@ -23,6 +25,7 @@ import { AppHeader } from './components/AppHeader';
 import { BackToTopButton } from './components/BackToTopButton';
 import { ConfirmSheet } from './components/ConfirmSheet';
 import { FloatingNav } from './components/FloatingNav';
+import { PendingApprovalScreen } from './components/PendingApprovalScreen';
 import { Toast } from './components/Toast';
 import { AddStudentsToClassSheet } from './components/sheets/AddStudentsToClassSheet';
 import { ClassFormSheet } from './components/sheets/ClassFormSheet';
@@ -65,13 +68,28 @@ import { useEdgeSwipeBack } from './hooks/useEdgeSwipeBack';
 import { useMainTabSwipe } from './hooks/useMainTabSwipe';
 import {
   clearCloudWorkspace,
+  createParishTenantDoc,
+  deleteParishInviteDoc,
+  deleteParishMemberDoc,
+  ensureOrClaimParishMember,
+  ensureParishTenant,
   ensureUserAccountDoc,
   fetchCloudWorkspace,
+  listParishesForUser,
   pushCloudWorkspace,
+  saveParishInviteDoc,
+  saveParishMemberDoc,
+  saveParishRoleMatrix,
   saveUserAccountProfile,
+  subscribeOwnMembership,
+  subscribeParishInvites,
+  subscribeParishMembers,
+  subscribeParishTenant,
   subscribeUserAccount,
+  updateOwnMemberRequest,
 } from './lib/cloudSync';
 import { auth, signInWithGoogle, signOutAccount } from './lib/firebase';
+import { AccessControlPage } from './pages/AccessControlPage';
 import {
   AccountClassesSubpage,
   AccountPage,
@@ -100,8 +118,13 @@ import type {
   HolidayType,
   InfoKey,
   ParishClass,
+  ParishInvite,
+  ParishMember,
+  ParishTenant,
   Person,
   ProfileTabKey,
+  RolePermissionMatrix,
+  RolePreviewConfig,
   StaffTabKey,
   StudentDivisionCode,
   StudentSort,
@@ -111,24 +134,39 @@ import type {
 } from './types/parish';
 import { createDemoAttendanceRecords } from './utils/attendanceUtils';
 import { generateNextUserId, getFullName } from './utils/formatters';
+import {
+  createDefaultParishTenant,
+  DEFAULT_PARISH_ID,
+  isBootstrapSuperAdminEmail,
+  resolveEffectiveAccess,
+  ROLE_META,
+} from './utils/permissions';
 import { downloadSingleQrCardPng } from './utils/qrCardExporter';
 import {
+  loadStoredActiveParishId,
   loadStoredAttendance,
   loadStoredClasses,
   loadStoredDarkTheme,
   loadStoredFontScale,
   loadStoredHolidayTypes,
   loadStoredHolidays,
+  loadStoredInvites,
   loadStoredLocalAccount,
+  loadStoredMembers,
+  loadStoredParishes,
   loadStoredPeople,
   loadStoredSchedules,
+  saveStoredActiveParishId,
   saveStoredAttendance,
   saveStoredClasses,
   saveStoredDarkTheme,
   saveStoredFontScale,
   saveStoredHolidayTypes,
   saveStoredHolidays,
+  saveStoredInvites,
   saveStoredLocalAccount,
+  saveStoredMembers,
+  saveStoredParishes,
   saveStoredPeople,
   saveStoredSchedules,
 } from './utils/storage';
@@ -279,11 +317,23 @@ export function App() {
   const [dark, setDark] = useState<boolean>(() => loadStoredDarkTheme());
   const [fontScale, setFontScale] = useState<FontScale>(() => loadStoredFontScale());
 
-  // Google Cloud Auth & Account state
+  // Google Cloud Auth, Multi-Parish & RBAC state
   const [userAccount, setUserAccount] = useState<UserAccountProfile | null>(null);
   const [localAccount, setLocalAccount] = useState<Partial<UserAccountProfile>>(() =>
     loadStoredLocalAccount(),
   );
+  const [parishes, setParishes] = useState<ParishTenant[]>(() => loadStoredParishes());
+  const [activeParishId, setActiveParishId] = useState<string>(() => loadStoredActiveParishId());
+  const [ownMembership, setOwnMembership] = useState<ParishMember | null>(null);
+  const [parishMembers, setParishMembers] = useState<ParishMember[]>(() => loadStoredMembers());
+  const [parishInvites, setParishInvites] = useState<ParishInvite[]>(() => loadStoredInvites());
+  const [rolePreview, setRolePreview] = useState<RolePreviewConfig>({
+    enabled: false,
+    role: 'CATECHIST',
+    scopeType: 'CLASSES',
+    divisionIds: [],
+    classIds: [],
+  });
   const [authLoading, setAuthLoading] = useState(false);
   const [authNotice, setAuthNotice] = useState<{
     message: string;
@@ -291,13 +341,49 @@ export function App() {
   } | null>(null);
   const [cloudSyncing, setCloudSyncing] = useState(false);
   const [lastSyncedLabel, setLastSyncedLabel] = useState<string | null>(null);
-  const cloudHydratedUidRef = useRef<string | null>(null);
+  const cloudHydratedKeyRef = useRef<string | null>(null);
   const skipNextAutoPushRef = useRef(false);
   const autoPushTimerRef = useRef<number | null>(null);
+
+  const activeParish = useMemo(
+    () =>
+      parishes.find((p) => p.id === activeParishId) ||
+      parishes[0] ||
+      createDefaultParishTenant(activeParishId),
+    [parishes, activeParishId],
+  );
+
+  const access = useMemo(
+    () =>
+      resolveEffectiveAccess({
+        isSignedIn: Boolean(userAccount),
+        email: userAccount?.email,
+        member: ownMembership,
+        roleMatrix: activeParish.roleMatrix,
+        preview: rolePreview,
+        fallbackAssignedClassIds: userAccount?.assignedClassIds ?? localAccount.assignedClassIds ?? [],
+      }),
+    [userAccount, ownMembership, activeParish.roleMatrix, rolePreview, localAccount.assignedClassIds],
+  );
+
+  // Scoped datasets strictly filtered by current user's Role & Scope (master arrays remain untouched!)
+  const scopedClasses = useMemo(() => access.getVisibleClasses(classes), [access, classes]);
+  const scopedPeople = useMemo(() => access.getVisiblePeople(people, classes), [access, people, classes]);
+  const scopedSchedules = useMemo(
+    () => access.getVisibleSchedules(schedules, classes),
+    [access, schedules, classes],
+  );
+  const scopedHolidays = useMemo(
+    () => access.getVisibleHolidays(holidays, classes),
+    [access, holidays, classes],
+  );
+  const visibleDivisions = useMemo(() => access.getVisibleDivisions(classes), [access, classes]);
 
   // Latest workspace snapshot ref for clean initial cloud hydration
   const workspaceRef = useRef({ classes, people, schedules, holidayTypes, holidays, attendance });
   workspaceRef.current = { classes, people, schedules, holidayTypes, holidays, attendance };
+  const activeParishIdRef = useRef(activeParishId);
+  activeParishIdRef.current = activeParishId;
 
   // Navigation stack & scroll preservation
   const [activeTab, setActiveTab] = useState<AppTab>('home');
@@ -435,6 +521,22 @@ export function App() {
   }, [localAccount]);
 
   useEffect(() => {
+    saveStoredParishes(parishes);
+  }, [parishes]);
+
+  useEffect(() => {
+    saveStoredActiveParishId(activeParishId);
+  }, [activeParishId]);
+
+  useEffect(() => {
+    saveStoredMembers(parishMembers);
+  }, [parishMembers]);
+
+  useEffect(() => {
+    saveStoredInvites(parishInvites);
+  }, [parishInvites]);
+
+  useEffect(() => {
     saveStoredDarkTheme(dark);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', dark ? '#1C1C1E' : '#FFFFFF');
@@ -446,34 +548,34 @@ export function App() {
       fontScale === 'sm' ? '14px' : fontScale === 'lg' ? '18px' : '16px';
   }, [fontScale]);
 
-  // Firebase Auth listener + initial Cloud Firestore sync
-  useEffect(() => {
-    let unsubAccount: (() => void) | null = null;
-    const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
-      if (unsubAccount) {
-        unsubAccount();
-        unsubAccount = null;
-      }
+  const computeWriteScopes = useCallback((role: ParishMember['role'] | 'SUPER_ADMIN') => {
+    const isAdmin = role === 'SUPER_ADMIN' || role === 'ADMIN';
+    const isLead = isAdmin || role === 'DIVISION_LEAD';
+    const isWriter = isLead || role === 'CATECHIST';
+    return {
+      canWriteStructure: isLead,
+      canWriteHolidays: isAdmin,
+      canWriteRosters: isWriter,
+      canWriteAttendance: isWriter,
+    };
+  }, []);
 
-      if (!fbUser) {
-        cloudHydratedUidRef.current = null;
-        setUserAccount(null);
-        setLastSyncedLabel(null);
+  // Hydrate shared workspace for a given signed-in user & active parish
+  const hydrateParishWorkspace = useCallback(
+    async (fbUid: string, fbEmail: string | null, profile: UserAccountProfile, parishId: string, member: ParishMember) => {
+      const hydrationKey = `${fbUid}::${parishId}`;
+      const canAccess = isBootstrapSuperAdminEmail(fbEmail) || member.status === 'ACTIVE';
+      if (!canAccess) {
+        cloudHydratedKeyRef.current = null;
         return;
       }
 
-      setAuthLoading(true);
       setCloudSyncing(true);
       try {
-        const profile = await ensureUserAccountDoc(fbUser);
-        setUserAccount(profile);
-        setAuthNotice(null);
-
-        unsubAccount = subscribeUserAccount(fbUser.uid, (updated) => {
-          setUserAccount(updated);
-        });
-
-        const cloudData = await fetchCloudWorkspace(fbUser.uid);
+        const { snapshot: cloudData, migratedFromLegacy } = await fetchCloudWorkspace(
+          parishId,
+          fbUid,
+        );
         const cloudHasData =
           cloudData.classes.length > 0 ||
           cloudData.people.length > 0 ||
@@ -481,45 +583,165 @@ export function App() {
           cloudData.holidays.length > 0 ||
           cloudData.attendance.length > 0;
 
+        const effectiveProfile: UserAccountProfile =
+          member.classIds.length > 0 && profile.assignedClassIds.length === 0
+            ? { ...profile, assignedClassIds: member.classIds, linkedStaffId: member.linkedStaffId || profile.linkedStaffId }
+            : profile;
+
         if (cloudHasData) {
-          const rec = reconcileAccountWithRoster(profile, cloudData.people, cloudData.classes);
-          if (!rec.changedPeople) skipNextAutoPushRef.current = true;
+          const rec = reconcileAccountWithRoster(effectiveProfile, cloudData.people, cloudData.classes);
+          const shouldAutoPush = migratedFromLegacy || rec.changedPeople;
+          if (!shouldAutoPush) skipNextAutoPushRef.current = true;
           setClasses(cloudData.classes);
           setPeople(rec.nextPeople);
           setSchedules(cloudData.schedules);
           if (cloudData.holidayTypes.length > 0) setHolidayTypes(cloudData.holidayTypes);
           setHolidays(cloudData.holidays);
           setAttendance(cloudData.attendance);
+          if (migratedFromLegacy) {
+            const scopes = computeWriteScopes(isBootstrapSuperAdminEmail(fbEmail) ? 'SUPER_ADMIN' : member.role);
+            if (scopes.canWriteStructure) {
+              await pushCloudWorkspace(
+                parishId,
+                fbUid,
+                { ...cloudData, people: rec.nextPeople },
+                scopes,
+              );
+            }
+          }
           if (rec.changedLink) {
-            const patchedProfile: UserAccountProfile = { ...profile, linkedStaffId: rec.linkedStaffId };
+            const patchedProfile: UserAccountProfile = { ...effectiveProfile, linkedStaffId: rec.linkedStaffId };
             setUserAccount(patchedProfile);
             saveUserAccountProfile(patchedProfile).catch(() => {});
           }
-          setLastSyncedLabel(`Đã tải từ Cloud · ${formatNowTime()}`);
+          setLastSyncedLabel(
+            migratedFromLegacy
+              ? `Đã chuyển sang kho chung · ${formatNowTime()}`
+              : `Đã tải từ Cloud · ${formatNowTime()}`,
+          );
         } else {
+          const scopes = computeWriteScopes(isBootstrapSuperAdminEmail(fbEmail) ? 'SUPER_ADMIN' : member.role);
           const localSnap = workspaceRef.current;
-          const rec = reconcileAccountWithRoster(profile, localSnap.people, localSnap.classes);
-          const mergedSnap = rec.changedPeople ? { ...localSnap, people: rec.nextPeople } : localSnap;
-          if (rec.changedPeople) setPeople(rec.nextPeople);
-          if (rec.changedLink) {
-            const patchedProfile: UserAccountProfile = { ...profile, linkedStaffId: rec.linkedStaffId };
-            setUserAccount(patchedProfile);
-            saveUserAccountProfile(patchedProfile).catch(() => {});
-          }
           const localHasData =
-            mergedSnap.classes.length > 0 ||
-            mergedSnap.people.length > 0 ||
-            mergedSnap.schedules.length > 0 ||
-            mergedSnap.holidays.length > 0 ||
-            mergedSnap.attendance.length > 0;
-          if (localHasData) {
-            await pushCloudWorkspace(fbUser.uid, mergedSnap);
-            setLastSyncedLabel(`Đã sao lưu lên Cloud · ${formatNowTime()}`);
+            localSnap.classes.length > 0 ||
+            localSnap.people.length > 0 ||
+            localSnap.schedules.length > 0 ||
+            localSnap.holidays.length > 0 ||
+            localSnap.attendance.length > 0;
+
+          if (localHasData && parishId === DEFAULT_PARISH_ID && scopes.canWriteStructure) {
+            const rec = reconcileAccountWithRoster(effectiveProfile, localSnap.people, localSnap.classes);
+            const mergedSnap = rec.changedPeople ? { ...localSnap, people: rec.nextPeople } : localSnap;
+            if (rec.changedPeople) setPeople(rec.nextPeople);
+            await pushCloudWorkspace(parishId, fbUid, mergedSnap, scopes);
+            setLastSyncedLabel(`Đã sao lưu lên kho chung · ${formatNowTime()}`);
+          } else if (parishId !== DEFAULT_PARISH_ID) {
+            skipNextAutoPushRef.current = true;
+            setClasses([]);
+            setPeople([]);
+            setSchedules([]);
+            setHolidays([]);
+            setAttendance([]);
+            setHolidayTypes(DEFAULT_HOLIDAY_TYPES);
+            setLastSyncedLabel(`Kho Giáo xứ mới sẵn sàng · ${formatNowTime()}`);
           } else {
             setLastSyncedLabel(`Sẵn sàng đồng bộ · ${formatNowTime()}`);
           }
         }
-        cloudHydratedUidRef.current = fbUser.uid;
+        cloudHydratedKeyRef.current = hydrationKey;
+      } catch (err) {
+        console.error(err);
+        setAuthNotice({
+          message: 'Đã đăng nhập nhưng tạm thời chưa đồng bộ được Firestore. Hãy thử tải lại.',
+        });
+      } finally {
+        setCloudSyncing(false);
+      }
+    },
+    [computeWriteScopes],
+  );
+
+  // Firebase Auth listener + Multi-Parish RBAC bootstrap & live subscriptions
+  useEffect(() => {
+    let unsubAccount: (() => void) | null = null;
+    let unsubOwnMember: (() => void) | null = null;
+    let unsubTenant: (() => void) | null = null;
+    let unsubMembers: (() => void) | null = null;
+    let unsubInvites: (() => void) | null = null;
+
+    const clearSubs = () => {
+      if (unsubAccount) { unsubAccount(); unsubAccount = null; }
+      if (unsubOwnMember) { unsubOwnMember(); unsubOwnMember = null; }
+      if (unsubTenant) { unsubTenant(); unsubTenant = null; }
+      if (unsubMembers) { unsubMembers(); unsubMembers = null; }
+      if (unsubInvites) { unsubInvites(); unsubInvites = null; }
+    };
+
+    const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
+      clearSubs();
+
+      if (!fbUser) {
+        cloudHydratedKeyRef.current = null;
+        setUserAccount(null);
+        setOwnMembership(null);
+        setRolePreview((p) => ({ ...p, enabled: false }));
+        setLastSyncedLabel(null);
+        return;
+      }
+
+      setAuthLoading(true);
+      try {
+        const profile = await ensureUserAccountDoc(fbUser);
+        const targetParishId = profile.activeParishId || activeParishIdRef.current || DEFAULT_PARISH_ID;
+        setActiveParishId(targetParishId);
+        setUserAccount(profile);
+        setAuthNotice(null);
+
+        const isBootSuper = isBootstrapSuperAdminEmail(fbUser.email);
+        // Ensure default parish doc exists before membership claim/pending checks
+        const tenant = await ensureParishTenant(targetParishId, fbUser);
+        setParishes((prev) => {
+          const exists = prev.some((p) => p.id === tenant.id);
+          return exists ? prev.map((p) => (p.id === tenant.id ? tenant : p)) : [...prev, tenant];
+        });
+
+        const member = await ensureOrClaimParishMember(fbUser, targetParishId);
+        setOwnMembership(member);
+
+        unsubAccount = subscribeUserAccount(fbUser.uid, (updated) => {
+          setUserAccount(updated);
+        });
+
+        unsubOwnMember = subscribeOwnMembership(targetParishId, fbUser.uid, (updatedMem) => {
+          setOwnMembership((prevMem) => {
+            const becameActive = prevMem?.status !== 'ACTIVE' && updatedMem.status === 'ACTIVE';
+            if (becameActive) {
+              hydrateParishWorkspace(fbUser.uid, fbUser.email, profile, targetParishId, updatedMem);
+            }
+            return updatedMem;
+          });
+        });
+
+        if (isBootSuper || member.status === 'ACTIVE') {
+          const accessibleParishes = await listParishesForUser(isBootSuper || member.role === 'SUPER_ADMIN', fbUser.uid);
+          if (accessibleParishes.length > 0) setParishes(accessibleParishes);
+
+          unsubTenant = subscribeParishTenant(targetParishId, (updatedTenant) => {
+            setParishes((prev) => {
+              const exists = prev.some((p) => p.id === updatedTenant.id);
+              return exists
+                ? prev.map((p) => (p.id === updatedTenant.id ? updatedTenant : p))
+                : [...prev, updatedTenant];
+            });
+          });
+
+          if (isBootSuper || member.role === 'SUPER_ADMIN' || member.role === 'ADMIN' || member.role === 'DIVISION_LEAD') {
+            unsubMembers = subscribeParishMembers(targetParishId, (list) => setParishMembers(list));
+            unsubInvites = subscribeParishInvites(targetParishId, (list) => setParishInvites(list));
+          }
+
+          await hydrateParishWorkspace(fbUser.uid, fbUser.email, profile, targetParishId, member);
+        }
       } catch (err) {
         console.error(err);
         setAuthNotice({
@@ -527,15 +749,14 @@ export function App() {
         });
       } finally {
         setAuthLoading(false);
-        setCloudSyncing(false);
       }
     });
 
     return () => {
       unsubAuth();
-      if (unsubAccount) unsubAccount();
+      clearSubs();
     };
-  }, []);
+  }, [hydrateParishWorkspace]);
 
   // Reconcile local account assignedClassIds with roster on initial mount (for offline/returning sessions)
   useEffect(() => {
@@ -547,10 +768,17 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Debounced auto-push to Firestore whenever workspace data changes while signed in
+  // Debounced auto-push to Firestore whenever workspace data changes (strictly gated by actual RBAC write role!)
   useEffect(() => {
     const uid = userAccount?.uid;
-    if (!uid || cloudHydratedUidRef.current !== uid) return;
+    const expectedKey = uid ? `${uid}::${activeParishId}` : null;
+    if (!uid || !expectedKey || cloudHydratedKeyRef.current !== expectedKey) return;
+    if (!access.isActive || access.isPreviewing) return;
+
+    const scopes = computeWriteScopes(access.actualRole);
+    const canWriteAnything =
+      scopes.canWriteStructure || scopes.canWriteHolidays || scopes.canWriteRosters || scopes.canWriteAttendance;
+    if (!canWriteAnything) return;
 
     if (skipNextAutoPushRef.current) {
       skipNextAutoPushRef.current = false;
@@ -561,14 +789,19 @@ export function App() {
     autoPushTimerRef.current = window.setTimeout(async () => {
       setCloudSyncing(true);
       try {
-        await pushCloudWorkspace(uid, {
-          classes,
-          people,
-          schedules,
-          holidayTypes,
-          holidays,
-          attendance,
-        });
+        await pushCloudWorkspace(
+          activeParishId,
+          uid,
+          {
+            classes,
+            people,
+            schedules,
+            holidayTypes,
+            holidays,
+            attendance,
+          },
+          scopes,
+        );
         setLastSyncedLabel(`Đã đồng bộ · ${formatNowTime()}`);
       } catch (err) {
         console.error(err);
@@ -580,7 +813,20 @@ export function App() {
     return () => {
       if (autoPushTimerRef.current) window.clearTimeout(autoPushTimerRef.current);
     };
-  }, [userAccount?.uid, classes, people, schedules, holidayTypes, holidays, attendance]);
+  }, [
+    userAccount?.uid,
+    activeParishId,
+    access.isActive,
+    access.isPreviewing,
+    access.actualRole,
+    computeWriteScopes,
+    classes,
+    people,
+    schedules,
+    holidayTypes,
+    holidays,
+    attendance,
+  ]);
 
   const handleSignInGoogle = async () => {
     setAuthLoading(true);
@@ -602,24 +848,32 @@ export function App() {
   const handleSignOut = async () => {
     await signOutAccount();
     setUserAccount(null);
+    setOwnMembership(null);
+    setRolePreview((p) => ({ ...p, enabled: false }));
     setLastSyncedLabel(null);
-    showToast('Đã đăng xuất tài khoản Google.');
+    showToast('Đã đăng xuất tài khoản.');
   };
 
   const handleManualPushCloud = async () => {
-    if (!userAccount) return;
+    if (!userAccount || !access.isActive) return;
+    const scopes = computeWriteScopes(access.actualRole);
     setCloudSyncing(true);
     try {
-      await pushCloudWorkspace(userAccount.uid, {
-        classes,
-        people,
-        schedules,
-        holidayTypes,
-        holidays,
-        attendance,
-      });
+      await pushCloudWorkspace(
+        activeParishId,
+        userAccount.uid,
+        {
+          classes,
+          people,
+          schedules,
+          holidayTypes,
+          holidays,
+          attendance,
+        },
+        scopes,
+      );
       setLastSyncedLabel(`Đã lưu lên Cloud · ${formatNowTime()}`);
-      showToast('Đã đẩy toàn bộ dữ liệu lên Google Cloud Firestore!');
+      showToast('Đã đẩy dữ liệu lên kho chung Google Cloud!');
     } catch {
       showToast('Không thể lưu lên Cloud lúc này. Hãy thử lại.');
     } finally {
@@ -641,10 +895,10 @@ export function App() {
   );
 
   const handleManualPullCloud = async () => {
-    if (!userAccount) return;
+    if (!userAccount || !access.isActive) return;
     setCloudSyncing(true);
     try {
-      const cloudData = await fetchCloudWorkspace(userAccount.uid);
+      const { snapshot: cloudData } = await fetchCloudWorkspace(activeParishId, userAccount.uid);
       const rec = reconcileAccountWithRoster(userAccount, cloudData.people, cloudData.classes);
       if (!rec.changedPeople) skipNextAutoPushRef.current = true;
       setClasses(cloudData.classes);
@@ -665,6 +919,147 @@ export function App() {
     } finally {
       setCloudSyncing(false);
     }
+  };
+
+  /* RBAC, Permission Matrix & Multi-Parish Handlers */
+  const handleSaveMember = async (member: ParishMember) => {
+    setParishMembers((prev) => {
+      const exists = prev.some((m) => m.id === member.id);
+      return exists ? prev.map((m) => (m.id === member.id ? member : m)) : [member, ...prev];
+    });
+    if (member.uid === userAccount?.uid) {
+      setOwnMembership(member);
+    }
+    // Also sync linked staff record's assignedClasses when scope is CLASSES
+    if (member.linkedStaffId && member.scopeType === 'CLASSES') {
+      setPeople((prev) =>
+        prev.map((p) =>
+          p.id === member.linkedStaffId && PERSON_TYPES[p.personType].isStaff
+            ? { ...p, assignedClasses: member.classIds }
+            : p,
+        ),
+      );
+    }
+    if (userAccount) {
+      try {
+        await saveParishMemberDoc(member);
+      } catch {
+        showToast('Đã cập nhật cục bộ, kiểm tra lại kết nối Cloud.');
+        return;
+      }
+    }
+    showToast(`Đã cập nhật quyền cho ${member.displayName} (${ROLE_META[member.role].shortLabel})!`);
+  };
+
+  const handleDeleteMember = async (memberId: string) => {
+    setParishMembers((prev) => prev.filter((m) => m.id !== memberId));
+    if (userAccount) {
+      try {
+        await deleteParishMemberDoc(memberId);
+      } catch {
+        // ignore
+      }
+    }
+    showToast('Đã gỡ tài khoản khỏi Giáo xứ.');
+  };
+
+  const handleSaveInvite = async (invite: ParishInvite) => {
+    setParishInvites((prev) => {
+      const exists = prev.some((i) => i.id === invite.id);
+      return exists ? prev.map((i) => (i.id === invite.id ? invite : i)) : [invite, ...prev];
+    });
+    if (userAccount) {
+      try {
+        await saveParishInviteDoc(invite);
+      } catch {
+        showToast('Không thể lưu lời mời lên Cloud lúc này.');
+        return;
+      }
+    }
+    showToast('Đã lưu lời mời phân quyền sẵn!');
+  };
+
+  const handleDeleteInvite = async (inviteId: string) => {
+    setParishInvites((prev) => prev.filter((i) => i.id !== inviteId));
+    if (userAccount) {
+      try {
+        await deleteParishInviteDoc(inviteId);
+      } catch {
+        // ignore
+      }
+    }
+    showToast('Đã xóa lời mời.');
+  };
+
+  const handleSaveRoleMatrix = async (nextMatrix: RolePermissionMatrix) => {
+    setParishes((prev) =>
+      prev.map((p) => (p.id === activeParishId ? { ...p, roleMatrix: nextMatrix } : p)),
+    );
+    if (userAccount) {
+      try {
+        await saveParishRoleMatrix(activeParishId, nextMatrix);
+      } catch {
+        showToast('Không thể lưu Ma trận quyền lên Cloud lúc này.');
+        return;
+      }
+    }
+    showToast('Đã lưu và áp dụng Ma trận phân quyền mới!');
+  };
+
+  const handleSwitchParish = async (nextParishId: string) => {
+    if (nextParishId === activeParishId) return;
+    setActiveParishId(nextParishId);
+    setViewStack([]);
+    setClassesDiv('ALL');
+    setStudentDiv('ALL');
+    setStudentGrade('ALL');
+    setStudentClass('ALL');
+    if (userAccount) {
+      const updatedProfile: UserAccountProfile = { ...userAccount, activeParishId: nextParishId };
+      setUserAccount(updatedProfile);
+      saveUserAccountProfile(updatedProfile).catch(() => {});
+      const fbUser = auth.currentUser;
+      if (fbUser) {
+        const mem = await ensureOrClaimParishMember(fbUser, nextParishId);
+        setOwnMembership(mem);
+        await hydrateParishWorkspace(fbUser.uid, fbUser.email, updatedProfile, nextParishId, mem);
+      }
+    }
+    const targetName = parishes.find((p) => p.id === nextParishId)?.name || nextParishId;
+    showToast(`Đã chuyển sang ${targetName}!`);
+  };
+
+  const handleCreateParish = async (draft: { id: string; name: string; diocese: string; code: string }) => {
+    const newTenant = createDefaultParishTenant(draft.id, draft.name, draft.diocese, draft.code);
+    if (userAccount) {
+      try {
+        await createParishTenantDoc(
+          { id: draft.id, name: draft.name, diocese: draft.diocese, code: draft.code },
+          userAccount.uid,
+        );
+      } catch {
+        showToast('Không thể tạo Giáo xứ mới trên Cloud (chỉ SuperAdmin được phép).');
+        return;
+      }
+    }
+    setParishes((prev) => {
+      const exists = prev.some((p) => p.id === newTenant.id);
+      return exists ? prev.map((p) => (p.id === newTenant.id ? newTenant : p)) : [...prev, newTenant];
+    });
+    await handleSwitchParish(newTenant.id);
+    showToast(`Đã khởi tạo ${draft.name}!`);
+  };
+
+  const handleSubmitPendingRequest = async (patch: {
+    displayName: string;
+    saintName: string;
+    phone: string;
+    requestNote: string;
+  }) => {
+    if (!userAccount) return;
+    await updateOwnMemberRequest(activeParishId, userAccount.uid, patch);
+    setOwnMembership((prev) => (prev ? { ...prev, ...patch } : prev));
+    showToast('Đã gửi thông tin cho Ban Điều Hành phê duyệt!');
   };
 
   const handleSaveAccountProfile = async (patch: Partial<UserAccountProfile>) => {
@@ -796,9 +1191,25 @@ export function App() {
     );
   };
 
-  const isEmpty = classes.length === 0 && people.length === 0;
-  const studentCount = people.filter((p) => !PERSON_TYPES[p.personType].isStaff).length;
-  const staffCount = people.length - studentCount;
+  const isEmpty = scopedClasses.length === 0 && scopedPeople.length === 0;
+  const studentCount = scopedPeople.filter((p) => !PERSON_TYPES[p.personType].isStaff).length;
+  const staffCount = scopedPeople.length - studentCount;
+  const pendingMemberCount = useMemo(
+    () => parishMembers.filter((m) => m.status === 'PENDING').length,
+    [parishMembers],
+  );
+
+  // Reset division filter if switching role preview hides the currently selected division
+  useEffect(() => {
+    if (classesDiv !== 'ALL' && visibleDivisions.length > 0 && !visibleDivisions.includes(classesDiv as StudentDivisionCode)) {
+      setClassesDiv('ALL');
+    }
+    if (studentDiv !== 'ALL' && visibleDivisions.length > 0 && !visibleDivisions.includes(studentDiv as StudentDivisionCode)) {
+      setStudentDiv('ALL');
+      setStudentGrade('ALL');
+      setStudentClass('ALL');
+    }
+  }, [classesDiv, studentDiv, visibleDivisions]);
 
   const handleCopy = (text: string, msg: string) => {
     navigator.clipboard?.writeText(text).catch(() => {});
@@ -807,6 +1218,10 @@ export function App() {
 
   // Demo Data / Clean Reset (includes synchronized demo attendance & preserves user's assigned classes!)
   const handleLoadDemo = () => {
+    if (!access.can('manageSystemData')) {
+      showToast('Chỉ Quản trị viên / SuperAdmin mới có quyền nạp dữ liệu mẫu.');
+      return;
+    }
     const nextClasses = DEFAULT_CLASSES.map((c) => ({ ...c }));
     const basePeople = createDemoPeople(nextClasses);
     const activeProfile = userAccount ?? localAccount;
@@ -837,6 +1252,10 @@ export function App() {
   };
 
   const handleClearAll = async () => {
+    if (!access.can('manageSystemData')) {
+      showToast('Chỉ Quản trị viên / SuperAdmin mới có quyền xóa toàn bộ dữ liệu.');
+      return;
+    }
     setClasses([]);
     setPeople([]);
     setSchedules([]);
@@ -852,7 +1271,7 @@ export function App() {
       skipNextAutoPushRef.current = true;
       setCloudSyncing(true);
       try {
-        await clearCloudWorkspace(userAccount.uid);
+        await clearCloudWorkspace(activeParishId);
         setLastSyncedLabel(`Đã làm sạch Cloud · ${formatNowTime()}`);
       } catch {
         // ignore
@@ -1710,21 +2129,30 @@ export function App() {
   const openAccount = () => selectMainTab('account');
   const openStudents = () => pushSubView({ type: 'students' });
   const openGuide = () => pushSubView({ type: 'guide' });
+  const openAccessControl = () => pushSubView({ type: 'accessControl' });
   const showTopHeader = currentSubView === null;
   const showMainNav = currentSubView === null;
 
+  const canOpenAccessControl =
+    access.isSuperAdmin || access.can('manageMembers') || access.can('managePermissionMatrix');
+
   const openStudentsMoreMenu = () => {
-    const items: MoreActionItem[] = [
-      {
+    const items: MoreActionItem[] = [];
+    if (access.can('exportDataAndQr')) {
+      items.push({
         label: 'Tải thẻ QR theo lớp',
         icon: <QrCode size={20} />,
         onClick: () => setQrBatchClassId('ALL'),
-      },
-      {
+      });
+    }
+    if (access.can('bulkImport')) {
+      items.push({
         label: 'Nhập danh sách (File / Link)',
         icon: <UploadSimple size={20} />,
         onClick: () => setImportOpen(true),
-      },
+      });
+    }
+    items.push(
       {
         label: `Ban Giáo Lý (${staffCount})`,
         icon: <IdentificationBadge size={20} />,
@@ -1735,7 +2163,7 @@ export function App() {
         icon: <GearSix size={20} />,
         onClick: openSettings,
       },
-    ];
+    );
     if (viewStack.length >= 2) {
       items.push({
         label: 'Về trang chủ',
@@ -1750,77 +2178,90 @@ export function App() {
     });
   };
 
-  // Concise "More (...)" Menus (short self-explanatory titles, no verbose subtext)
+  // Concise "More (...)" Menus (short self-explanatory titles, gated by RBAC permissions)
   const openTopTabMoreMenu = () => {
     if (activeTab === 'home') {
-      setMoreMenuState({
-        open: true,
-        title: 'Tùy chọn',
-        items: [
-          {
-            label: 'Hướng dẫn sử dụng',
-            icon: <BookOpenText size={20} />,
-            onClick: openGuide,
-          },
-          {
-            label: `Ban Giáo Lý (${staffCount})`,
-            icon: <IdentificationBadge size={20} />,
-            onClick: openStaff,
-          },
-          {
-            label: 'Cấu hình ngày nghỉ',
-            icon: <CalendarSlash size={20} />,
-            onClick: openHolidays,
-          },
-          {
-            label: dark ? 'Chuyển giao diện Sáng' : 'Chuyển giao diện Tối',
-            icon: dark ? <Sun size={20} /> : <Moon size={20} />,
-            onClick: () => setDark((d) => !d),
-          },
-          {
-            label: 'Cài đặt',
-            icon: <GearSix size={20} />,
-            onClick: openSettings,
-          },
-          {
-            label: 'Giới thiệu Xứ Đoàn',
-            icon: <Info size={20} />,
-            onClick: () => setInfoKey('about'),
-          },
-        ],
-      });
+      const items: MoreActionItem[] = [];
+      if (canOpenAccessControl) {
+        items.push({
+          label:
+            pendingMemberCount > 0
+              ? `Phân quyền & Vai trò (${pendingMemberCount} chờ duyệt)`
+              : 'Phân quyền & Ma trận vai trò',
+          icon: <ShieldCheck size={20} />,
+          onClick: openAccessControl,
+        });
+      }
+      items.push(
+        {
+          label: 'Hướng dẫn sử dụng',
+          icon: <BookOpenText size={20} />,
+          onClick: openGuide,
+        },
+        {
+          label: `Ban Giáo Lý (${staffCount})`,
+          icon: <IdentificationBadge size={20} />,
+          onClick: openStaff,
+        },
+      );
+      if (access.can('manageHolidays')) {
+        items.push({
+          label: 'Cấu hình ngày nghỉ',
+          icon: <CalendarSlash size={20} />,
+          onClick: openHolidays,
+        });
+      }
+      items.push(
+        {
+          label: dark ? 'Chuyển giao diện Sáng' : 'Chuyển giao diện Tối',
+          icon: dark ? <Sun size={20} /> : <Moon size={20} />,
+          onClick: () => setDark((d) => !d),
+        },
+        {
+          label: 'Cài đặt',
+          icon: <GearSix size={20} />,
+          onClick: openSettings,
+        },
+        {
+          label: 'Giới thiệu Xứ Đoàn',
+          icon: <Info size={20} />,
+          onClick: () => setInfoKey('about'),
+        },
+      );
+      setMoreMenuState({ open: true, title: 'Tùy chọn', items });
     } else if (activeTab === 'classes') {
-      setMoreMenuState({
-        open: true,
-        title: 'Tùy chọn Lớp học',
-        items: [
-          {
-            label: 'Tải thẻ QR theo lớp',
-            icon: <QrCode size={20} />,
-            onClick: () => setQrBatchClassId('ALL'),
-          },
-          {
-            label: 'Tạo lớp học mới',
-            icon: <Plus size={20} weight="bold" />,
-            onClick: () => setClassFormState({ open: true, existing: null }),
-          },
-          {
-            label: `Ban Giáo Lý (${staffCount})`,
-            icon: <IdentificationBadge size={20} />,
-            onClick: openStaff,
-          },
-          {
-            label: 'Cài đặt',
-            icon: <GearSix size={20} />,
-            onClick: openSettings,
-          },
-        ],
-      });
+      const items: MoreActionItem[] = [];
+      if (access.can('exportDataAndQr')) {
+        items.push({
+          label: 'Tải thẻ QR theo lớp',
+          icon: <QrCode size={20} />,
+          onClick: () => setQrBatchClassId('ALL'),
+        });
+      }
+      if (access.can('createEditClass')) {
+        items.push({
+          label: 'Tạo lớp học mới',
+          icon: <Plus size={20} weight="bold" />,
+          onClick: () => setClassFormState({ open: true, existing: null }),
+        });
+      }
+      items.push(
+        {
+          label: `Ban Giáo Lý (${staffCount})`,
+          icon: <IdentificationBadge size={20} />,
+          onClick: openStaff,
+        },
+        {
+          label: 'Cài đặt',
+          icon: <GearSix size={20} />,
+          onClick: openSettings,
+        },
+      );
+      setMoreMenuState({ open: true, title: 'Tùy chọn Lớp học', items });
     } else if (activeTab === 'schedule') {
-      setMoreMenuState({
-        open: true,
-        title: 'Tùy chọn Lịch học',
-        items: [
+      const items: MoreActionItem[] = [];
+      if (access.can('manageSchedules')) {
+        items.push(
           {
             label: 'Tạo nhanh 4 Chúa Nhật tới',
             icon: <Sparkle size={20} />,
@@ -1831,73 +2272,97 @@ export function App() {
             icon: <Plus size={20} weight="bold" />,
             onClick: () => setSessionFormState({ open: true, existing: null }),
           },
-          {
-            label: 'Cài đặt',
-            icon: <GearSix size={20} />,
-            onClick: openSettings,
-          },
-        ],
+        );
+      }
+      items.push({
+        label: 'Cài đặt',
+        icon: <GearSix size={20} />,
+        onClick: openSettings,
       });
+      setMoreMenuState({ open: true, title: 'Tùy chọn Lịch học', items });
     } else if (activeTab === 'account') {
-      setMoreMenuState({
-        open: true,
-        title: 'Tùy chọn Tài khoản',
-        items: [
-          {
-            label: 'Hướng dẫn sử dụng',
-            icon: <BookOpenText size={20} />,
-            onClick: openGuide,
-          },
-          {
-            label: dark ? 'Chuyển giao diện Sáng' : 'Chuyển giao diện Tối',
-            icon: dark ? <Sun size={20} /> : <Moon size={20} />,
-            onClick: () => setDark((d) => !d),
-          },
-          {
-            label: 'Cấu hình ngày nghỉ',
-            icon: <CalendarSlash size={20} />,
-            onClick: openHolidays,
-          },
-          {
-            label: 'Giới thiệu Xứ Đoàn',
-            icon: <Info size={20} />,
-            onClick: () => setInfoKey('about'),
-          },
-        ],
+      const items: MoreActionItem[] = [];
+      if (canOpenAccessControl) {
+        items.push({
+          label: 'Phân quyền & Ma trận vai trò',
+          icon: <ShieldCheck size={20} />,
+          onClick: openAccessControl,
+        });
+      }
+      items.push(
+        {
+          label: 'Hướng dẫn sử dụng',
+          icon: <BookOpenText size={20} />,
+          onClick: openGuide,
+        },
+        {
+          label: dark ? 'Chuyển giao diện Sáng' : 'Chuyển giao diện Tối',
+          icon: dark ? <Sun size={20} /> : <Moon size={20} />,
+          onClick: () => setDark((d) => !d),
+        },
+      );
+      if (access.can('manageHolidays')) {
+        items.push({
+          label: 'Cấu hình ngày nghỉ',
+          icon: <CalendarSlash size={20} />,
+          onClick: openHolidays,
+        });
+      }
+      items.push({
+        label: 'Giới thiệu Xứ Đoàn',
+        icon: <Info size={20} />,
+        onClick: () => setInfoKey('about'),
       });
+      setMoreMenuState({ open: true, title: 'Tùy chọn Tài khoản', items });
     }
   };
 
   const openClassDetailMoreMenu = (cls: ParishClass) => {
-    const items: MoreActionItem[] = [
-      {
+    const items: MoreActionItem[] = [];
+    if (access.can('yearEndPromotion')) {
+      items.push({
         label: 'Xét lên lớp cuối năm',
         icon: <GraduationCap size={20} />,
         onClick: () =>
           setYearEndState({ open: true, classId: cls.id, singlePersonId: null }),
-      },
-      {
-        label: 'Tải thẻ QR cả lớp',
-        icon: <QrCode size={20} />,
-        onClick: () => setQrBatchClassId(cls.id),
-      },
-      {
-        label: 'Chia sẻ danh sách lớp',
-        icon: <ShareNetwork size={20} />,
-        onClick: () => setShareClassId(cls.id),
-      },
-      {
+      });
+    }
+    if (access.can('exportDataAndQr')) {
+      items.push(
+        {
+          label: 'Tải thẻ QR cả lớp',
+          icon: <QrCode size={20} />,
+          onClick: () => setQrBatchClassId(cls.id),
+        },
+        {
+          label: 'Chia sẻ danh sách lớp',
+          icon: <ShareNetwork size={20} />,
+          onClick: () => setShareClassId(cls.id),
+        },
+      );
+    }
+    if (access.can('bulkImport')) {
+      items.push({
         label: 'Nhập thêm từ File / Link',
         icon: <UploadSimple size={20} />,
         onClick: () => setImportOpen(true),
-      },
-      {
-        label: 'Sửa / Xóa lớp học',
+      });
+    }
+    if (access.can('createEditClass')) {
+      items.push({
+        label: access.can('deleteClass') ? 'Sửa / Xóa lớp học' : 'Sửa thông tin lớp học',
         icon: <PencilSimple size={20} />,
         onClick: () => setClassFormState({ open: true, existing: cls }),
-      },
-    ];
+      });
+    }
     if (viewStack.length >= 2) {
+      items.push({
+        label: 'Về trang chủ',
+        icon: <House size={20} />,
+        onClick: () => selectMainTab('home'),
+      });
+    }
+    if (items.length === 0) {
       items.push({
         label: 'Về trang chủ',
         icon: <House size={20} />,
@@ -1914,8 +2379,10 @@ export function App() {
   const openProfileMoreMenu = (person: Person) => {
     const isStaff = PERSON_TYPES[person.personType].isStaff;
     const personCls = classes.find((c) => c.id === person.classId);
-    const items: MoreActionItem[] = [
-      {
+    const items: MoreActionItem[] = [];
+
+    if (access.can('exportDataAndQr')) {
+      items.push({
         label: 'Tải thẻ QR (.png)',
         icon: <DownloadSimple size={20} />,
         onClick: async () => {
@@ -1926,10 +2393,10 @@ export function App() {
               : 'Mở thẻ QR để lưu trực tiếp trên điện thoại.',
           );
         },
-      },
-    ];
+      });
+    }
 
-    if (!isStaff) {
+    if (!isStaff && access.can('yearEndPromotion')) {
       items.push({
         label: 'Xét lên lớp cuối năm',
         icon: <GraduationCap size={20} />,
@@ -1946,23 +2413,36 @@ export function App() {
       });
     }
 
-    items.push({
-      label: 'Xóa hồ sơ',
-      icon: <Trash size={20} />,
-      destructive: true,
-      onClick: () =>
-        setDangerConfirm({
-          open: true,
-          title: `Xóa hồ sơ ${getFullName(person)}?`,
-          description:
-            'Hành động này sẽ xóa vĩnh viễn hồ sơ khỏi danh sách và không thể hoàn tác. Dữ liệu điểm danh liên quan sẽ không còn hiển thị.',
-          confirmLabel: 'Xóa hồ sơ',
-          onConfirm: () => {
-            setDangerConfirm((d) => ({ ...d, open: false }));
-            handleDeletePerson(person.id);
-          },
-        }),
-    });
+    const canDeleteThisPerson = isStaff
+      ? access.can('manageStaff') && access.can('deleteStudent')
+      : access.can('deleteStudent');
+    if (canDeleteThisPerson) {
+      items.push({
+        label: 'Xóa hồ sơ',
+        icon: <Trash size={20} />,
+        destructive: true,
+        onClick: () =>
+          setDangerConfirm({
+            open: true,
+            title: `Xóa hồ sơ ${getFullName(person)}?`,
+            description:
+              'Hành động này sẽ xóa vĩnh viễn hồ sơ khỏi danh sách và không thể hoàn tác. Dữ liệu điểm danh liên quan sẽ không còn hiển thị.',
+            confirmLabel: 'Xóa hồ sơ',
+            onConfirm: () => {
+              setDangerConfirm((d) => ({ ...d, open: false }));
+              handleDeletePerson(person.id);
+            },
+          }),
+      });
+    }
+
+    if (items.length === 0) {
+      items.push({
+        label: 'Về trang chủ',
+        icon: <House size={20} />,
+        onClick: () => selectMainTab('home'),
+      });
+    }
 
     setMoreMenuState({
       open: true,
@@ -1978,25 +2458,27 @@ export function App() {
     isFuture = false,
   ) => {
     const items: MoreActionItem[] = [];
-    if (!isFuture) {
+    if (!isFuture && access.can('takeAttendance')) {
       items.push({
         label: `Đánh dấu tất cả Có mặt (${list.length})`,
         icon: <Sparkle size={20} />,
         onClick: () => handleMarkAllPresent(session.id, list),
       });
     }
-    items.push(
-      {
+    if (access.can('manageHolidays')) {
+      items.push({
         label: 'Đánh dấu ngày này là ngày nghỉ / lễ',
         icon: <CalendarSlash size={20} />,
         onClick: () => openMarkSessionAsHoliday(session),
-      },
-      {
+      });
+    }
+    if (access.can('manageSchedules')) {
+      items.push({
         label: 'Sửa thông tin buổi học',
         icon: <PencilSimple size={20} />,
         onClick: () => setSessionFormState({ open: true, existing: session }),
-      },
-    );
+      });
+    }
     if (viewStack.length >= 2) {
       items.push({
         label: 'Về trang chủ',
@@ -2004,22 +2486,31 @@ export function App() {
         onClick: () => selectMainTab('home'),
       });
     }
-    items.push({
-      label: 'Đặt lại điểm danh buổi này',
-      icon: <Trash size={20} />,
-      destructive: true,
-      onClick: () =>
-        setDangerConfirm({
-          open: true,
-          title: 'Đặt lại điểm danh buổi này?',
-          description: `Toàn bộ trạng thái điểm danh của ${list.length} em trong buổi "${session.title}" sẽ bị xóa về chưa điểm danh.`,
-          confirmLabel: 'Đặt lại điểm danh',
-          onConfirm: () => {
-            setDangerConfirm((d) => ({ ...d, open: false }));
-            handleClearSessionAttendance(session.id, list);
-          },
-        }),
-    });
+    if (access.can('takeAttendance')) {
+      items.push({
+        label: 'Đặt lại điểm danh buổi này',
+        icon: <Trash size={20} />,
+        destructive: true,
+        onClick: () =>
+          setDangerConfirm({
+            open: true,
+            title: 'Đặt lại điểm danh buổi này?',
+            description: `Toàn bộ trạng thái điểm danh của ${list.length} em trong buổi "${session.title}" sẽ bị xóa về chưa điểm danh.`,
+            confirmLabel: 'Đặt lại điểm danh',
+            onConfirm: () => {
+              setDangerConfirm((d) => ({ ...d, open: false }));
+              handleClearSessionAttendance(session.id, list);
+            },
+          }),
+      });
+    }
+    if (items.length === 0) {
+      items.push({
+        label: 'Về trang chủ',
+        icon: <House size={20} />,
+        onClick: () => selectMainTab('home'),
+      });
+    }
     setMoreMenuState({
       open: true,
       title: session.title,
@@ -2027,18 +2518,18 @@ export function App() {
     });
   };
 
-  const allStudentList = people.filter((p) => !PERSON_TYPES[p.personType].isStaff);
-  const exportCls = exportClassId ? classes.find((c) => c.id === exportClassId) ?? null : null;
+  const allStudentList = scopedPeople.filter((p) => !PERSON_TYPES[p.personType].isStaff);
+  const exportCls = exportClassId ? scopedClasses.find((c) => c.id === exportClassId) ?? null : null;
   const qrBatchCls =
     qrBatchClassId && qrBatchClassId !== 'ALL'
-      ? classes.find((c) => c.id === qrBatchClassId) ?? null
+      ? scopedClasses.find((c) => c.id === qrBatchClassId) ?? null
       : null;
-  const shareCls = shareClassId ? classes.find((c) => c.id === shareClassId) ?? null : null;
+  const shareCls = shareClassId ? scopedClasses.find((c) => c.id === shareClassId) ?? null : null;
   const addStudentsCls = addStudentsClassId
-    ? classes.find((c) => c.id === addStudentsClassId) ?? null
+    ? scopedClasses.find((c) => c.id === addStudentsClassId) ?? null
     : null;
-  const qrPerson = qrPersonId ? people.find((p) => p.id === qrPersonId) ?? null : null;
-  const qrPersonCls = qrPerson ? classes.find((c) => c.id === qrPerson.classId) : undefined;
+  const qrPerson = qrPersonId ? scopedPeople.find((p) => p.id === qrPersonId) ?? null : null;
+  const qrPersonCls = qrPerson ? scopedClasses.find((c) => c.id === qrPerson.classId) : undefined;
   const assignedClassIds =
     userAccount?.assignedClassIds ?? localAccount.assignedClassIds ?? [];
   const activeAccountProfile = userAccount ?? localAccount;
@@ -2056,9 +2547,23 @@ export function App() {
   }, [assignedClassIds, classes, currentUserStaff]);
 
   const handlePrimaryAdd = () => {
-    if (activeTab === 'classes') setClassFormState({ open: true, existing: null });
-    else if (activeTab === 'schedule') setSessionFormState({ open: true, existing: null });
-    else {
+    if (activeTab === 'classes') {
+      if (!access.can('createEditClass')) {
+        showToast('Vai trò hiện tại không có quyền tạo lớp học mới.');
+        return;
+      }
+      setClassFormState({ open: true, existing: null });
+    } else if (activeTab === 'schedule') {
+      if (!access.can('manageSchedules')) {
+        showToast('Vai trò hiện tại không có quyền tạo buổi học / Thánh lễ.');
+        return;
+      }
+      setSessionFormState({ open: true, existing: null });
+    } else {
+      if (!access.can('createEditStudent')) {
+        showToast('Vai trò hiện tại không có quyền thêm hồ sơ thiếu nhi.');
+        return;
+      }
       setPersonFormState({
         open: true,
         existing: null,
@@ -2074,24 +2579,25 @@ export function App() {
     const describeSubView = (v: ActiveSubView): { label: string; subtitle?: string } => {
       if (v.type === 'students') return { label: 'Danh sách Thiếu nhi' };
       if (v.type === 'profile') {
-        const person = people.find((p) => p.id === v.personId);
+        const person = scopedPeople.find((p) => p.id === v.personId);
         return {
           label: person ? getFullName(person) : 'Chi tiết hồ sơ',
           subtitle: 'Hồ sơ 360',
         };
       }
       if (v.type === 'classDetail') {
-        const cls = classes.find((c) => c.id === v.classId);
+        const cls = scopedClasses.find((c) => c.id === v.classId);
         return { label: cls ? `Lớp ${cls.name}` : 'Chi tiết lớp học', subtitle: 'Lớp học' };
       }
       if (v.type === 'attendanceSession') {
-        const sch = schedules.find((s) => s.id === v.sessionId);
+        const sch = scopedSchedules.find((s) => s.id === v.sessionId);
         return { label: sch ? sch.title : 'Chi tiết điểm danh', subtitle: 'Điểm danh' };
       }
       if (v.type === 'staff') return { label: 'Ban Giáo Lý' };
       if (v.type === 'holidays') return { label: 'Cấu hình ngày nghỉ' };
       if (v.type === 'settings') return { label: 'Cài đặt' };
       if (v.type === 'guide') return { label: 'Hướng dẫn sử dụng' };
+      if (v.type === 'accessControl') return { label: 'Phân quyền & Vai trò' };
       if (v.type === 'accountProfile') return { label: 'Thông tin tài khoản' };
       return { label: 'Lớp đang phụ trách' };
     };
@@ -2119,9 +2625,9 @@ export function App() {
   })();
 
   const notifications = useParishNotifications({
-    people,
-    schedules,
-    holidays,
+    people: scopedPeople,
+    schedules: scopedSchedules,
+    holidays: scopedHolidays,
     holidayTypes,
     attendance,
     userAccount,
@@ -2135,9 +2641,12 @@ export function App() {
     if (activeTab === 'home') {
       return (
         <HomePage
-          classes={classes}
-          people={people}
-          assignedClassCount={assignedClassIds.filter((id) => classes.some((c) => c.id === id)).length}
+          classes={scopedClasses}
+          people={scopedPeople}
+          assignedClassCount={assignedClassIds.filter((id) => scopedClasses.some((c) => c.id === id)).length}
+          parishName={activeParish.name}
+          parishDiocese={activeParish.diocese}
+          access={access}
           onLoadDemo={handleLoadDemo}
           onOpenImport={() => setImportOpen(true)}
           onOpenCreateClass={() => setClassFormState({ open: true, existing: null })}
@@ -2168,9 +2677,12 @@ export function App() {
     if (activeTab === 'classes') {
       return (
         <ClassesPage
-          classes={classes}
-          people={people}
+          classes={scopedClasses}
+          people={scopedPeople}
           currentUserStaffId={currentUserStaffId}
+          visibleDivisions={visibleDivisions}
+          canLoadDemo={access.can('manageSystemData')}
+          canBulkImport={access.can('bulkImport')}
           selectedDiv={classesDiv}
           search={classesSearch}
           onSelectDiv={setClassesDiv}
@@ -2184,13 +2696,16 @@ export function App() {
     if (activeTab === 'schedule') {
       return (
         <SchedulePage
-          classes={classes}
-          schedules={schedules}
+          classes={scopedClasses}
+          schedules={scopedSchedules}
           holidayTypes={holidayTypes}
-          holidays={holidays}
+          holidays={scopedHolidays}
           attendance={attendance}
           selectedDate={scheduleSelectedDate}
           weekAnchor={scheduleWeekAnchor}
+          canManageSchedules={access.can('manageSchedules')}
+          canManageHolidays={access.can('manageHolidays')}
+          canTakeAttendance={access.can('takeAttendance')}
           onSelectDate={setScheduleSelectedDate}
           onChangeWeek={setScheduleWeekAnchor}
           onOpenHolidays={openHolidays}
@@ -2206,15 +2721,22 @@ export function App() {
     return (
       <AccountPage
         userAccount={userAccount}
+        activeParish={activeParish}
+        access={access}
+        pendingMemberCount={pendingMemberCount}
+        rolePreview={rolePreview}
         assignedClassIds={assignedClassIds}
         authLoading={authLoading}
         authNotice={authNotice}
-        classes={classes}
-        people={people}
+        classes={access.isSuperAdmin ? classes : scopedClasses}
+        people={scopedPeople}
         onSignInGoogle={handleSignInGoogle}
+        onPhoneSignInSuccess={(label) => showToast(`Đã xác thực SĐT ${label}!`)}
         onSignOut={handleSignOut}
         onOpenAccountProfile={() => pushSubView({ type: 'accountProfile' })}
         onOpenAccountClasses={() => pushSubView({ type: 'accountClasses' })}
+        onOpenAccessControl={openAccessControl}
+        onUpdateRolePreview={setRolePreview}
         onOpenStaff={openStaff}
         onOpenHolidays={openHolidays}
         onOpenSettings={openSettings}
@@ -2226,19 +2748,23 @@ export function App() {
     const openNavHistory = () => setNavHistoryOpen(true);
 
     if (view.type === 'profile') {
-      const targetProfile = people.find((p) => p.id === view.personId) ?? null;
+      const targetProfile = scopedPeople.find((p) => p.id === view.personId) ?? null;
       if (!targetProfile) return null;
+      const isTargetStaff = PERSON_TYPES[targetProfile.personType].isStaff;
       return (
         <ProfilePage
           person={targetProfile}
           activeTab={view.initialTab || 'overview'}
           onTabChange={(tab) => updateTopSubView({ initialTab: tab })}
-          classes={classes}
-          people={people}
-          schedules={schedules}
-          holidays={holidays}
+          classes={scopedClasses}
+          people={scopedPeople}
+          schedules={scopedSchedules}
+          holidays={scopedHolidays}
           holidayTypes={holidayTypes}
           attendance={attendance}
+          canEdit={isTargetStaff ? access.can('manageStaff') : access.can('createEditStudent')}
+          canViewUnmaskedPhone={access.can('viewUnmaskedPhone')}
+          canExport={access.can('exportDataAndQr')}
           onBack={popSubView}
           onLongPressBack={openNavHistory}
           onSwitchPerson={handleSwitchProfilePerson}
@@ -2246,7 +2772,7 @@ export function App() {
             setPersonFormState({
               open: true,
               existing: targetProfile,
-              defaultIsStaff: PERSON_TYPES[targetProfile.personType].isStaff,
+              defaultIsStaff: isTargetStaff,
               presetClassId: targetProfile.classId,
             })
           }
@@ -2269,18 +2795,20 @@ export function App() {
     }
 
     if (view.type === 'attendanceSession') {
-      const targetSession = schedules.find((s) => s.id === view.sessionId) ?? null;
+      const targetSession = scopedSchedules.find((s) => s.id === view.sessionId) ?? null;
       if (!targetSession) return null;
       return (
         <AttendanceSessionPage
           key={`${targetSession.id}-${view.classId || 'ALL'}`}
           session={targetSession}
           lockedClassId={view.classId}
-          classes={classes}
-          people={people}
-          holidays={holidays}
+          classes={scopedClasses}
+          people={scopedPeople}
+          holidays={scopedHolidays}
           holidayTypes={holidayTypes}
           attendance={attendance}
+          canTakeAttendance={access.can('takeAttendance')}
+          canExport={access.can('exportDataAndQr')}
           onBack={popSubView}
           onLongPressBack={openNavHistory}
           onOpenScanner={(cid) => openScannerForSession(targetSession.id, cid)}
@@ -2295,7 +2823,7 @@ export function App() {
     }
 
     if (view.type === 'classDetail') {
-      const targetClass = classes.find((c) => c.id === view.classId) ?? null;
+      const targetClass = scopedClasses.find((c) => c.id === view.classId) ?? null;
       if (!targetClass) return null;
       return (
         <ClassDetailPage
@@ -2311,13 +2839,17 @@ export function App() {
           }
           onTabChange={(tab) => updateTopSubView({ initialTab: tab })}
           onSelectedDateChange={(d) => updateTopSubView({ selectedDate: d ?? 'ALL' })}
-          people={people}
+          people={scopedPeople}
           currentUserStaffId={currentUserStaffId}
-          schedules={schedules}
-          holidays={holidays}
+          schedules={scopedSchedules}
+          holidays={scopedHolidays}
           holidayTypes={holidayTypes}
           attendance={attendance}
           search={classSearch}
+          canAddStudent={access.can('createEditStudent')}
+          canManageSchedules={access.can('manageSchedules')}
+          canTakeAttendance={access.can('takeAttendance')}
+          canExport={access.can('exportDataAndQr')}
           onSearchChange={setClassSearch}
           onBack={popSubView}
           onLongPressBack={openNavHistory}
@@ -2338,9 +2870,10 @@ export function App() {
       return (
         <StaffPage
           isEmpty={isEmpty}
-          people={people}
+          people={scopedPeople}
           selectedTab={staffTab}
           search={staffSearch}
+          canManageStaff={access.can('manageStaff')}
           onBack={popSubView}
           onLongPressBack={openNavHistory}
           onSelectTab={setStaffTab}
@@ -2362,9 +2895,9 @@ export function App() {
     if (view.type === 'holidays') {
       return (
         <HolidayConfigPage
-          classes={classes}
+          classes={scopedClasses}
           holidayTypes={holidayTypes}
-          holidays={holidays}
+          holidays={scopedHolidays}
           onBack={popSubView}
           onLongPressBack={openNavHistory}
           onAddHolidayEvent={() =>
@@ -2384,14 +2917,23 @@ export function App() {
         <SettingsPage
           dark={dark}
           fontScale={fontScale}
-          classCount={classes.length}
+          classCount={scopedClasses.length}
           studentCount={studentCount}
           staffCount={staffCount}
-          scheduleCount={schedules.length}
-          holidayCount={holidays.length}
+          scheduleCount={scopedSchedules.length}
+          holidayCount={scopedHolidays.length}
           userAccount={userAccount}
           cloudSyncing={cloudSyncing}
           lastSyncedLabel={lastSyncedLabel}
+          canManageSystemData={access.can('manageSystemData')}
+          canManageHolidays={access.can('manageHolidays')}
+          canPushCloud={
+            access.can('takeAttendance') ||
+            access.can('createEditStudent') ||
+            access.can('createEditClass') ||
+            access.can('manageSchedules')
+          }
+          parishName={activeParish.name}
           onBack={popSubView}
           onLongPressBack={openNavHistory}
           onToggleTheme={() => setDark((d) => !d)}
@@ -2422,8 +2964,12 @@ export function App() {
     if (view.type === 'students') {
       return (
         <StudentsPage
-          classes={classes}
-          people={people}
+          classes={scopedClasses}
+          people={scopedPeople}
+          visibleDivisions={visibleDivisions}
+          canCreateStudent={access.can('createEditStudent')}
+          canLoadDemo={access.can('manageSystemData')}
+          canBulkImport={access.can('bulkImport')}
           selectedDiv={studentDiv}
           selectedGrade={studentGrade}
           selectedClass={studentClass}
@@ -2465,7 +3011,7 @@ export function App() {
         <AccountProfileSubpage
           userAccount={userAccount}
           localProfile={localAccount}
-          people={people}
+          people={scopedPeople}
           onBack={popSubView}
           onLongPressBack={openNavHistory}
           onSignInGoogle={handleSignInGoogle}
@@ -2479,26 +3025,89 @@ export function App() {
         <GuidePage
           onBack={popSubView}
           onLongPressBack={openNavHistory}
-          onTryQrScanner={() => setScannerState({ open: true, sessionId: null, classId: null })}
-          onTryQrBatch={() => setQrBatchClassId('ALL')}
-          onTryImport={() => setImportOpen(true)}
-          onTryYearEnd={() =>
-            setYearEndState({ open: true, classId: null, singlePersonId: null })
-          }
-          onTryHolidays={openHolidays}
+          onTryQrScanner={() => {
+            if (!access.can('takeAttendance')) {
+              showToast('Vai trò hiện tại không có quyền quét QR điểm danh.');
+              return;
+            }
+            setScannerState({ open: true, sessionId: null, classId: null });
+          }}
+          onTryQrBatch={() => {
+            if (!access.can('exportDataAndQr')) {
+              showToast('Vai trò hiện tại không có quyền xuất / in thẻ QR.');
+              return;
+            }
+            setQrBatchClassId('ALL');
+          }}
+          onTryImport={() => {
+            if (!access.can('bulkImport')) {
+              showToast('Vai trò hiện tại không có quyền nhập danh sách hàng loạt.');
+              return;
+            }
+            setImportOpen(true);
+          }}
+          onTryYearEnd={() => {
+            if (!access.can('yearEndPromotion')) {
+              showToast('Vai trò hiện tại không có quyền xét lên lớp cuối năm.');
+              return;
+            }
+            setYearEndState({ open: true, classId: null, singlePersonId: null });
+          }}
+          onTryHolidays={() => {
+            if (!access.can('manageHolidays')) {
+              showToast('Vai trò hiện tại không có quyền cấu hình ngày nghỉ.');
+              return;
+            }
+            openHolidays();
+          }}
           onTrySchedule={() => selectMainTab('schedule')}
           onTryAccount={() => selectMainTab('account')}
         />
       );
     }
 
-    if (view.type === 'accountClasses') {
+    if (view.type === 'accessControl') {
+      if (!canOpenAccessControl) return null;
       return (
-        <AccountClassesSubpage
-          assignedClassIds={assignedClassIds}
-          isRosterSynced={isRosterSynced}
+        <AccessControlPage
+          parishes={parishes}
+          activeParish={activeParish}
+          members={parishMembers}
+          invites={parishInvites}
           classes={classes}
           people={people}
+          currentUid={userAccount?.uid || 'local-demo-superadmin'}
+          isSuperAdmin={access.isSuperAdmin}
+          canManageMatrix={access.isSuperAdmin || access.can('managePermissionMatrix')}
+          canManageMembers={access.isSuperAdmin || access.can('manageMembers')}
+          onBack={popSubView}
+          onLongPressBack={openNavHistory}
+          onSaveMember={handleSaveMember}
+          onDeleteMember={handleDeleteMember}
+          onSaveInvite={handleSaveInvite}
+          onDeleteInvite={handleDeleteInvite}
+          onSaveRoleMatrix={handleSaveRoleMatrix}
+          onSwitchParish={handleSwitchParish}
+          onCreateParish={handleCreateParish}
+        />
+      );
+    }
+
+    if (view.type === 'accountClasses') {
+      const canSelfAssign = access.can('createEditClass');
+      return (
+        <AccountClassesSubpage
+          assignedClassIds={
+            canSelfAssign
+              ? assignedClassIds
+              : access.scopeType === 'CLASSES'
+                ? access.classIds
+                : assignedClassIds
+          }
+          isRosterSynced={isRosterSynced}
+          canSelfAssignClasses={canSelfAssign}
+          classes={canSelfAssign ? classes : scopedClasses}
+          people={scopedPeople}
           onBack={popSubView}
           onLongPressBack={openNavHistory}
           onSaveAssignedClasses={handleSaveAssignedClasses}
@@ -2509,6 +3118,24 @@ export function App() {
 
     return null;
   };
+
+  // Strict security gate: Pending or Suspended accounts cannot view any parish student PII or UI
+  if (userAccount && (access.isPending || access.isSuspended)) {
+    return (
+      <div id="app-shell" className={`flex flex-col ${dark ? 'theme-dark' : ''}`}>
+        <PendingApprovalScreen
+          member={ownMembership}
+          parish={activeParish}
+          isSuspended={access.isSuspended}
+          email={userAccount.email}
+          phone={userAccount.phone || ''}
+          onSubmitRequest={handleSubmitPendingRequest}
+          onSignOut={handleSignOut}
+        />
+        <Toast message={toastMsg} />
+      </div>
+    );
+  }
 
   const currentRenderedSubView = currentSubView
     ? renderSubViewPage(currentSubView, viewStack.length)
@@ -2525,6 +3152,40 @@ export function App() {
         suppressEnterAnim ? 'suppress-page-enter' : ''
       }`}
     >
+      {/* SuperAdmin Role Preview Indicator Banner */}
+      {access.isPreviewing && (
+        <div
+          className="relative z-30 w-full px-3 py-2"
+          style={{
+            backgroundColor: '#1E293B',
+            color: '#F8FAFC',
+            borderBottom: '1px solid rgba(255,255,255,0.12)',
+          }}
+        >
+          <div className="max-w-3xl mx-auto flex items-center justify-between gap-2 text-xs font-semibold">
+            <div className="flex items-center gap-2 min-w-0">
+              <Eye size={16} weight="bold" className="shrink-0 text-amber-300" />
+              <span className="clamp-1">
+                Đang xem thử: {ROLE_META[access.role].shortLabel}
+                {access.scopeType === 'CLASSES'
+                  ? ` (${access.classIds.length} lớp)`
+                  : access.scopeType === 'DIVISIONS'
+                    ? ` (${access.divisionIds.length} ngành)`
+                    : ' (Toàn Xứ)'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setRolePreview((p) => ({ ...p, enabled: false }))}
+              className="px-2.5 py-1 rounded-full text-xs font-bold shrink-0 cursor-pointer"
+              style={{ backgroundColor: 'rgba(255,255,255,0.16)', color: '#FFFFFF' }}
+            >
+              Thoát
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Interactive iOS-Style Underlying Page Layer (Revealed smoothly during left-edge swipe-back) */}
       {swipe.active && currentSubView && (
         <div
@@ -2549,7 +3210,12 @@ export function App() {
                   <AppHeader
                     activeTab={activeTab}
                     userAccount={userAccount}
+                    parishName={activeParish.name}
                     notificationCount={notifications.length}
+                    canCreateClass={access.can('createEditClass')}
+                    canBulkImport={access.can('bulkImport')}
+                    canManageSchedules={access.can('manageSchedules')}
+                    canManageHolidays={access.can('manageHolidays')}
                     onGoHome={() => {}}
                     onOpenNotifications={() => {}}
                     onOpenImport={() => {}}
@@ -2597,7 +3263,12 @@ export function App() {
               <AppHeader
                 activeTab={activeTab}
                 userAccount={userAccount}
+                parishName={activeParish.name}
                 notificationCount={notifications.length}
+                canCreateClass={access.can('createEditClass')}
+                canBulkImport={access.can('bulkImport')}
+                canManageSchedules={access.can('manageSchedules')}
+                canManageHolidays={access.can('manageHolidays')}
                 onGoHome={() => selectMainTab('home')}
                 onOpenNotifications={() => setNotificationsOpen(true)}
                 onOpenImport={() => setImportOpen(true)}
@@ -2632,6 +3303,7 @@ export function App() {
       <FloatingNav
         visible={showMainNav}
         activeTab={activeTab}
+        showQrFab={access.can('takeAttendance')}
         onSelectTab={selectMainTab}
         onQuickQrScan={() => setScannerState({ open: true, sessionId: null, classId: null })}
       />
@@ -2642,19 +3314,27 @@ export function App() {
         onClose={() => setScannerState({ open: false, sessionId: null, classId: null })}
         initialSessionId={scannerState.sessionId}
         initialClassId={scannerState.classId}
-        schedules={schedules}
-        holidays={holidays}
+        schedules={scopedSchedules}
+        holidays={scopedHolidays}
         holidayTypes={holidayTypes}
-        classes={classes}
-        assignedClassIds={assignedClassIds}
-        people={people}
+        classes={scopedClasses}
+        assignedClassIds={
+          access.scopeType === 'CLASSES' ? access.classIds : assignedClassIds
+        }
+        people={scopedPeople}
         attendance={attendance}
         onRecordScan={handleRecordQrScan}
         onUndoScan={(sid, person) => handleSetAttendanceStatus(sid, person, null)}
         onOpenProfile={(pid) => openProfile(pid)}
         onOpenClassDetail={openClassDetail}
         onOpenSessionDetail={(sid, cid) => openAttendanceSession(sid, cid)}
-        onCreateSession={() => setSessionFormState({ open: true, existing: null })}
+        onCreateSession={() => {
+          if (!access.can('manageSchedules')) {
+            showToast('Vai trò hiện tại không có quyền tạo buổi học mới.');
+            return;
+          }
+          setSessionFormState({ open: true, existing: null });
+        }}
       />
 
       <PersonFormSheet
@@ -2663,7 +3343,7 @@ export function App() {
         existing={personFormState.existing}
         defaultIsStaff={personFormState.defaultIsStaff}
         presetClassId={personFormState.presetClassId}
-        classes={classes}
+        classes={scopedClasses}
         onSave={handleSavePerson}
       />
 
@@ -2671,8 +3351,9 @@ export function App() {
         open={classFormState.open}
         onClose={() => setClassFormState({ open: false, existing: null })}
         existing={classFormState.existing}
-        classes={classes}
-        people={people}
+        classes={scopedClasses}
+        people={scopedPeople}
+        canDelete={access.can('deleteClass')}
         onSave={handleSaveClass}
         onDelete={handleDeleteClass}
       />
@@ -2681,7 +3362,7 @@ export function App() {
         open={sessionFormState.open}
         onClose={() => setSessionFormState({ open: false, existing: null })}
         existing={sessionFormState.existing}
-        classes={classes}
+        classes={scopedClasses}
         onSave={handleSaveSession}
         onDelete={handleDeleteSession}
         onMarkAsHoliday={openMarkSessionAsHoliday}
@@ -2701,8 +3382,8 @@ export function App() {
         existing={holidayEventFormState.existing}
         preset={holidayEventFormState.preset}
         holidayTypes={holidayTypes}
-        classes={classes}
-        schedules={schedules}
+        classes={scopedClasses}
+        schedules={scopedSchedules}
         onSave={handleSaveHolidayEvent}
         onDelete={handleDeleteHolidayEvent}
       />
@@ -2710,8 +3391,8 @@ export function App() {
       <ImportSheet
         open={importOpen}
         onClose={() => setImportOpen(false)}
-        classes={classes}
-        people={people}
+        classes={scopedClasses}
+        people={scopedPeople}
         onConfirmImport={handleConfirmImport}
         onToast={showToast}
       />
@@ -2721,8 +3402,8 @@ export function App() {
         onClose={() => setYearEndState({ open: false, classId: null, singlePersonId: null })}
         classId={yearEndState.classId}
         singlePersonId={yearEndState.singlePersonId}
-        classes={classes}
-        people={people}
+        classes={scopedClasses}
+        people={scopedPeople}
         onSubmit={handleYearEndSubmit}
       />
 
@@ -2730,8 +3411,8 @@ export function App() {
         open={Boolean(addStudentsCls)}
         onClose={() => setAddStudentsClassId(null)}
         cls={addStudentsCls}
-        classes={classes}
-        people={people}
+        classes={scopedClasses}
+        people={scopedPeople}
         onConfirmAdd={handleConfirmAddStudents}
         onCreateNewStudent={(cid) => {
           setAddStudentsClassId(null);
@@ -2751,8 +3432,8 @@ export function App() {
         selectedGrade={studentGrade}
         selectedClass={studentClass}
         sort={studentSort}
-        classes={classes}
-        people={people}
+        classes={scopedClasses}
+        people={scopedPeople}
         onChangeSort={setStudentSort}
         onChangeGrade={(g) => {
           setStudentGrade(g);
@@ -2770,7 +3451,7 @@ export function App() {
         cls={exportCls}
         students={
           exportCls
-            ? people.filter(
+            ? scopedPeople.filter(
                 (p) => !PERSON_TYPES[p.personType].isStaff && p.classId === exportCls.id,
               )
             : []
@@ -2785,7 +3466,7 @@ export function App() {
         onClose={() => setQrBatchClassId(null)}
         cls={qrBatchCls}
         allStudents={allStudentList}
-        classes={classes}
+        classes={scopedClasses}
         initialDivision={activeTab === 'classes' ? classesDiv : studentDiv}
         onToast={showToast}
       />
@@ -2794,12 +3475,12 @@ export function App() {
         cls={shareCls}
         students={
           shareCls
-            ? people.filter((p) => !PERSON_TYPES[p.personType].isStaff && p.classId === shareCls.id)
+            ? scopedPeople.filter((p) => !PERSON_TYPES[p.personType].isStaff && p.classId === shareCls.id)
             : []
         }
         staff={
           shareCls
-            ? people.filter(
+            ? scopedPeople.filter(
                 (p) =>
                   PERSON_TYPES[p.personType].isStaff &&
                   (p.assignedClasses || []).includes(shareCls.id),

@@ -16,7 +16,12 @@ import type { AppTab, UserAccountProfile } from '../types/parish';
 interface AppHeaderProps {
   activeTab: AppTab;
   userAccount: UserAccountProfile | null;
+  parishName?: string;
   notificationCount?: number;
+  canCreateClass?: boolean;
+  canBulkImport?: boolean;
+  canManageSchedules?: boolean;
+  canManageHolidays?: boolean;
   onGoHome: () => void;
   onOpenNotifications: () => void;
   onOpenImport: () => void;
@@ -41,7 +46,12 @@ const TAB_ICONS: Record<Exclude<AppTab, 'home'>, typeof Books> = {
 export const AppHeader: React.FC<AppHeaderProps> = ({
   activeTab,
   userAccount,
+  parishName = 'Đoàn TNTT Thuận Phát',
   notificationCount = 0,
+  canCreateClass = true,
+  canBulkImport = true,
+  canManageSchedules = true,
+  canManageHolidays = true,
   onGoHome,
   onOpenNotifications,
   onOpenImport,
@@ -55,7 +65,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     borderBottom: '1px solid var(--p-divider)',
   };
 
-  // Home page: Official Xứ Đoàn logo | Right: More + Notifications Bell (Account moved to bottom nav!)
+  // Home page: Official Xứ Đoàn logo | Right: More + Notifications Bell
   if (activeTab === 'home') {
     return (
       <header
@@ -69,7 +79,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         >
           <BrandLogo size={36} className="shadow-sm ring-1 ring-black/5 dark:ring-white/10" />
           <div className="min-w-0">
-            <div className="font-bold text-[16px] leading-tight clamp-1">Đoàn TNTT Thuận Phát</div>
+            <div className="font-bold text-[16px] leading-tight clamp-1">{parishName}</div>
           </div>
         </button>
 
@@ -145,47 +155,55 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
         {activeTab === 'classes' && (
           <>
-            <button
-              type="button"
-              onClick={onOpenImport}
-              className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
-              title="Nhập danh sách lớp"
-              aria-label="Nhập danh sách lớp"
-            >
-              <UploadSimple size={20} weight="bold" />
-            </button>
-            <button
-              type="button"
-              onClick={onPrimaryAdd}
-              className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
-              title="Tạo lớp học mới"
-              aria-label="Tạo lớp học mới"
-            >
-              <Plus size={20} weight="bold" />
-            </button>
+            {canBulkImport && (
+              <button
+                type="button"
+                onClick={onOpenImport}
+                className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+                title="Nhập danh sách lớp"
+                aria-label="Nhập danh sách lớp"
+              >
+                <UploadSimple size={20} weight="bold" />
+              </button>
+            )}
+            {canCreateClass && (
+              <button
+                type="button"
+                onClick={onPrimaryAdd}
+                className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
+                title="Tạo lớp học mới"
+                aria-label="Tạo lớp học mới"
+              >
+                <Plus size={20} weight="bold" />
+              </button>
+            )}
           </>
         )}
 
         {activeTab === 'schedule' && (
           <>
-            <button
-              type="button"
-              onClick={onOpenHolidays}
-              className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
-              title="Cấu hình ngày nghỉ"
-              aria-label="Cấu hình ngày nghỉ"
-            >
-              <CalendarSlash size={20} weight="bold" />
-            </button>
-            <button
-              type="button"
-              onClick={onPrimaryAdd}
-              className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
-              title="Thêm buổi học / Thánh lễ"
-              aria-label="Thêm buổi học / Thánh lễ"
-            >
-              <Plus size={20} weight="bold" />
-            </button>
+            {canManageHolidays && (
+              <button
+                type="button"
+                onClick={onOpenHolidays}
+                className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+                title="Cấu hình ngày nghỉ"
+                aria-label="Cấu hình ngày nghỉ"
+              >
+                <CalendarSlash size={20} weight="bold" />
+              </button>
+            )}
+            {canManageSchedules && (
+              <button
+                type="button"
+                onClick={onPrimaryAdd}
+                className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
+                title="Thêm buổi học / Thánh lễ"
+                aria-label="Thêm buổi học / Thánh lễ"
+              >
+                <Plus size={20} weight="bold" />
+              </button>
+            )}
           </>
         )}
 

@@ -15,11 +15,15 @@ import { BrandLogo } from '../components/BrandLogo';
 import { DIVISIONS, PERSON_TYPES, STUDENT_DIV_CODES } from '../data/constants';
 import type { DivisionCode, ParishClass, Person } from '../types/parish';
 import { analyzeProfile } from '../utils/formatters';
+import type { EffectiveAccess } from '../utils/permissions';
 
 interface HomePageProps {
   classes: ParishClass[];
   people: Person[];
   assignedClassCount: number;
+  parishName?: string;
+  parishDiocese?: string;
+  access?: EffectiveAccess;
   onLoadDemo: () => void;
   onOpenImport: () => void;
   onOpenCreateClass: () => void;
@@ -38,6 +42,9 @@ export const HomePage: React.FC<HomePageProps> = ({
   classes,
   people,
   assignedClassCount,
+  parishName = 'Đoàn TNTT Thuận Phát',
+  parishDiocese = 'Liên Đoàn Anrê Phú Yên · TGP Sài Gòn',
+  access,
   onLoadDemo,
   onOpenImport,
   onOpenCreateClass,
@@ -56,6 +63,9 @@ export const HomePage: React.FC<HomePageProps> = ({
   const staff = people.filter((p) => PERSON_TYPES[p.personType].isStaff);
   const completeStudents = students.filter((p) => analyzeProfile(p).pct === 100).length;
 
+  const can = (k: Parameters<EffectiveAccess['can']>[0]) => (access ? access.can(k) : true);
+  const visibleDivCodes = access ? access.getVisibleDivisions(classes) : STUDENT_DIV_CODES;
+
   const quickItems = [
     {
       id: 'students',
@@ -63,6 +73,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       icon: UsersThree,
       bg: 'rgba(37, 99, 235, 0.12)',
       fg: '#2563EB',
+      show: can('viewStudents'),
       onClick: onGoStudents,
     },
     {
@@ -71,6 +82,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       icon: IdentificationBadge,
       bg: 'rgba(220, 38, 38, 0.12)',
       fg: '#DC2626',
+      show: can('viewStaff'),
       onClick: onGoStaff,
     },
     {
@@ -79,6 +91,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       icon: CalendarSlash,
       bg: 'rgba(147, 51, 234, 0.12)',
       fg: '#9333EA',
+      show: can('manageHolidays'),
       onClick: onOpenHolidays,
     },
     {
@@ -87,6 +100,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       icon: UploadSimple,
       bg: 'rgba(22, 163, 74, 0.12)',
       fg: '#16A34A',
+      show: can('bulkImport'),
       onClick: onOpenImport,
     },
     {
@@ -95,6 +109,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       icon: QrCode,
       bg: 'var(--p-brand-soft)',
       fg: 'var(--p-brand-text)',
+      show: can('exportDataAndQr'),
       onClick: onOpenQrBatch,
     },
     {
@@ -103,6 +118,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       icon: BookmarkSimple,
       bg: 'rgba(217, 119, 6, 0.14)',
       fg: '#D97706',
+      show: true,
       onClick: onOpenMyClasses,
     },
     {
@@ -111,6 +127,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       icon: GraduationCap,
       bg: 'rgba(13, 148, 136, 0.13)',
       fg: '#0D9488',
+      show: can('yearEndPromotion'),
       onClick: onOpenYearEnd,
     },
     {
@@ -119,9 +136,10 @@ export const HomePage: React.FC<HomePageProps> = ({
       icon: BookOpenText,
       bg: 'rgba(79, 70, 229, 0.12)',
       fg: '#4F46E5',
+      show: true,
       onClick: onOpenGuide,
     },
-  ];
+  ].filter((item) => item.show);
 
   const renderQuickAccessSection = () => (
     <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3">
@@ -134,7 +152,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         )}
       </div>
 
-      {/* 2 rows × 4 columns borderless icon-on-top grid */}
+      {/* Borderless icon-on-top 4-column grid */}
       <div className="grid grid-cols-4 gap-x-2 gap-y-3.5 pt-0.5">
         {quickItems.map(({ id, label, icon: Icon, bg, fg, onClick }) => (
           <button
@@ -167,83 +185,101 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
           <div className="space-y-1.5">
             <div className="text-xs font-bold uppercase tracking-wider p-muted clamp-1">
-              Liên Đoàn Anrê Phú Yên · TGP Sài Gòn
+              {parishDiocese}
             </div>
-            <h1 className="text-xl font-bold tracking-tight clamp-1">Đoàn TNTT Thuận Phát</h1>
+            <h1 className="text-xl font-bold tracking-tight clamp-1">{parishName}</h1>
             <p className="text-sm p-muted leading-relaxed max-w-md mx-auto clamp-2">
-              Chưa có dữ liệu. Nhập danh sách từ file/đường dẫn hoặc nạp nhanh bộ dữ liệu mẫu để trải nghiệm ngay.
+              {access && access.scopeType !== 'ALL'
+                ? 'Chưa có lớp nào trong phạm vi phân công của bạn. Vui lòng liên hệ Ban Điều Hành hoặc Ngành trưởng.'
+                : 'Chưa có dữ liệu. Nhập danh sách từ file/đường dẫn hoặc nạp nhanh bộ dữ liệu mẫu để trải nghiệm ngay.'}
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1 max-w-md mx-auto">
-            <button
-              type="button"
-              onClick={onLoadDemo}
-              className="btn-primary w-full sm:flex-1 py-2.5 px-4 text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Sparkle size={17} weight="bold" />
-              <span className="clamp-1">Nạp dữ liệu mẫu</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenImport}
-              className="btn-secondary w-full sm:flex-1 py-2.5 px-4 text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <UploadSimple size={17} />
-              <span className="clamp-1">Nhập file / Link</span>
-            </button>
-          </div>
+          {(can('manageSystemData') || can('bulkImport')) && (
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1 max-w-md mx-auto">
+              {can('manageSystemData') && (
+                <button
+                  type="button"
+                  onClick={onLoadDemo}
+                  className="btn-primary w-full sm:flex-1 py-2.5 px-4 text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Sparkle size={17} weight="bold" />
+                  <span className="clamp-1">Nạp dữ liệu mẫu</span>
+                </button>
+              )}
+              {can('bulkImport') && (
+                <button
+                  type="button"
+                  onClick={onOpenImport}
+                  className="btn-secondary w-full sm:flex-1 py-2.5 px-4 text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <UploadSimple size={17} />
+                  <span className="clamp-1">Nhập file / Link</span>
+                </button>
+              )}
+            </div>
+          )}
 
-          <div className="flex items-center justify-center gap-4 pt-1 text-sm">
-            <button
-              type="button"
-              onClick={onOpenCreateClass}
-              className="btn-ghost px-3 py-1.5 font-semibold cursor-pointer"
-              style={{ color: 'var(--p-brand-text)' }}
-            >
-              + Tạo lớp
-            </button>
-            <button
-              type="button"
-              onClick={onOpenCreatePerson}
-              className="btn-ghost px-3 py-1.5 font-semibold p-muted cursor-pointer"
-            >
-              + Thêm hồ sơ
-            </button>
-          </div>
+          {(can('createEditClass') || can('createEditStudent')) && (
+            <div className="flex items-center justify-center gap-4 pt-1 text-sm">
+              {can('createEditClass') && (
+                <button
+                  type="button"
+                  onClick={onOpenCreateClass}
+                  className="btn-ghost px-3 py-1.5 font-semibold cursor-pointer"
+                  style={{ color: 'var(--p-brand-text)' }}
+                >
+                  + Tạo lớp
+                </button>
+              )}
+              {can('createEditStudent') && (
+                <button
+                  type="button"
+                  onClick={onOpenCreatePerson}
+                  className="btn-ghost px-3 py-1.5 font-semibold p-muted cursor-pointer"
+                >
+                  + Thêm hồ sơ
+                </button>
+              )}
+            </div>
+          )}
         </section>
 
         {renderQuickAccessSection()}
 
-        <section className="p-surface rounded-[22px] p-4 p-shadow space-y-2.5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold">5 Ngành TNTT</h2>
-            <span className="text-xs p-muted">0 lớp</span>
-          </div>
-          <div className="p-divider">
-            {STUDENT_DIV_CODES.map((code) => {
-              const d = DIVISIONS[code];
-              return (
-                <div
-                  key={code}
-                  onClick={() => onGoClasses(code)}
-                  className={`div-${code} list-row py-2.5 flex items-center justify-between gap-3 cursor-pointer`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-9 h-9 rounded-full d-avatar flex items-center justify-center font-bold text-xs shrink-0">
-                      {d.abbr}
+        {visibleDivCodes.length > 0 && (
+          <section className="p-surface rounded-[22px] p-4 p-shadow space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold">
+                {visibleDivCodes.length === 5 ? '5 Ngành TNTT' : 'Ngành trong phạm vi'}
+              </h2>
+              <span className="text-xs p-muted">0 lớp</span>
+            </div>
+            <div className="p-divider">
+              {visibleDivCodes.map((code) => {
+                const d = DIVISIONS[code];
+                return (
+                  <div
+                    key={code}
+                    onClick={() => onGoClasses(code)}
+                    className={`div-${code} list-row py-2.5 flex items-center justify-between gap-3 cursor-pointer`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-full d-avatar flex items-center justify-center font-bold text-xs shrink-0">
+                        {d.abbr}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[15px] font-semibold clamp-1">{d.shortName}</div>
+                        <div className="text-xs p-muted clamp-1">0 lớp · Màu {d.colorLabel}</div>
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <div className="text-[15px] font-semibold clamp-1">{d.shortName}</div>
-                      <div className="text-xs p-muted clamp-1">0 lớp · Màu {d.colorLabel}</div>
-                    </div>
+                    <CaretRight size={16} className="p-muted shrink-0" />
                   </div>
-                  <CaretRight size={16} className="p-muted shrink-0" />
-                </div>
-              );
-            })}
-          </div>
-        </section>
+                );
+              })}
+            </div>
+          </section>
+        )}
       </div>
     );
   }
@@ -256,7 +292,9 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div className="text-xl font-bold tabular-nums" style={{ color: 'var(--p-brand-text)' }}>
             {classes.length}
           </div>
-          <div className="text-xs p-muted mt-0.5 clamp-1">Lớp học</div>
+          <div className="text-xs p-muted mt-0.5 clamp-1">
+            {access && access.scopeType === 'CLASSES' ? 'Lớp của bạn' : 'Lớp học'}
+          </div>
         </button>
         <button
           type="button"
@@ -267,59 +305,67 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div className="text-xl font-bold tabular-nums">{students.length}</div>
           <div className="text-xs p-muted mt-0.5 clamp-1">Thiếu nhi</div>
         </button>
-        <button type="button" onClick={onGoStaff} className="cursor-pointer py-1">
+        <button
+          type="button"
+          onClick={can('viewStaff') ? onGoStaff : undefined}
+          className={can('viewStaff') ? 'cursor-pointer py-1' : 'py-1'}
+        >
           <div className="text-xl font-bold tabular-nums">{staff.length}</div>
-          <div className="text-xs p-muted mt-0.5 clamp-1">Cha · Sơ · GLV</div>
+          <div className="text-xs p-muted mt-0.5 clamp-1">Ban Giáo Lý</div>
         </button>
       </section>
 
-      {/* Borderless 4x2 Quick Access Icon Grid */}
+      {/* Borderless Quick Access Icon Grid */}
       {renderQuickAccessSection()}
 
-      {/* 5 TNTT Divisions with 2-letter Abbr & Class Count Only */}
-      <section className="p-surface rounded-[22px] p-4 p-shadow space-y-2">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold clamp-1">Các khối ngành TNTT</h2>
-          <button
-            type="button"
-            onClick={() => onGoClasses('ALL')}
-            className="btn-ghost px-2.5 py-1 text-xs font-semibold cursor-pointer shrink-0"
-            style={{ color: 'var(--p-brand-text)' }}
-          >
-            Xem tất cả
-          </button>
-        </div>
-        <div className="p-divider">
-          {STUDENT_DIV_CODES.map((code) => {
-            const d = DIVISIONS[code];
-            const divClasses = classes.filter((c) => c.division === code);
-            const divStudents = students.filter((s) => s.division === code);
-            return (
-              <div
-                key={code}
-                onClick={() => onGoClasses(code)}
-                className={`div-${code} list-row py-3 flex items-center justify-between gap-3 cursor-pointer`}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-full d-avatar flex items-center justify-center font-bold text-xs shrink-0">
-                    {d.abbr}
+      {/* Scoped TNTT Divisions */}
+      {visibleDivCodes.length > 0 && (
+        <section className="p-surface rounded-[22px] p-4 p-shadow space-y-2">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold clamp-1">
+              {access && access.scopeType !== 'ALL' ? 'Khối ngành trong phạm vi' : 'Các khối ngành TNTT'}
+            </h2>
+            <button
+              type="button"
+              onClick={() => onGoClasses('ALL')}
+              className="btn-ghost px-2.5 py-1 text-xs font-semibold cursor-pointer shrink-0"
+              style={{ color: 'var(--p-brand-text)' }}
+            >
+              Xem tất cả
+            </button>
+          </div>
+          <div className="p-divider">
+            {visibleDivCodes.map((code) => {
+              const d = DIVISIONS[code];
+              const divClasses = classes.filter((c) => c.division === code);
+              const divStudents = students.filter((s) => s.division === code);
+              return (
+                <div
+                  key={code}
+                  onClick={() => onGoClasses(code)}
+                  className={`div-${code} list-row py-3 flex items-center justify-between gap-3 cursor-pointer`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-full d-avatar flex items-center justify-center font-bold text-xs shrink-0">
+                      {d.abbr}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[15px] font-semibold clamp-1">{d.shortName}</div>
+                      <div className="text-xs p-muted clamp-1">{divClasses.length} lớp</div>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <div className="text-[15px] font-semibold clamp-1">{d.shortName}</div>
-                    <div className="text-xs p-muted clamp-1">{divClasses.length} lớp</div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="d-pill px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums">
+                      {divStudents.length} em
+                    </span>
+                    <CaretRight size={16} className="p-muted" />
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="d-pill px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums">
-                    {divStudents.length} em
-                  </span>
-                  <CaretRight size={16} className="p-muted" />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+              );
+            })}
+          </div>
+        </section>
+      )}
     </div>
   );
 };

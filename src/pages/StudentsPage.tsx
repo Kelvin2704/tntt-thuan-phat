@@ -17,6 +17,10 @@ import { analyzeProfile, getFullName, getInitials, normalizeVi } from '../utils/
 interface StudentsPageProps {
   classes: ParishClass[];
   people: Person[];
+  visibleDivisions?: DivisionCode[];
+  canCreateStudent?: boolean;
+  canLoadDemo?: boolean;
+  canBulkImport?: boolean;
   selectedDiv: DivisionCode;
   selectedGrade: string;
   selectedClass: string;
@@ -40,6 +44,10 @@ interface StudentsPageProps {
 export const StudentsPage: React.FC<StudentsPageProps> = ({
   classes,
   people,
+  visibleDivisions,
+  canCreateStudent = true,
+  canLoadDemo = true,
+  canBulkImport = true,
   selectedDiv,
   selectedGrade,
   selectedClass,
@@ -61,6 +69,9 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
 }) => {
   const divStripRef = useRef<HTMLDivElement | null>(null);
   const isEmpty = classes.length === 0 && people.length === 0;
+  const divisionTabs = visibleDivisions
+    ? STUDENT_DIV_TABS.filter((code) => code === 'ALL' || visibleDivisions.includes(code))
+    : STUDENT_DIV_TABS;
 
   const allStudents = people.filter((p) => !PERSON_TYPES[p.personType].isStaff);
   const activeDiv = DIVISIONS[selectedDiv];
@@ -151,15 +162,17 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
           >
             <SlidersHorizontal size={20} weight="bold" />
           </button>
-          <button
-            type="button"
-            onClick={onOpenCreateStudent}
-            className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
-            title="Thêm thiếu nhi"
-            aria-label="Thêm thiếu nhi"
-          >
-            <Plus size={20} weight="bold" />
-          </button>
+          {canCreateStudent && (
+            <button
+              type="button"
+              onClick={onOpenCreateStudent}
+              className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
+              title="Thêm thiếu nhi"
+              aria-label="Thêm thiếu nhi"
+            >
+              <Plus size={20} weight="bold" />
+            </button>
+          )}
         </div>
       </header>
 
@@ -184,7 +197,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
       {/* Edge-to-Edge Division Folder Tabs */}
       <div className={`div-${selectedDiv} flex-1 flex flex-col`}>
         <div ref={divStripRef} className="flex items-end overflow-x-auto no-scrollbar pr-4">
-          {STUDENT_DIV_TABS.map((code, idx) => {
+          {divisionTabs.map((code, idx) => {
             const d = DIVISIONS[code];
             const active = selectedDiv === code;
             const cnt = code === 'ALL' ? allStudents.length : allStudents.filter((p) => p.division === code).length;
@@ -304,23 +317,33 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
             isEmpty ? (
               <div className="py-12 px-4 text-center space-y-3">
                 <div className="text-base font-semibold">Chưa có thiếu nhi nào</div>
-                <p className="text-sm p-muted clamp-2">Nạp dữ liệu mẫu để demo hoặc tải lên từ file / đường dẫn.</p>
-                <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1 max-w-xs mx-auto">
-                  <button
-                    type="button"
-                    onClick={onLoadDemo}
-                    className="btn-primary w-full py-2.5 px-4 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Sparkle size={16} weight="bold" /> Nạp dữ liệu mẫu
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onOpenImport}
-                    className="btn-secondary w-full py-2.5 px-4 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <UploadSimple size={16} /> Nhập file / Link
-                  </button>
-                </div>
+                <p className="text-sm p-muted clamp-2">
+                  {canLoadDemo || canBulkImport
+                    ? 'Nạp dữ liệu mẫu để demo hoặc tải lên từ file / đường dẫn.'
+                    : 'Chưa có thiếu nhi nào trong phạm vi lớp được phân công.'}
+                </p>
+                {(canLoadDemo || canBulkImport) && (
+                  <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1 max-w-xs mx-auto">
+                    {canLoadDemo && (
+                      <button
+                        type="button"
+                        onClick={onLoadDemo}
+                        className="btn-primary w-full py-2.5 px-4 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Sparkle size={16} weight="bold" /> Nạp dữ liệu mẫu
+                      </button>
+                    )}
+                    {canBulkImport && (
+                      <button
+                        type="button"
+                        onClick={onOpenImport}
+                        className="btn-secondary w-full py-2.5 px-4 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <UploadSimple size={16} /> Nhập file / Link
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             ) : (
               <div className="py-12 px-4 text-center space-y-2">

@@ -10,6 +10,7 @@ interface StaffPageProps {
   people: Person[];
   selectedTab: StaffTabKey;
   search: string;
+  canManageStaff?: boolean;
   onBack: () => void;
   onLongPressBack?: () => void;
   onSelectTab: (tab: StaffTabKey) => void;
@@ -24,6 +25,7 @@ export const StaffPage: React.FC<StaffPageProps> = ({
   people,
   selectedTab,
   search,
+  canManageStaff = true,
   onBack,
   onLongPressBack,
   onSelectTab,
@@ -79,15 +81,17 @@ export const StaffPage: React.FC<StaffPageProps> = ({
           <BackButton onBack={onBack} onLongPress={onLongPressBack} />
           <h1 className="text-lg font-bold tracking-tight clamp-1">Ban Giáo Lý</h1>
         </div>
-        <button
-          type="button"
-          onClick={onOpenCreatePerson}
-          className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer shrink-0"
-          title="Thêm thành viên Ban Giáo Lý"
-          aria-label="Thêm thành viên Ban Giáo Lý"
-        >
-          <Plus size={20} weight="bold" />
-        </button>
+        {canManageStaff && (
+          <button
+            type="button"
+            onClick={onOpenCreatePerson}
+            className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer shrink-0"
+            title="Thêm thành viên Ban Giáo Lý"
+            aria-label="Thêm thành viên Ban Giáo Lý"
+          >
+            <Plus size={20} weight="bold" />
+          </button>
+        )}
       </header>
 
       <div className="px-4 pt-4 pb-3">

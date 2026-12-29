@@ -1,17 +1,22 @@
 import { initializeApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
+  RecaptchaVerifier,
   getAuth,
+  signInWithPhoneNumber,
   signInWithPopup,
   signOut,
+  type ConfirmationResult,
   type User,
 } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { normalizePhoneE164 } from '../utils/permissions';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+auth.languageCode = 'vi';
 
 export enum OperationType {
   CREATE = 'create',
@@ -29,10 +34,11 @@ export interface FirestoreErrorInfo {
   authInfo: {
     userId?: string | null;
     email?: string | null;
+    phoneNumber?: string | null;
     emailVerified?: boolean | null;
     isAnonymous?: boolean | null;
     tenantId?: string | null;
-    providerInfo?: { providerId?: string | null; email?: string | null }[];
+    providerInfo?: { providerId?: string | null; email?: string | null; phoneNumber?: string | null }[];
   };
 }
 
@@ -49,6 +55,7 @@ export function handleFirestoreError(
     authInfo: {
       userId: u?.uid,
       email: u?.email,
+      phoneNumber: u?.phoneNumber,
       emailVerified: u?.emailVerified,
       isAnonymous: u?.isAnonymous,
       tenantId: u?.tenantId,
@@ -56,6 +63,7 @@ export function handleFirestoreError(
         u?.providerData?.map((p) => ({
           providerId: p.providerId,
           email: p.email,
+          phoneNumber: p.phoneNumber,
         })) || [],
     },
   };
@@ -120,7 +128,105 @@ export async function signInWithGoogle(): Promise<{
   }
 }
 
+let activeRecaptcha: RecaptchaVerifier | null = null;
+
+export function resetPhoneRecaptcha(): void {
+  if (activeRecaptcha) {
+    try {
+      activeRecaptcha.clear();
+    } catch {
+      // ignore cleanup error
+    }
+    activeRecaptcha = null;
+  }
+}
+
+export async function sendPhoneOtp(
+  rawPhone: string,
+  recaptchaContainerId: string,
+): Promise<{
+  confirmationResult: ConfirmationResult | null;
+  e164: string;
+  errorMessage?: string;
+}> {
+  const e164 = normalizePhoneE164(rawPhone);
+  if (!e164) {
+    return {
+      confirmationResult: null,
+      e164: '',
+      errorMessage: 'Số điện thoại không hợp lệ. Vui lòng nhập số Việt Nam (VD: 0901234567).',
+    };
+  }
+
+  try {
+    resetPhoneRecaptcha();
+    activeRecaptcha = new RecaptchaVerifier(auth, recaptchaContainerId, {
+      size: 'invisible',
+    });
+    const confirmationResult = await signInWithPhoneNumber(auth, e164, activeRecaptcha);
+    return { confirmationResult, e164 };
+  } catch (err: unknown) {
+    resetPhoneRecaptcha();
+    const code = typeof err === 'object' && err && 'code' in err ? String((err as { code: unknown }).code) : '';
+    if (code === 'auth/operation-not-allowed' || code === 'auth/billing-not-enabled') {
+      return {
+        confirmationResult: null,
+        e164,
+        errorMessage:
+          'Đăng nhập SMS OTP cần bật nhà cung cấp "Phone" (và gói Blaze cho SMS thật, hoặc thêm số thử nghiệm) trong Firebase Console. Bạn có thể đăng nhập bằng Google ngay lúc này.',
+      };
+    }
+    if (code === 'auth/too-many-requests') {
+      return {
+        confirmationResult: null,
+        e164,
+        errorMessage: 'Bạn đã yêu cầu quá nhiều mã OTP. Vui lòng chờ ít phút rồi thử lại.',
+      };
+    }
+    if (code === 'auth/invalid-phone-number') {
+      return {
+        confirmationResult: null,
+        e164,
+        errorMessage: 'Định dạng số điện thoại chưa đúng chuẩn (+84...).',
+      };
+    }
+    return {
+      confirmationResult: null,
+      e164,
+      errorMessage: err instanceof Error ? err.message : 'Không thể gửi mã OTP lúc này.',
+    };
+  }
+}
+
+export async function verifyPhoneOtp(
+  confirmationResult: ConfirmationResult,
+  otpCode: string,
+): Promise<{ user: User | null; errorMessage?: string }> {
+  const cleaned = otpCode.replace(/\D/g, '');
+  if (cleaned.length !== 6) {
+    return { user: null, errorMessage: 'Vui lòng nhập đủ 6 chữ số mã OTP.' };
+  }
+  try {
+    const cred = await confirmationResult.confirm(cleaned);
+    resetPhoneRecaptcha();
+    return { user: cred.user };
+  } catch (err: unknown) {
+    const code = typeof err === 'object' && err && 'code' in err ? String((err as { code: unknown }).code) : '';
+    if (code === 'auth/invalid-verification-code') {
+      return { user: null, errorMessage: 'Mã OTP không chính xác. Vui lòng kiểm tra lại tin nhắn.' };
+    }
+    if (code === 'auth/code-expired') {
+      return { user: null, errorMessage: 'Mã OTP đã hết hạn. Hãy bấm gửi lại mã mới.' };
+    }
+    return {
+      user: null,
+      errorMessage: err instanceof Error ? err.message : 'Không thể xác thực mã OTP.',
+    };
+  }
+}
+
 export async function signOutAccount(): Promise<void> {
+  resetPhoneRecaptcha();
   await signOut(auth);
 }
 

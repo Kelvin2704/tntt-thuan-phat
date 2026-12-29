@@ -13,6 +13,7 @@ interface ClassFormSheetProps {
   existing: ParishClass | null;
   classes: ParishClass[];
   people: Person[];
+  canDelete?: boolean;
   onSave: (
     cls: Omit<ParishClass, 'id'>,
     staffIds: string[],
@@ -27,6 +28,7 @@ export const ClassFormSheet: React.FC<ClassFormSheetProps> = ({
   existing,
   classes,
   people,
+  canDelete = true,
   onSave,
   onDelete,
 }) => {
@@ -251,7 +253,7 @@ export const ClassFormSheet: React.FC<ClassFormSheetProps> = ({
                 {existing ? 'Lưu thay đổi' : 'Tạo lớp'}
               </button>
             </div>
-            {existing && (
+            {existing && canDelete && (
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}

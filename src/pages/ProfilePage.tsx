@@ -78,6 +78,9 @@ interface ProfilePageProps {
   holidays: HolidayEvent[];
   holidayTypes: HolidayType[];
   attendance: AttendanceRecord[];
+  canEdit?: boolean;
+  canViewUnmaskedPhone?: boolean;
+  canExport?: boolean;
   onBack: () => void;
   onLongPressBack?: () => void;
   onSwitchPerson: (personId: string, keepTab: ProfileTabKey) => void;
@@ -110,6 +113,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   holidays,
   holidayTypes,
   attendance,
+  canEdit = true,
+  canViewUnmaskedPhone = true,
+  canExport = true,
   onBack,
   onLongPressBack,
   onSwitchPerson,
@@ -260,7 +266,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
   const renderPhoneChip = (rawPh: string, idx: number) => {
     const key = `${p.id}-${idx}`;
-    const shown = Boolean(revealed[key]);
+    const shown = canViewUnmaskedPhone && Boolean(revealed[key]);
     const ok = isValidPhone(rawPh);
     return (
       <div key={key} className="inline-flex items-center gap-1.5">
@@ -271,14 +277,16 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           {shown ? formatFullPhone(rawPh) : formatMaskedPhone(rawPh)}
         </span>
         {!ok && <span className="st-pill st-error">{rawPh.replace(/\D/g, '').length} số</span>}
-        <button
-          type="button"
-          onClick={() => setRevealed((prev) => ({ ...prev, [key]: !prev[key] }))}
-          className="btn-ghost w-7 h-7 inline-flex items-center justify-center p-muted cursor-pointer"
-          title={shown ? 'Ẩn số' : 'Hiện số đầy đủ'}
-        >
-          {shown ? <EyeSlash size={16} /> : <Eye size={16} />}
-        </button>
+        {canViewUnmaskedPhone && (
+          <button
+            type="button"
+            onClick={() => setRevealed((prev) => ({ ...prev, [key]: !prev[key] }))}
+            className="btn-ghost w-7 h-7 inline-flex items-center justify-center p-muted cursor-pointer"
+            title={shown ? 'Ẩn số' : 'Hiện số đầy đủ'}
+          >
+            {shown ? <EyeSlash size={16} /> : <Eye size={16} />}
+          </button>
+        )}
       </div>
     );
   };
@@ -303,10 +311,12 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         </div>
         {ok ? (
           <span className="font-mono text-xs tabular-nums shrink-0">{rec?.date}</span>
-        ) : (
+        ) : canEdit ? (
           <button type="button" onClick={onEdit} className="st-pill st-warning shrink-0 cursor-pointer">
             + Bổ sung
           </button>
+        ) : (
+          <span className="st-pill p-subtle p-muted shrink-0">Chưa có</span>
         )}
       </div>
     );
@@ -392,24 +402,28 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           >
             <DotsThree size={22} weight="bold" />
           </button>
-          <button
-            type="button"
-            onClick={onOpenQr}
-            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
-            title="Xem & Tải thẻ QR"
-            aria-label="Xem thẻ QR"
-          >
-            <QrCode size={20} />
-          </button>
-          <button
-            type="button"
-            onClick={onEdit}
-            className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
-            title="Chỉnh sửa hồ sơ"
-            aria-label="Chỉnh sửa hồ sơ"
-          >
-            <PencilSimple size={20} weight="bold" />
-          </button>
+          {canExport && (
+            <button
+              type="button"
+              onClick={onOpenQr}
+              className={`${!canEdit ? 'header-btn-primary' : 'btn-ghost'} w-9 h-9 flex items-center justify-center cursor-pointer`}
+              title="Xem & Tải thẻ QR"
+              aria-label="Xem thẻ QR"
+            >
+              <QrCode size={20} weight={!canEdit ? 'bold' : 'regular'} />
+            </button>
+          )}
+          {canEdit && (
+            <button
+              type="button"
+              onClick={onEdit}
+              className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
+              title="Chỉnh sửa hồ sơ"
+              aria-label="Chỉnh sửa hồ sơ"
+            >
+              <PencilSimple size={20} weight="bold" />
+            </button>
+          )}
         </div>
       </header>
 

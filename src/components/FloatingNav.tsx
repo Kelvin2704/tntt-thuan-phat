@@ -11,6 +11,7 @@ import type { AppTab } from '../types/parish';
 interface FloatingNavProps {
   visible: boolean;
   activeTab: AppTab;
+  showQrFab?: boolean;
   onSelectTab: (tab: AppTab) => void;
   onQuickQrScan: () => void;
 }
@@ -25,6 +26,7 @@ const MAIN_ITEMS: Array<{ id: AppTab; label: string; Icon: typeof House }> = [
 export const FloatingNav: React.FC<FloatingNavProps> = ({
   visible,
   activeTab,
+  showQrFab = true,
   onSelectTab,
   onQuickQrScan,
 }) => {
@@ -77,16 +79,18 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
         </nav>
 
         {/* Detached circular QR Scan FAB matching dock height (56px) */}
-        <button
-          type="button"
-          onClick={onQuickQrScan}
-          className="fab-btn rounded-full flex items-center justify-center shrink-0 cursor-pointer"
-          style={{ width: 56, height: 56 }}
-          title="Quét mã QR điểm danh & tra cứu"
-          aria-label="Quét mã QR"
-        >
-          <QrCode size={25} weight="bold" />
-        </button>
+        {showQrFab && (
+          <button
+            type="button"
+            onClick={onQuickQrScan}
+            className="fab-btn rounded-full flex items-center justify-center shrink-0 cursor-pointer"
+            style={{ width: 56, height: 56 }}
+            title="Quét mã QR điểm danh & tra cứu"
+            aria-label="Quét mã QR"
+          >
+            <QrCode size={25} weight="bold" />
+          </button>
+        )}
       </div>
     </div>
   );

@@ -57,6 +57,10 @@ interface ClassDetailPageProps {
   holidayTypes: HolidayType[];
   attendance: AttendanceRecord[];
   search: string;
+  canAddStudent?: boolean;
+  canManageSchedules?: boolean;
+  canTakeAttendance?: boolean;
+  canExport?: boolean;
   onSearchChange: (val: string) => void;
   onBack: () => void;
   onLongPressBack?: () => void;
@@ -84,6 +88,10 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
   holidayTypes,
   attendance,
   search,
+  canAddStudent = true,
+  canManageSchedules = true,
+  canTakeAttendance = true,
+  canExport = true,
   onSearchChange,
   onBack,
   onLongPressBack,
@@ -241,24 +249,28 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
           >
             <DotsThree size={22} weight="bold" />
           </button>
-          <button
-            type="button"
-            onClick={onExportClass}
-            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
-            title="Tải thẻ QR / Danh sách lớp"
-            aria-label="Tải xuống"
-          >
-            <DownloadSimple size={20} />
-          </button>
-          <button
-            type="button"
-            onClick={activeTab === 'attendance' ? onAddSession : onAddStudent}
-            className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
-            title={activeTab === 'attendance' ? 'Thêm buổi học / điểm danh' : 'Thêm thiếu nhi vào lớp'}
-            aria-label={activeTab === 'attendance' ? 'Thêm buổi học' : 'Thêm thiếu nhi'}
-          >
-            <Plus size={20} weight="bold" />
-          </button>
+          {canExport && (
+            <button
+              type="button"
+              onClick={onExportClass}
+              className={`${!(activeTab === 'attendance' ? canManageSchedules : canAddStudent) ? 'header-btn-primary' : 'btn-ghost'} w-9 h-9 flex items-center justify-center cursor-pointer`}
+              title="Tải thẻ QR / Danh sách lớp"
+              aria-label="Tải xuống"
+            >
+              <DownloadSimple size={20} />
+            </button>
+          )}
+          {(activeTab === 'attendance' ? canManageSchedules : canAddStudent) && (
+            <button
+              type="button"
+              onClick={activeTab === 'attendance' ? onAddSession : onAddStudent}
+              className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
+              title={activeTab === 'attendance' ? 'Thêm buổi học / điểm danh' : 'Thêm thiếu nhi vào lớp'}
+              aria-label={activeTab === 'attendance' ? 'Thêm buổi học' : 'Thêm thiếu nhi'}
+            >
+              <Plus size={20} weight="bold" />
+            </button>
+          )}
         </div>
       </header>
 
@@ -589,7 +601,7 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0">
-                        {!isWaived && !isFuture && (
+                        {canTakeAttendance && !isWaived && !isFuture && (
                           <button
                             type="button"
                             onClick={(e) => {

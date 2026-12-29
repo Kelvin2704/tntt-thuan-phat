@@ -4,9 +4,13 @@ import type {
   HolidayEvent,
   HolidayType,
   ParishClass,
+  ParishInvite,
+  ParishMember,
+  ParishTenant,
   Person,
   UserAccountProfile,
 } from '../types/parish';
+import { createDefaultParishTenant, DEFAULT_PARISH_ID } from './permissions';
 
 const STORAGE_PEOPLE_KEY = 'tntt_tp_people_v1';
 const STORAGE_CLASSES_KEY = 'tntt_tp_classes_v1';
@@ -16,6 +20,10 @@ const STORAGE_HOLIDAYS_KEY = 'tntt_tp_holidays_v1';
 const STORAGE_ATTENDANCE_KEY = 'tntt_tp_attendance_v1';
 const STORAGE_ACCOUNT_KEY = 'tntt_tp_account_local_v1';
 const STORAGE_THEME_KEY = 'tntt_tp_theme_v1';
+const STORAGE_PARISHES_KEY = 'tntt_tp_parishes_v1';
+const STORAGE_ACTIVE_PARISH_KEY = 'tntt_tp_active_parish_v1';
+const STORAGE_MEMBERS_KEY = 'tntt_tp_members_v1';
+const STORAGE_INVITES_KEY = 'tntt_tp_invites_v1';
 
 function readJsonArray<T>(key: string): T[] {
   try {
@@ -91,6 +99,43 @@ export function loadStoredLocalAccount(): Partial<UserAccountProfile> {
 }
 export function saveStoredLocalAccount(acc: Partial<UserAccountProfile>): void {
   writeJson(STORAGE_ACCOUNT_KEY, acc);
+}
+
+export function loadStoredParishes(): ParishTenant[] {
+  const list = readJsonArray<ParishTenant>(STORAGE_PARISHES_KEY);
+  return list.length > 0 ? list : [createDefaultParishTenant()];
+}
+export function saveStoredParishes(parishes: ParishTenant[]): void {
+  writeJson(STORAGE_PARISHES_KEY, parishes);
+}
+
+export function loadStoredActiveParishId(): string {
+  try {
+    return localStorage.getItem(STORAGE_ACTIVE_PARISH_KEY) || DEFAULT_PARISH_ID;
+  } catch {
+    return DEFAULT_PARISH_ID;
+  }
+}
+export function saveStoredActiveParishId(parishId: string): void {
+  try {
+    localStorage.setItem(STORAGE_ACTIVE_PARISH_KEY, parishId);
+  } catch {
+    // ignore
+  }
+}
+
+export function loadStoredMembers(): ParishMember[] {
+  return readJsonArray<ParishMember>(STORAGE_MEMBERS_KEY);
+}
+export function saveStoredMembers(members: ParishMember[]): void {
+  writeJson(STORAGE_MEMBERS_KEY, members);
+}
+
+export function loadStoredInvites(): ParishInvite[] {
+  return readJsonArray<ParishInvite>(STORAGE_INVITES_KEY);
+}
+export function saveStoredInvites(invites: ParishInvite[]): void {
+  writeJson(STORAGE_INVITES_KEY, invites);
 }
 
 export function loadStoredDarkTheme(): boolean {

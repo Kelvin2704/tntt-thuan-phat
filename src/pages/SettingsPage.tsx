@@ -27,6 +27,10 @@ interface SettingsPageProps {
   userAccount: UserAccountProfile | null;
   cloudSyncing: boolean;
   lastSyncedLabel: string | null;
+  canManageSystemData?: boolean;
+  canManageHolidays?: boolean;
+  canPushCloud?: boolean;
+  parishName?: string;
   onBack: () => void;
   onLongPressBack?: () => void;
   onToggleTheme: () => void;
@@ -50,6 +54,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   userAccount,
   cloudSyncing,
   lastSyncedLabel,
+  canManageSystemData = true,
+  canManageHolidays = true,
+  canPushCloud = true,
+  parishName = 'Đoàn TNTT Thuận Phát',
   onBack,
   onLongPressBack,
   onToggleTheme,
@@ -92,22 +100,24 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <div className="flex items-center gap-2.5 text-sm">
                 <CloudCheck size={20} style={{ color: 'var(--p-success)' }} className="shrink-0" />
                 <div className="min-w-0 flex-1">
-                  <div className="font-semibold clamp-1">{userAccount.email}</div>
+                  <div className="font-semibold clamp-1">{userAccount.email || userAccount.phone}</div>
                   <div className="text-xs p-muted clamp-1">
-                    Firestore (asia-east1) {lastSyncedLabel ? `· ${lastSyncedLabel}` : '· Tự động đồng bộ'}
+                    {parishName} {lastSyncedLabel ? `· ${lastSyncedLabel}` : '· Tự động đồng bộ'}
                   </div>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={cloudSyncing}
-                  onClick={onPushCloud}
-                  className="btn-secondary py-2.5 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <CloudArrowUp size={16} />
-                  <span className="clamp-1">{cloudSyncing ? 'Đang lưu...' : 'Đẩy lên Cloud'}</span>
-                </button>
+              <div className={`grid ${canPushCloud ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
+                {canPushCloud && (
+                  <button
+                    type="button"
+                    disabled={cloudSyncing}
+                    onClick={onPushCloud}
+                    className="btn-secondary py-2.5 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <CloudArrowUp size={16} />
+                    <span className="clamp-1">{cloudSyncing ? 'Đang lưu...' : 'Đẩy lên Cloud'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={cloudSyncing}
@@ -115,7 +125,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   className="btn-secondary py-2.5 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <CloudArrowDown size={16} />
-                  <span className="clamp-1">Tải từ Cloud</span>
+                  <span className="clamp-1">Tải mới từ Cloud</span>
                 </button>
               </div>
             </div>
@@ -136,7 +146,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           )}
         </section>
 
-        {/* Section 2: Data Configuration (Demo Seed & Clear All moved here!) */}
+        {/* Section 2: Data Configuration */}
         <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold uppercase tracking-wider p-muted">Cấu hình dữ liệu</h2>
@@ -163,43 +173,47 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <span>Ngày nghỉ: {holidayCount} mục</span>
           </div>
 
-          <div className="space-y-2 pt-1">
-            <button
-              type="button"
-              onClick={onLoadDemo}
-              className="btn-primary w-full py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Sparkle size={16} weight="bold" />
-              <span>Nạp dữ liệu mẫu (23 lớp &amp; Lịch học)</span>
-            </button>
-            <button
-              type="button"
-              onClick={onClearAll}
-              className="btn-destructive-ghost w-full py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              style={{ background: 'rgba(220,38,38,0.08)', color: '#DC2626' }}
-            >
-              <Trash size={16} />
-              <span>Xóa sạch toàn bộ dữ liệu</span>
-            </button>
-          </div>
+          {canManageSystemData && (
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={onLoadDemo}
+                className="btn-primary w-full py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Sparkle size={16} weight="bold" />
+                <span>Nạp dữ liệu mẫu (23 lớp &amp; Lịch học)</span>
+              </button>
+              <button
+                type="button"
+                onClick={onClearAll}
+                className="btn-destructive-ghost w-full py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                style={{ background: 'rgba(220,38,38,0.08)', color: '#DC2626' }}
+              >
+                <Trash size={16} />
+                <span>Xóa sạch toàn bộ dữ liệu</span>
+              </button>
+            </div>
+          )}
         </section>
 
         {/* Section 3: App Preferences & Holiday Config */}
         <section className="p-surface rounded-[22px] p-4 p-shadow p-divider">
-          <button
-            type="button"
-            onClick={onOpenHolidays}
-            className="w-full py-3 flex items-center justify-between gap-3 text-left cursor-pointer"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <CalendarSlash size={20} style={{ color: 'var(--p-brand-text)' }} className="shrink-0" />
-              <div className="min-w-0">
-                <div className="text-[15px] font-semibold clamp-1">Loại ngày nghỉ &amp; Lịch nghỉ</div>
-                <div className="text-xs p-muted clamp-1">Tự động miễn điểm danh vào ngày nghỉ</div>
+          {canManageHolidays && (
+            <button
+              type="button"
+              onClick={onOpenHolidays}
+              className="w-full py-3 flex items-center justify-between gap-3 text-left cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <CalendarSlash size={20} style={{ color: 'var(--p-brand-text)' }} className="shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-[15px] font-semibold clamp-1">Loại ngày nghỉ &amp; Lịch nghỉ</div>
+                  <div className="text-xs p-muted clamp-1">Tự động miễn điểm danh vào ngày nghỉ</div>
+                </div>
               </div>
-            </div>
-            <CaretRight size={16} className="p-muted shrink-0" />
-          </button>
+              <CaretRight size={16} className="p-muted shrink-0" />
+            </button>
+          )}
 
           <button
             type="button"

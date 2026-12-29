@@ -35,7 +35,94 @@ export type SubView =
   | { type: 'settings'; scrollY?: number }
   | { type: 'guide'; scrollY?: number }
   | { type: 'accountProfile'; scrollY?: number }
-  | { type: 'accountClasses'; scrollY?: number };
+  | { type: 'accountClasses'; scrollY?: number }
+  | { type: 'accessControl'; scrollY?: number };
+
+export type ParishRole =
+  | 'SUPER_ADMIN'
+  | 'ADMIN'
+  | 'SUPERVISOR'
+  | 'DIVISION_LEAD'
+  | 'CATECHIST';
+
+export type EditableParishRole = Exclude<ParishRole, 'SUPER_ADMIN'>;
+
+export type AccessScopeType = 'ALL' | 'DIVISIONS' | 'CLASSES';
+
+export type MemberStatus = 'ACTIVE' | 'PENDING' | 'SUSPENDED';
+
+export type PermissionKey =
+  | 'viewClasses'
+  | 'createEditClass'
+  | 'deleteClass'
+  | 'bulkImport'
+  | 'viewStudents'
+  | 'createEditStudent'
+  | 'deleteStudent'
+  | 'viewUnmaskedPhone'
+  | 'yearEndPromotion'
+  | 'takeAttendance'
+  | 'manageSchedules'
+  | 'manageHolidays'
+  | 'exportDataAndQr'
+  | 'viewStaff'
+  | 'manageStaff'
+  | 'manageMembers'
+  | 'managePermissionMatrix'
+  | 'manageSystemData';
+
+export type RolePermissionMatrix = Record<EditableParishRole, Record<PermissionKey, boolean>>;
+
+export interface ParishTenant {
+  id: string;
+  name: string;
+  diocese: string;
+  code: string;
+  roleMatrix: RolePermissionMatrix;
+  createdByUid?: string;
+}
+
+export interface ParishMember {
+  id: string; // `${parishId}__${uid}`
+  parishId: string;
+  uid: string;
+  email: string;
+  phone: string;
+  displayName: string;
+  saintName: string;
+  photoURL: string;
+  role: ParishRole;
+  status: MemberStatus;
+  scopeType: AccessScopeType;
+  divisionIds: StudentDivisionCode[];
+  classIds: string[];
+  linkedStaffId: string;
+  requestNote?: string;
+  updatedAt?: string;
+}
+
+export interface ParishInvite {
+  id: string; // `${parishId}__${normalizedTarget}`
+  parishId: string;
+  email: string;
+  phone: string;
+  displayName: string;
+  role: EditableParishRole;
+  scopeType: AccessScopeType;
+  divisionIds: StudentDivisionCode[];
+  classIds: string[];
+  linkedStaffId: string;
+  createdByUid?: string;
+  note?: string;
+}
+
+export interface RolePreviewConfig {
+  enabled: boolean;
+  role: EditableParishRole;
+  scopeType: AccessScopeType;
+  divisionIds: StudentDivisionCode[];
+  classIds: string[];
+}
 
 export type StudentSort = 'NAME_ASC' | 'COMPLETENESS_ASC';
 
@@ -198,6 +285,7 @@ export interface UserAccountProfile {
   activeFrom?: string;
   linkedStaffId: string;
   assignedClassIds: string[];
+  activeParishId?: string;
 }
 
 export interface ProfileCheck {
