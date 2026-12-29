@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CaretLeft, X } from '@phosphor-icons/react';
+import { lockBodyScroll, unlockBodyScroll } from '../utils/scrollLock';
 
 interface BottomSheetProps {
   open: boolean;
@@ -28,16 +29,17 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   zIndex = 50,
 }) => {
   const sheetId = useId();
+  const overlayRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const [scrollable, setScrollable] = useState(false);
 
-  // Ref-counted body scroll lock & topmost-only Escape key close
+  // Ref-counted iOS-safe body scroll lock & topmost-only Escape key close
   useEffect(() => {
     if (!open) return;
     openSheetStack.push(sheetId);
-    document.body.style.overflow = 'hidden';
+    lockBodyScroll(sheetId);
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && openSheetStack[openSheetStack.length - 1] === sheetId) {
@@ -49,12 +51,65 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     return () => {
       const idx = openSheetStack.lastIndexOf(sheetId);
       if (idx >= 0) openSheetStack.splice(idx, 1);
-      if (openSheetStack.length === 0) {
-        document.body.style.overflow = '';
-      }
+      unlockBodyScroll(sheetId);
       window.removeEventListener('keydown', onKey);
     };
   }, [open, sheetId]);
+
+  // Block iOS Safari touch-drag overscroll / scroll-bleed onto the underlying page
+  useEffect(() => {
+    if (!open) return;
+    const overlay = overlayRef.current;
+    if (!overlay) return;
+
+    let lastY = 0;
+
+    const onTouchStart = (e: TouchEvent) => {
+      lastY = e.touches[0]?.clientY ?? 0;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length > 1) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'TEXTAREA' ||
+          (target.tagName === 'INPUT' && (target as HTMLInputElement).type === 'range'))
+      ) {
+        return;
+      }
+
+      const scrollEl = scrollRef.current;
+      const insideScroll = Boolean(scrollEl && target && scrollEl.contains(target));
+      if (!insideScroll || !scrollEl) {
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
+
+      const canScroll = scrollEl.scrollHeight > scrollEl.clientHeight + 1;
+      if (!canScroll) {
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
+
+      const currentY = e.touches[0]?.clientY ?? lastY;
+      const deltaY = currentY - lastY;
+      lastY = currentY;
+
+      const atTop = scrollEl.scrollTop <= 0;
+      const atBottom = scrollEl.scrollTop + scrollEl.clientHeight >= scrollEl.scrollHeight - 1;
+      if ((atTop && deltaY > 0) || (atBottom && deltaY < 0)) {
+        if (e.cancelable) e.preventDefault();
+      }
+    };
+
+    overlay.addEventListener('touchstart', onTouchStart, { passive: true });
+    overlay.addEventListener('touchmove', onTouchMove, { passive: false });
+    return () => {
+      overlay.removeEventListener('touchstart', onTouchStart);
+      overlay.removeEventListener('touchmove', onTouchMove);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -76,6 +131,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
   const sheetNode = (
     <div
+      ref={overlayRef}
       className="bs-overlay bg-black/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4"
       style={{ zIndex }}
       onClick={(e) => {

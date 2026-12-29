@@ -2710,11 +2710,20 @@ export function App() {
 
   const renderMainTabPage = () => {
     if (activeTab === 'home') {
+      const myAssignedClasses =
+        access.scopeType === 'CLASSES'
+          ? scopedClasses
+          : scopedClasses.filter(
+              (c) =>
+                assignedClassIds.includes(c.id) ||
+                Boolean(currentUserStaff && (currentUserStaff.assignedClasses || []).includes(c.id)),
+            );
       return (
         <HomePage
           classes={scopedClasses}
           people={scopedPeople}
-          assignedClassCount={assignedClassIds.filter((id) => scopedClasses.some((c) => c.id === id)).length}
+          assignedClasses={myAssignedClasses}
+          assignedClassCount={myAssignedClasses.length}
           parishName={activeParish.name}
           parishDiocese={activeParish.diocese}
           access={access}
@@ -2733,6 +2742,7 @@ export function App() {
             setClassesDiv(div);
             selectMainTab('classes');
           }}
+          onOpenClassDetail={openClassDetail}
           onGoStudents={openStudents}
           onGoStaff={openStaff}
           onOpenHolidays={openHolidays}

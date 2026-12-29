@@ -39,6 +39,7 @@ import type {
   Person,
 } from '../../types/parish';
 import { getFullName, getInitials, normalizeVi } from '../../utils/formatters';
+import { lockBodyScroll, unlockBodyScroll } from '../../utils/scrollLock';
 
 export interface QrScanOptionsPayload {
   status: 'PRESENT' | 'EXCUSED';
@@ -220,11 +221,18 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
 
   const todayIso = toIsoDate(new Date());
 
-  // Lock body scroll & Escape key handling while full-screen scanner is open
+  // Lock body scroll cleanly while full-screen scanner is open
   useEffect(() => {
     if (!open) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    lockBodyScroll('qr-scanner-sheet');
+    return () => {
+      unlockBodyScroll('qr-scanner-sheet');
+    };
+  }, [open]);
+
+  // Escape key handling while full-screen scanner is open
+  useEffect(() => {
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (drawer) setDrawer(null);
@@ -233,7 +241,6 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKey);
     };
   }, [open, drawer, onClose]);

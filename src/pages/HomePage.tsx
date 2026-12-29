@@ -20,6 +20,7 @@ import type { EffectiveAccess } from '../utils/permissions';
 interface HomePageProps {
   classes: ParishClass[];
   people: Person[];
+  assignedClasses?: ParishClass[];
   assignedClassCount: number;
   parishName?: string;
   parishDiocese?: string;
@@ -29,6 +30,7 @@ interface HomePageProps {
   onOpenCreateClass: () => void;
   onOpenCreatePerson: () => void;
   onGoClasses: (div: DivisionCode) => void;
+  onOpenClassDetail: (classId: string) => void;
   onGoStudents: () => void;
   onGoStaff: () => void;
   onOpenHolidays: () => void;
@@ -41,6 +43,7 @@ interface HomePageProps {
 export const HomePage: React.FC<HomePageProps> = ({
   classes,
   people,
+  assignedClasses = [],
   assignedClassCount,
   parishName = 'Đoàn TNTT Thuận Phát',
   parishDiocese = 'Liên Đoàn Anrê Phú Yên · TGP Sài Gòn',
@@ -50,6 +53,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   onOpenCreateClass,
   onOpenCreatePerson,
   onGoClasses,
+  onOpenClassDetail,
   onGoStudents,
   onGoStaff,
   onOpenHolidays,
@@ -65,6 +69,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const can = (k: Parameters<EffectiveAccess['can']>[0]) => (access ? access.can(k) : true);
   const visibleDivCodes = access ? access.getVisibleDivisions(classes) : STUDENT_DIV_CODES;
+  const myCount = assignedClasses.length || assignedClassCount;
 
   const quickItems = [
     {
@@ -114,12 +119,18 @@ export const HomePage: React.FC<HomePageProps> = ({
     },
     {
       id: 'my-classes',
-      label: assignedClassCount > 0 ? `Lớp (${assignedClassCount})` : 'Lớp của tôi',
+      label: myCount > 0 ? `Lớp (${myCount})` : 'Lớp của tôi',
       icon: BookmarkSimple,
       bg: 'rgba(217, 119, 6, 0.14)',
       fg: '#D97706',
       show: true,
-      onClick: onOpenMyClasses,
+      onClick: () => {
+        if (assignedClasses.length === 1) {
+          onOpenClassDetail(assignedClasses[0].id);
+        } else {
+          onOpenMyClasses();
+        }
+      },
     },
     {
       id: 'year-end',
@@ -317,6 +328,53 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       {/* Borderless Quick Access Icon Grid */}
       {renderQuickAccessSection()}
+
+      {/* Direct Assigned Classes — 1-tap straight into ClassDetailPage */}
+      {assignedClasses.length > 0 && (
+        <section className="p-surface rounded-[22px] p-4 p-shadow space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold clamp-1">Lớp tôi phụ trách</h2>
+            <button
+              type="button"
+              onClick={onOpenMyClasses}
+              className="btn-ghost px-2.5 py-1 text-xs font-semibold cursor-pointer shrink-0"
+              style={{ color: 'var(--p-brand-text)' }}
+            >
+              {can('createEditClass') ? 'Quản lý' : 'Xem tất cả'}
+            </button>
+          </div>
+          <div className="p-divider">
+            {assignedClasses.map((cls) => {
+              const d = DIVISIONS[cls.division];
+              const clsStudents = students.filter((s) => s.classId === cls.id).length;
+              return (
+                <button
+                  key={cls.id}
+                  type="button"
+                  onClick={() => onOpenClassDetail(cls.id)}
+                  className={`div-${cls.division} list-row w-full py-3 flex items-center justify-between gap-3 text-left cursor-pointer`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-full d-avatar flex items-center justify-center font-bold text-xs shrink-0">
+                      {cls.short}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[15px] font-semibold clamp-1">{cls.name}</div>
+                      <div className="text-xs p-muted clamp-1">{d.shortName}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="d-pill px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums">
+                      {clsStudents} em
+                    </span>
+                    <CaretRight size={16} className="p-muted" />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Scoped TNTT Divisions */}
       {visibleDivCodes.length > 0 && (
