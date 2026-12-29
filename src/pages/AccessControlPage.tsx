@@ -4,11 +4,14 @@ import {
   Buildings,
   CaretRight,
   Check,
+  CheckCircle,
   EnvelopeSimple,
   Key,
   MagnifyingGlass,
+  PaperPlaneTilt,
   Phone,
   Plus,
+  ShareNetwork,
   ShieldCheck,
   SlidersHorizontal,
   Table,
@@ -66,7 +69,9 @@ interface AccessControlPageProps {
   onLongPressBack?: () => void;
   onSaveMember: (member: ParishMember) => Promise<void>;
   onDeleteMember: (memberId: string) => Promise<void>;
-  onSaveInvite: (invite: ParishInvite) => Promise<void>;
+  onSaveInvite: (invite: ParishInvite, autoSendEmail?: boolean) => Promise<void>;
+  onSendInviteEmail: (invite: ParishInvite) => Promise<void>;
+  onShareInvite: (invite: ParishInvite) => void;
   onDeleteInvite: (inviteId: string) => Promise<void>;
   onSaveRoleMatrix: (matrix: RolePermissionMatrix) => Promise<void>;
   onSwitchParish: (parishId: string) => void;
@@ -97,6 +102,8 @@ export const AccessControlPage: React.FC<AccessControlPageProps> = ({
   onSaveMember,
   onDeleteMember,
   onSaveInvite,
+  onSendInviteEmail,
+  onShareInvite,
   onDeleteInvite,
   onSaveRoleMatrix,
   onSwitchParish,
@@ -127,6 +134,9 @@ export const AccessControlPage: React.FC<AccessControlPageProps> = ({
   const [invClasses, setInvClasses] = useState<string[]>([]);
   const [invLinkedStaff, setInvLinkedStaff] = useState('');
   const [invNote, setInvNote] = useState('');
+  const [invAutoSendEmail, setInvAutoSendEmail] = useState(true);
+  const [invSubmitting, setInvSubmitting] = useState(false);
+  const [sendingInviteId, setSendingInviteId] = useState<string | null>(null);
   const [invError, setInvError] = useState('');
 
   // Permission Matrix editor state
@@ -289,6 +299,7 @@ export const AccessControlPage: React.FC<AccessControlPageProps> = ({
     setInvClasses([]);
     setInvLinkedStaff('');
     setInvNote('');
+    setInvAutoSendEmail(true);
     setInvError('');
     setInviteSheetOpen(true);
   };
@@ -323,8 +334,23 @@ export const AccessControlPage: React.FC<AccessControlPageProps> = ({
       createdByUid: currentUid,
       note: invNote.trim(),
     };
-    await onSaveInvite(invite);
-    setInviteSheetOpen(false);
+    setInvSubmitting(true);
+    try {
+      await onSaveInvite(invite, inviteChannel === 'email' && invAutoSendEmail);
+      setInviteSheetOpen(false);
+    } finally {
+      setInvSubmitting(false);
+    }
+  };
+
+  const handleTriggerResendEmail = async (invite: ParishInvite) => {
+    if (sendingInviteId) return;
+    setSendingInviteId(invite.id);
+    try {
+      await onSendInviteEmail(invite);
+    } finally {
+      setSendingInviteId(null);
+    }
   };
 
   const toggleMatrixPerm = (role: EditableParishRole, key: PermissionKey) => {
@@ -600,40 +626,80 @@ export const AccessControlPage: React.FC<AccessControlPageProps> = ({
                 ) : (
                   invites.map((inv) => {
                     const meta = ROLE_META[inv.role];
+                    const isSending = sendingInviteId === inv.id;
+                    const sentTimeLabel = inv.emailSentAt
+                      ? new Date(inv.emailSentAt).toLocaleTimeString('vi-VN', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })
+                      : '';
                     return (
-                      <div
-                        key={inv.id}
-                        className="px-4 py-3 flex items-center justify-between gap-3"
-                      >
-                        <div className="min-w-0 flex-1 space-y-0.5">
-                          <div className="flex items-center gap-1.5 text-[15px] font-semibold">
-                            {inv.email ? (
-                              <EnvelopeSimple size={15} className="p-muted shrink-0" />
-                            ) : (
-                              <Phone size={15} className="p-muted shrink-0" />
-                            )}
-                            <span className="clamp-1">
-                              {inv.displayName || inv.email || formatPhoneLocal(inv.phone)}
-                            </span>
+                      <div key={inv.id} className="px-4 py-3 space-y-2.5">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="flex items-center gap-1.5 text-[15px] font-semibold">
+                              {inv.email ? (
+                                <EnvelopeSimple size={15} className="p-muted shrink-0" />
+                              ) : (
+                                <Phone size={15} className="p-muted shrink-0" />
+                              )}
+                              <span className="clamp-1">
+                                {inv.displayName || inv.email || formatPhoneLocal(inv.phone)}
+                              </span>
+                            </div>
+                            <div className="text-xs p-muted font-mono clamp-1">
+                              {inv.email || formatPhoneLocal(inv.phone)}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                              <span className={`st-pill ${meta.pillClass}`}>{meta.shortLabel}</span>
+                              {inv.email && inv.emailSentAt && (
+                                <span className="st-pill st-success inline-flex items-center gap-1">
+                                  <CheckCircle size={11} weight="bold" /> Đã gửi · {sentTimeLabel}
+                                </span>
+                              )}
+                              <span className="text-xs p-muted clamp-1">
+                                {describeScope(inv.scopeType, inv.divisionIds, inv.classIds)}
+                              </span>
+                            </div>
                           </div>
-                          <div className="text-xs p-muted font-mono clamp-1">
-                            {inv.email || formatPhoneLocal(inv.phone)}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                            <span className={`st-pill ${meta.pillClass}`}>{meta.shortLabel}</span>
-                            <span className="text-xs p-muted clamp-1">
-                              {describeScope(inv.scopeType, inv.divisionIds, inv.classIds)}
-                            </span>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteInvite(inv.id)}
+                            className="btn-destructive-ghost w-9 h-9 flex items-center justify-center shrink-0 cursor-pointer"
+                            aria-label="Xóa lời mời"
+                          >
+                            <Trash size={17} />
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteInvite(inv.id)}
-                          className="btn-destructive-ghost w-9 h-9 flex items-center justify-center shrink-0 cursor-pointer"
-                          aria-label="Xóa lời mời"
-                        >
-                          <Trash size={17} />
-                        </button>
+
+                        <div className="flex items-center gap-2">
+                          {inv.email && (
+                            <button
+                              type="button"
+                              disabled={isSending}
+                              onClick={() => handleTriggerResendEmail(inv)}
+                              className="btn-secondary flex-1 py-1.5 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                              <PaperPlaneTilt size={14} weight="bold" />
+                              <span>
+                                {isSending
+                                  ? 'Đang gửi mail...'
+                                  : inv.emailSentAt
+                                    ? 'Gửi lại mail'
+                                    : 'Gửi email mời'}
+                              </span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onShareInvite(inv)}
+                            className="btn-ghost flex-1 py-1.5 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                            style={{ border: '1px solid var(--p-divider)' }}
+                          >
+                            <ShareNetwork size={14} weight="bold" />
+                            <span>Chia sẻ / Zalo</span>
+                          </button>
+                        </div>
                       </div>
                     );
                   })
@@ -1086,13 +1152,14 @@ export const AccessControlPage: React.FC<AccessControlPageProps> = ({
       {/* INVITE BY EMAIL OR PHONE SHEET */}
       <BottomSheet
         open={inviteSheetOpen}
-        onClose={() => setInviteSheetOpen(false)}
+        onClose={() => !invSubmitting && setInviteSheetOpen(false)}
         title="Mời thành viên mới"
         subtitle={`Phân quyền sẵn cho ${activeParish.name}`}
         footer={
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
+              disabled={invSubmitting}
               onClick={() => setInviteSheetOpen(false)}
               className="btn-ghost w-full py-3 text-[15px] font-semibold cursor-pointer"
             >
@@ -1101,9 +1168,19 @@ export const AccessControlPage: React.FC<AccessControlPageProps> = ({
             <button
               type="submit"
               form="invite-member-form"
-              className="btn-primary w-full py-3 text-[15px] font-semibold cursor-pointer"
+              disabled={invSubmitting}
+              className="btn-primary w-full py-3 text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              Lưu lời mời
+              {inviteChannel === 'email' && invAutoSendEmail && (
+                <PaperPlaneTilt size={16} weight="bold" />
+              )}
+              <span>
+                {invSubmitting
+                  ? 'Đang xử lý...'
+                  : inviteChannel === 'email' && invAutoSendEmail
+                    ? 'Lưu & Gửi mail'
+                    : 'Lưu lời mời'}
+              </span>
             </button>
           </div>
         }
@@ -1260,6 +1337,40 @@ export const AccessControlPage: React.FC<AccessControlPageProps> = ({
                 placeholder="Chọn hồ sơ tương ứng..."
               />
             </div>
+          )}
+
+          <div>
+            <label className="block p-muted mb-1">Lời nhắn đính kèm (tùy chọn)</label>
+            <input
+              value={invNote}
+              onChange={(e) => setInvNote(e.target.value)}
+              placeholder="VD: Mời anh/chị vào điểm danh lớp Chúa Nhật này..."
+              className="p-input"
+            />
+          </div>
+
+          {inviteChannel === 'email' && (
+            <button
+              type="button"
+              onClick={() => setInvAutoSendEmail((v) => !v)}
+              className="w-full p-3 rounded-2xl p-subtle flex items-center justify-between gap-3 text-left cursor-pointer"
+            >
+              <div className="min-w-0">
+                <div className="text-sm font-semibold">Tự động gửi email mời kèm link truy cập</div>
+                <div className="text-xs p-muted mt-0.5">
+                  Người nhận bấm link trong email để đăng nhập Google và nhận quyền ngay.
+                </div>
+              </div>
+              <span
+                className="w-11 h-6 rounded-full p-0.5 transition-colors flex items-center shrink-0"
+                style={{
+                  backgroundColor: invAutoSendEmail ? 'var(--p-brand)' : 'var(--p-border)',
+                  justifyContent: invAutoSendEmail ? 'flex-end' : 'flex-start',
+                }}
+              >
+                <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
+              </span>
+            </button>
           )}
 
           {invError && (

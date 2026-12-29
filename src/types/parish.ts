@@ -114,6 +114,8 @@ export interface ParishInvite {
   linkedStaffId: string;
   createdByUid?: string;
   note?: string;
+  emailSentAt?: string;
+  emailSentCount?: number;
 }
 
 export interface RolePreviewConfig {

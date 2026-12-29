@@ -89,6 +89,14 @@ import {
   updateOwnMemberRequest,
 } from './lib/cloudSync';
 import { auth, signInWithGoogle, signOutAccount } from './lib/firebase';
+import {
+  buildInviteDeepLink,
+  buildInviteShareText,
+  clearInviteParamsFromUrl,
+  parseIncomingInviteFromUrl,
+  sendInviteEmailRequest,
+  type IncomingInviteContext,
+} from './lib/inviteEmail';
 import { AccessControlPage } from './pages/AccessControlPage';
 import {
   AccountClassesSubpage,
@@ -322,8 +330,13 @@ export function App() {
   const [localAccount, setLocalAccount] = useState<Partial<UserAccountProfile>>(() =>
     loadStoredLocalAccount(),
   );
+  const [incomingInvite, setIncomingInvite] = useState<IncomingInviteContext | null>(() =>
+    parseIncomingInviteFromUrl(),
+  );
   const [parishes, setParishes] = useState<ParishTenant[]>(() => loadStoredParishes());
-  const [activeParishId, setActiveParishId] = useState<string>(() => loadStoredActiveParishId());
+  const [activeParishId, setActiveParishId] = useState<string>(
+    () => parseIncomingInviteFromUrl()?.parishId || loadStoredActiveParishId(),
+  );
   const [ownMembership, setOwnMembership] = useState<ParishMember | null>(null);
   const [parishMembers, setParishMembers] = useState<ParishMember[]>(() => loadStoredMembers());
   const [parishInvites, setParishInvites] = useState<ParishInvite[]>(() => loadStoredInvites());
@@ -386,7 +399,17 @@ export function App() {
   activeParishIdRef.current = activeParishId;
 
   // Navigation stack & scroll preservation
-  const [activeTab, setActiveTab] = useState<AppTab>('home');
+  const [activeTab, setActiveTab] = useState<AppTab>(() =>
+    parseIncomingInviteFromUrl() ? 'account' : 'home',
+  );
+
+  // Once an invited user signs in, clear the invite query params & banner cleanly
+  useEffect(() => {
+    if (userAccount && incomingInvite) {
+      setIncomingInvite(null);
+      clearInviteParamsFromUrl();
+    }
+  }, [userAccount, incomingInvite]);
   const [viewStack, setViewStack] = useState<ActiveSubView[]>([]);
   const mainTabScrollRef = useRef<Record<AppTab, number>>({
     home: 0,
@@ -963,7 +986,51 @@ export function App() {
     showToast('Đã gỡ tài khoản khỏi Giáo xứ.');
   };
 
-  const handleSaveInvite = async (invite: ParishInvite) => {
+  const handleSendInviteEmail = async (invite: ParishInvite) => {
+    const inviterName =
+      [userAccount?.saintName, userAccount?.displayName].filter(Boolean).join(' ').trim() ||
+      'Ban Điều Hành';
+    const res = await sendInviteEmailRequest({
+      invite,
+      parish: activeParish,
+      classes,
+      inviterName,
+    });
+    if (res.ok) {
+      const sentAt = res.sentAt || new Date().toISOString();
+      setParishInvites((prev) =>
+        prev.map((item) =>
+          item.id === invite.id
+            ? { ...item, emailSentAt: sentAt, emailSentCount: (item.emailSentCount || 0) + 1 }
+            : item,
+        ),
+      );
+      showToast(`Đã gửi email mời kèm link truy cập tới ${invite.email}!`);
+    } else {
+      showToast(res.error || 'Chưa thể gửi email tự động. Hãy chia sẻ link qua Zalo.');
+    }
+  };
+
+  const handleShareInvite = async (invite: ParishInvite) => {
+    const shareText = buildInviteShareText(invite, activeParish, classes);
+    const shareUrl = buildInviteDeepLink(invite);
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `Lời mời tham gia ${activeParish.name}`,
+          text: shareText,
+          url: shareUrl,
+        });
+        return;
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+      }
+    }
+    navigator.clipboard?.writeText(shareText).catch(() => {});
+    showToast('Đã sao chép tin nhắn & link mời — dán vào Zalo để gửi ngay!');
+  };
+
+  const handleSaveInvite = async (invite: ParishInvite, autoSendEmail = false) => {
     setParishInvites((prev) => {
       const exists = prev.some((i) => i.id === invite.id);
       return exists ? prev.map((i) => (i.id === invite.id ? invite : i)) : [invite, ...prev];
@@ -976,7 +1043,11 @@ export function App() {
         return;
       }
     }
-    showToast('Đã lưu lời mời phân quyền sẵn!');
+    if (autoSendEmail && invite.email) {
+      await handleSendInviteEmail(invite);
+    } else {
+      showToast('Đã lưu lời mời phân quyền sẵn!');
+    }
   };
 
   const handleDeleteInvite = async (inviteId: string) => {
@@ -2725,6 +2796,7 @@ export function App() {
         access={access}
         pendingMemberCount={pendingMemberCount}
         rolePreview={rolePreview}
+        incomingInvite={incomingInvite}
         assignedClassIds={assignedClassIds}
         authLoading={authLoading}
         authNotice={authNotice}
@@ -2733,6 +2805,10 @@ export function App() {
         onSignInGoogle={handleSignInGoogle}
         onPhoneSignInSuccess={(label) => showToast(`Đã xác thực SĐT ${label}!`)}
         onSignOut={handleSignOut}
+        onDismissIncomingInvite={() => {
+          setIncomingInvite(null);
+          clearInviteParamsFromUrl();
+        }}
         onOpenAccountProfile={() => pushSubView({ type: 'accountProfile' })}
         onOpenAccountClasses={() => pushSubView({ type: 'accountClasses' })}
         onOpenAccessControl={openAccessControl}
@@ -3085,6 +3161,8 @@ export function App() {
           onSaveMember={handleSaveMember}
           onDeleteMember={handleDeleteMember}
           onSaveInvite={handleSaveInvite}
+          onSendInviteEmail={handleSendInviteEmail}
+          onShareInvite={handleShareInvite}
           onDeleteInvite={handleDeleteInvite}
           onSaveRoleMatrix={handleSaveRoleMatrix}
           onSwitchParish={handleSwitchParish}

@@ -7,6 +7,7 @@ import {
   CaretRight,
   CloudCheck,
   DeviceMobile,
+  EnvelopeSimple,
   Eye,
   GearSix,
   GoogleLogo,
@@ -14,6 +15,7 @@ import {
   ShieldCheck,
   SignOut,
   UserCircle,
+  X,
 } from '@phosphor-icons/react';
 import { BackButton } from '../components/BackButton';
 import { BottomSheet } from '../components/BottomSheet';
@@ -26,6 +28,7 @@ import {
   sendPhoneOtp,
   verifyPhoneOtp,
 } from '../lib/firebase';
+import type { IncomingInviteContext } from '../lib/inviteEmail';
 import type {
   AccessScopeType,
   EditableParishRole,
@@ -51,6 +54,7 @@ interface AccountPageProps {
   access: EffectiveAccess;
   pendingMemberCount: number;
   rolePreview: RolePreviewConfig;
+  incomingInvite?: IncomingInviteContext | null;
   assignedClassIds: string[];
   authLoading: boolean;
   authNotice: { message: string; showExternalLink?: boolean } | null;
@@ -59,6 +63,7 @@ interface AccountPageProps {
   onSignInGoogle: () => void;
   onPhoneSignInSuccess: (label: string) => void;
   onSignOut: () => void;
+  onDismissIncomingInvite?: () => void;
   onOpenAccountProfile: () => void;
   onOpenAccountClasses: () => void;
   onOpenAccessControl: () => void;
@@ -74,6 +79,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
   access,
   pendingMemberCount,
   rolePreview,
+  incomingInvite,
   assignedClassIds,
   authLoading,
   authNotice,
@@ -82,6 +88,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
   onSignInGoogle,
   onPhoneSignInSuccess,
   onSignOut,
+  onDismissIncomingInvite,
   onOpenAccountProfile,
   onOpenAccountClasses,
   onOpenAccessControl,
@@ -173,6 +180,66 @@ export const AccountPage: React.FC<AccountPageProps> = ({
       <div id="phone-recaptcha-container" />
 
       <div className="px-4 pt-4 space-y-4">
+        {/* Deep-link Invitation Welcome Banner */}
+        {!userAccount && incomingInvite && (
+          <section
+            className="rounded-[22px] p-4 p-shadow space-y-3"
+            style={{
+              background: 'var(--p-brand-soft)',
+              border: '1px solid var(--p-divider)',
+            }}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <div
+                  className="w-10 h-10 rounded-full flex items-center justify-center shrink-0"
+                  style={{ background: 'var(--p-brand)', color: '#FFFFFF' }}
+                >
+                  <EnvelopeSimple size={20} weight="bold" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[15px] font-bold" style={{ color: 'var(--p-brand-text)' }}>
+                    Lời mời tham gia {activeParish.name}
+                  </div>
+                  <div className="text-xs p-muted mt-0.5 leading-relaxed">
+                    {incomingInvite.role
+                      ? `Bạn được mời với vai trò ${ROLE_META[incomingInvite.role].label}. `
+                      : ''}
+                    {incomingInvite.email ? (
+                      <>
+                        Hãy đăng nhập Google bằng đúng email{' '}
+                        <strong className="font-mono">{incomingInvite.email}</strong> để nhận
+                        quyền ngay lập tức.
+                      </>
+                    ) : (
+                      'Hãy đăng nhập bằng tài khoản Google hoặc Số điện thoại đã được mời để nhận quyền ngay.'
+                    )}
+                  </div>
+                </div>
+              </div>
+              {onDismissIncomingInvite && (
+                <button
+                  type="button"
+                  onClick={onDismissIncomingInvite}
+                  className="btn-ghost w-8 h-8 flex items-center justify-center shrink-0 cursor-pointer"
+                  aria-label="Đóng thông báo lời mời"
+                >
+                  <X size={16} weight="bold" />
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={onSignInGoogle}
+              disabled={authLoading}
+              className="btn-primary w-full py-2.5 px-4 text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <GoogleLogo size={17} weight="bold" />
+              <span>{authLoading ? 'Đang kết nối...' : 'Đăng nhập Google & Nhận quyền ngay'}</span>
+            </button>
+          </section>
+        )}
+
         {/* Account & Sign-in Hero Card (Google + Phone OTP) */}
         <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3.5">
           {userAccount ? (
