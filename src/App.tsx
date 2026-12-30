@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
   BookOpenText,
@@ -28,9 +28,6 @@ import { ConfirmSheet } from './components/ConfirmSheet';
 import { FloatingNav } from './components/FloatingNav';
 import { PendingApprovalScreen } from './components/PendingApprovalScreen';
 import { Toast } from './components/Toast';
-import { AddStudentsToClassSheet } from './components/sheets/AddStudentsToClassSheet';
-import { ClassFormSheet } from './components/sheets/ClassFormSheet';
-import { ImportSheet } from './components/sheets/ImportSheet';
 import {
   NavHistorySheet,
   type NavHistoryEntry,
@@ -39,15 +36,8 @@ import {
   NotificationsSheet,
   useParishNotifications,
 } from './components/sheets/NotificationsSheet';
-import { PersonFormSheet } from './components/sheets/PersonFormSheet';
-import { QrBatchExportSheet } from './components/sheets/QrBatchExportSheet';
-import { QrScannerSheet, type StagedScanItem } from './components/sheets/QrScannerSheet';
-import {
-  HolidayEventFormSheet,
-  HolidayTypeFormSheet,
-  SessionFormSheet,
-  type HolidayPreset,
-} from './components/sheets/ScheduleSheets';
+import type { StagedScanItem } from './components/sheets/QrScannerSheet';
+import type { HolidayPreset } from './components/sheets/ScheduleSheets';
 import {
   ActionMenuSheet,
   ExportClassSheet,
@@ -57,7 +47,6 @@ import {
   ShareClassSheet,
   type MoreActionItem,
 } from './components/sheets/UtilitySheets';
-import { YearEndSheet } from './components/sheets/YearEndSheet';
 import { DEFAULT_CLASSES, PERSON_TYPES } from './data/constants';
 import { createDemoPeople } from './data/demoGenerator';
 import {
@@ -100,24 +89,89 @@ import {
   sendInviteEmailRequest,
   type IncomingInviteContext,
 } from './lib/inviteEmail';
-import { AccessControlPage } from './pages/AccessControlPage';
-import {
-  AccountClassesSubpage,
-  AccountPage,
-  AccountProfileSubpage,
-} from './pages/AccountPage';
-import { AttendanceSessionPage } from './pages/AttendanceSessionPage';
-import { ClassDetailPage } from './pages/ClassDetailPage';
 import { ClassesPage } from './pages/ClassesPage';
-import { GuidePage } from './pages/GuidePage';
-import { HolidayConfigPage } from './pages/HolidayConfigPage';
 import { HomePage } from './pages/HomePage';
-import { ProfilePage } from './pages/ProfilePage';
-import { SaintsConfigPage } from './pages/SaintsConfigPage';
 import { SchedulePage } from './pages/SchedulePage';
-import { SettingsPage } from './pages/SettingsPage';
-import { StaffPage } from './pages/StaffPage';
-import { StudentsPage } from './pages/StudentsPage';
+
+// Lazy-loaded subpages & heavy sheets for fast initial load
+const AccessControlPage = lazy(() =>
+  import('./pages/AccessControlPage').then((m) => ({ default: m.AccessControlPage })),
+);
+const AccountPage = lazy(() =>
+  import('./pages/AccountPage').then((m) => ({ default: m.AccountPage })),
+);
+const AccountClassesSubpage = lazy(() =>
+  import('./pages/AccountPage').then((m) => ({ default: m.AccountClassesSubpage })),
+);
+const AccountProfileSubpage = lazy(() =>
+  import('./pages/AccountPage').then((m) => ({ default: m.AccountProfileSubpage })),
+);
+const AttendanceSessionPage = lazy(() =>
+  import('./pages/AttendanceSessionPage').then((m) => ({ default: m.AttendanceSessionPage })),
+);
+const ClassDetailPage = lazy(() =>
+  import('./pages/ClassDetailPage').then((m) => ({ default: m.ClassDetailPage })),
+);
+const GuidePage = lazy(() =>
+  import('./pages/GuidePage').then((m) => ({ default: m.GuidePage })),
+);
+const HolidayConfigPage = lazy(() =>
+  import('./pages/HolidayConfigPage').then((m) => ({ default: m.HolidayConfigPage })),
+);
+const ProfilePage = lazy(() =>
+  import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })),
+);
+const SaintsConfigPage = lazy(() =>
+  import('./pages/SaintsConfigPage').then((m) => ({ default: m.SaintsConfigPage })),
+);
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+);
+const StaffPage = lazy(() =>
+  import('./pages/StaffPage').then((m) => ({ default: m.StaffPage })),
+);
+const StudentsPage = lazy(() =>
+  import('./pages/StudentsPage').then((m) => ({ default: m.StudentsPage })),
+);
+
+const AddStudentsToClassSheet = lazy(() =>
+  import('./components/sheets/AddStudentsToClassSheet').then((m) => ({
+    default: m.AddStudentsToClassSheet,
+  })),
+);
+const ClassFormSheet = lazy(() =>
+  import('./components/sheets/ClassFormSheet').then((m) => ({ default: m.ClassFormSheet })),
+);
+const ImportSheet = lazy(() =>
+  import('./components/sheets/ImportSheet').then((m) => ({ default: m.ImportSheet })),
+);
+const PersonFormSheet = lazy(() =>
+  import('./components/sheets/PersonFormSheet').then((m) => ({ default: m.PersonFormSheet })),
+);
+const QrBatchExportSheet = lazy(() =>
+  import('./components/sheets/QrBatchExportSheet').then((m) => ({
+    default: m.QrBatchExportSheet,
+  })),
+);
+const QrScannerSheet = lazy(() =>
+  import('./components/sheets/QrScannerSheet').then((m) => ({ default: m.QrScannerSheet })),
+);
+const HolidayEventFormSheet = lazy(() =>
+  import('./components/sheets/ScheduleSheets').then((m) => ({
+    default: m.HolidayEventFormSheet,
+  })),
+);
+const HolidayTypeFormSheet = lazy(() =>
+  import('./components/sheets/ScheduleSheets').then((m) => ({
+    default: m.HolidayTypeFormSheet,
+  })),
+);
+const SessionFormSheet = lazy(() =>
+  import('./components/sheets/ScheduleSheets').then((m) => ({ default: m.SessionFormSheet })),
+);
+const YearEndSheet = lazy(() =>
+  import('./components/sheets/YearEndSheet').then((m) => ({ default: m.YearEndSheet })),
+);
 import type {
   AppTab,
   AttendanceRecord,
@@ -3503,30 +3557,32 @@ export function App() {
             }}
           >
             <div style={{ marginTop: -underlayScrollY }}>
-              {underlaySubView ? (
-                renderSubViewPage(underlaySubView, viewStack.length - 1)
-              ) : (
-                <>
-                  <AppHeader
-                    activeTab={activeTab}
-                    userAccount={userAccount}
-                    parishName={activeParish.name}
-                    notificationCount={notifications.length}
-                    canCreateClass={access.can('createEditClass')}
-                    canBulkImport={access.can('bulkImport')}
-                    canManageSchedules={access.can('manageSchedules')}
-                    canManageHolidays={access.can('manageHolidays')}
-                    onGoHome={() => {}}
-                    onOpenNotifications={() => {}}
-                    onOpenImport={() => {}}
-                    onOpenHolidays={() => {}}
-                    onOpenSettings={() => {}}
-                    onPrimaryAdd={() => {}}
-                    onOpenMoreMenu={() => {}}
-                  />
-                  <div className="flex-1 flex flex-col">{renderMainTabPage()}</div>
-                </>
-              )}
+              <Suspense fallback={null}>
+                {underlaySubView ? (
+                  renderSubViewPage(underlaySubView, viewStack.length - 1)
+                ) : (
+                  <>
+                    <AppHeader
+                      activeTab={activeTab}
+                      userAccount={userAccount}
+                      parishName={activeParish.name}
+                      notificationCount={notifications.length}
+                      canCreateClass={access.can('createEditClass')}
+                      canBulkImport={access.can('bulkImport')}
+                      canManageSchedules={access.can('manageSchedules')}
+                      canManageHolidays={access.can('manageHolidays')}
+                      onGoHome={() => selectMainTab('home')}
+                      onOpenNotifications={() => {}}
+                      onOpenImport={() => {}}
+                      onOpenHolidays={() => {}}
+                      onOpenSettings={() => {}}
+                      onPrimaryAdd={() => {}}
+                      onOpenMoreMenu={() => {}}
+                    />
+                    <div className="flex-1 flex flex-col">{renderMainTabPage()}</div>
+                  </>
+                )}
+              </Suspense>
             </div>
           </div>
           {/* Soft shadow veil over underlying page that clears smoothly as foreground slides right */}
@@ -3580,20 +3636,28 @@ export function App() {
             )}
 
             <main className="flex-1 flex flex-col">
-              {currentRenderedSubView ?? (
-                <div
-                  key={tabSlideDir !== 'none' ? `tab-${activeTab}-${tabSlideDir}` : `tab-${activeTab}`}
-                  className={`flex-1 flex flex-col ${
-                    tabSlideDir === 'next'
-                      ? 'anim-slide-next suppress-page-enter'
-                      : tabSlideDir === 'prev'
-                        ? 'anim-slide-prev suppress-page-enter'
-                        : ''
-                  }`}
-                >
-                  {renderMainTabPage()}
-                </div>
-              )}
+              <Suspense
+                fallback={
+                  <div className="flex-1 flex items-center justify-center py-16 text-xs p-muted">
+                    Đang tải...
+                  </div>
+                }
+              >
+                {currentRenderedSubView ?? (
+                  <div
+                    key={tabSlideDir !== 'none' ? `tab-${activeTab}-${tabSlideDir}` : `tab-${activeTab}`}
+                    className={`flex-1 flex flex-col ${
+                      tabSlideDir === 'next'
+                        ? 'anim-slide-next suppress-page-enter'
+                        : tabSlideDir === 'prev'
+                          ? 'anim-slide-prev suppress-page-enter'
+                          : ''
+                    }`}
+                  >
+                    {renderMainTabPage()}
+                  </div>
+                )}
+              </Suspense>
             </main>
           </div>
         </div>
@@ -3608,124 +3672,156 @@ export function App() {
         onQuickQrScan={() => setScannerState({ open: true, sessionId: null, classId: null })}
       />
 
-      {/* Interactive Bottom Sheets */}
-      <QrScannerSheet
-        open={scannerState.open}
-        onClose={() => setScannerState({ open: false, sessionId: null, classId: null })}
-        initialSessionId={scannerState.sessionId}
-        initialClassId={scannerState.classId}
-        schedules={scopedSchedules}
-        holidays={scopedHolidays}
-        holidayTypes={holidayTypes}
-        classes={scopedClasses}
-        assignedClassIds={
-          access.scopeType === 'CLASSES' ? access.classIds : assignedClassIds
-        }
-        people={scopedPeople}
-        attendance={attendance}
-        onRecordScan={handleRecordQrScan}
-        onCommitScans={handleCommitQrScans}
-        onUndoScan={(sid, person) => handleSetAttendanceStatus(sid, person, null)}
-        onOpenProfile={(pid) => openProfile(pid)}
-        onOpenClassDetail={openClassDetail}
-        onOpenSessionDetail={(sid, cid) => openAttendanceSession(sid, cid)}
-        onCreateSession={() => {
-          if (!access.can('manageSchedules')) {
-            showToast('Vai trò hiện tại không có quyền tạo buổi học mới.');
-            return;
-          }
-          setSessionFormState({ open: true, existing: null });
-        }}
-      />
+      {/* Interactive Bottom Sheets (Lazy-loaded on demand) */}
+      <Suspense fallback={null}>
+        {scannerState.open && (
+          <QrScannerSheet
+            open={scannerState.open}
+            onClose={() => setScannerState({ open: false, sessionId: null, classId: null })}
+            initialSessionId={scannerState.sessionId}
+            initialClassId={scannerState.classId}
+            schedules={scopedSchedules}
+            holidays={scopedHolidays}
+            holidayTypes={holidayTypes}
+            classes={scopedClasses}
+            assignedClassIds={
+              access.scopeType === 'CLASSES' ? access.classIds : assignedClassIds
+            }
+            people={scopedPeople}
+            attendance={attendance}
+            onRecordScan={handleRecordQrScan}
+            onCommitScans={handleCommitQrScans}
+            onUndoScan={(sid, person) => handleSetAttendanceStatus(sid, person, null)}
+            onOpenProfile={(pid) => openProfile(pid)}
+            onOpenClassDetail={openClassDetail}
+            onOpenSessionDetail={(sid, cid) => openAttendanceSession(sid, cid)}
+            onCreateSession={() => {
+              if (!access.can('manageSchedules')) {
+                showToast('Vai trò hiện tại không có quyền tạo buổi học mới.');
+                return;
+              }
+              setSessionFormState({ open: true, existing: null });
+            }}
+          />
+        )}
 
-      <PersonFormSheet
-        open={personFormState.open}
-        onClose={() => setPersonFormState((s) => ({ ...s, open: false }))}
-        existing={personFormState.existing}
-        defaultIsStaff={personFormState.defaultIsStaff}
-        presetClassId={personFormState.presetClassId}
-        classes={scopedClasses}
-        saintFeasts={saintFeasts}
-        onSave={handleSavePerson}
-      />
+        {personFormState.open && (
+          <PersonFormSheet
+            open={personFormState.open}
+            onClose={() => setPersonFormState((s) => ({ ...s, open: false }))}
+            existing={personFormState.existing}
+            defaultIsStaff={personFormState.defaultIsStaff}
+            presetClassId={personFormState.presetClassId}
+            classes={scopedClasses}
+            saintFeasts={saintFeasts}
+            onSave={handleSavePerson}
+          />
+        )}
 
-      <ClassFormSheet
-        open={classFormState.open}
-        onClose={() => setClassFormState({ open: false, existing: null })}
-        existing={classFormState.existing}
-        classes={scopedClasses}
-        people={scopedPeople}
-        canDelete={access.can('deleteClass')}
-        onSave={handleSaveClass}
-        onDelete={handleDeleteClass}
-      />
+        {classFormState.open && (
+          <ClassFormSheet
+            open={classFormState.open}
+            onClose={() => setClassFormState({ open: false, existing: null })}
+            existing={classFormState.existing}
+            classes={scopedClasses}
+            people={scopedPeople}
+            canDelete={access.can('deleteClass')}
+            onSave={handleSaveClass}
+            onDelete={handleDeleteClass}
+          />
+        )}
 
-      <SessionFormSheet
-        open={sessionFormState.open}
-        onClose={() => setSessionFormState({ open: false, existing: null })}
-        existing={sessionFormState.existing}
-        classes={scopedClasses}
-        onSave={handleSaveSession}
-        onDelete={handleDeleteSession}
-        onMarkAsHoliday={openMarkSessionAsHoliday}
-      />
+        {sessionFormState.open && (
+          <SessionFormSheet
+            open={sessionFormState.open}
+            onClose={() => setSessionFormState({ open: false, existing: null })}
+            existing={sessionFormState.existing}
+            classes={scopedClasses}
+            onSave={handleSaveSession}
+            onDelete={handleDeleteSession}
+            onMarkAsHoliday={openMarkSessionAsHoliday}
+          />
+        )}
 
-      <HolidayTypeFormSheet
-        open={holidayTypeFormState.open}
-        onClose={() => setHolidayTypeFormState({ open: false, existing: null })}
-        existing={holidayTypeFormState.existing}
-        onSave={handleSaveHolidayType}
-        onDelete={handleDeleteHolidayType}
-      />
+        {holidayTypeFormState.open && (
+          <HolidayTypeFormSheet
+            open={holidayTypeFormState.open}
+            onClose={() => setHolidayTypeFormState({ open: false, existing: null })}
+            existing={holidayTypeFormState.existing}
+            onSave={handleSaveHolidayType}
+            onDelete={handleDeleteHolidayType}
+          />
+        )}
 
-      <HolidayEventFormSheet
-        open={holidayEventFormState.open}
-        onClose={() => setHolidayEventFormState({ open: false, existing: null, preset: null })}
-        existing={holidayEventFormState.existing}
-        preset={holidayEventFormState.preset}
-        holidayTypes={holidayTypes}
-        classes={scopedClasses}
-        schedules={scopedSchedules}
-        onSave={handleSaveHolidayEvent}
-        onDelete={handleDeleteHolidayEvent}
-      />
+        {holidayEventFormState.open && (
+          <HolidayEventFormSheet
+            open={holidayEventFormState.open}
+            onClose={() => setHolidayEventFormState({ open: false, existing: null, preset: null })}
+            existing={holidayEventFormState.existing}
+            preset={holidayEventFormState.preset}
+            holidayTypes={holidayTypes}
+            classes={scopedClasses}
+            schedules={scopedSchedules}
+            onSave={handleSaveHolidayEvent}
+            onDelete={handleDeleteHolidayEvent}
+          />
+        )}
 
-      <ImportSheet
-        open={importOpen}
-        onClose={() => setImportOpen(false)}
-        classes={scopedClasses}
-        people={scopedPeople}
-        onConfirmImport={handleConfirmImport}
-        onToast={showToast}
-      />
+        {importOpen && (
+          <ImportSheet
+            open={importOpen}
+            onClose={() => setImportOpen(false)}
+            classes={scopedClasses}
+            people={scopedPeople}
+            onConfirmImport={handleConfirmImport}
+            onToast={showToast}
+          />
+        )}
 
-      <YearEndSheet
-        open={yearEndState.open}
-        onClose={() => setYearEndState({ open: false, classId: null, singlePersonId: null })}
-        classId={yearEndState.classId}
-        singlePersonId={yearEndState.singlePersonId}
-        classes={scopedClasses}
-        people={scopedPeople}
-        onSubmit={handleYearEndSubmit}
-      />
+        {yearEndState.open && (
+          <YearEndSheet
+            open={yearEndState.open}
+            onClose={() => setYearEndState({ open: false, classId: null, singlePersonId: null })}
+            classId={yearEndState.classId}
+            singlePersonId={yearEndState.singlePersonId}
+            classes={scopedClasses}
+            people={scopedPeople}
+            onSubmit={handleYearEndSubmit}
+          />
+        )}
 
-      <AddStudentsToClassSheet
-        open={Boolean(addStudentsCls)}
-        onClose={() => setAddStudentsClassId(null)}
-        cls={addStudentsCls}
-        classes={scopedClasses}
-        people={scopedPeople}
-        onConfirmAdd={handleConfirmAddStudents}
-        onCreateNewStudent={(cid) => {
-          setAddStudentsClassId(null);
-          setPersonFormState({
-            open: true,
-            existing: null,
-            defaultIsStaff: false,
-            presetClassId: cid,
-          });
-        }}
-      />
+        {Boolean(addStudentsCls) && (
+          <AddStudentsToClassSheet
+            open={Boolean(addStudentsCls)}
+            onClose={() => setAddStudentsClassId(null)}
+            cls={addStudentsCls}
+            classes={scopedClasses}
+            people={scopedPeople}
+            onConfirmAdd={handleConfirmAddStudents}
+            onCreateNewStudent={(cid) => {
+              setAddStudentsClassId(null);
+              setPersonFormState({
+                open: true,
+                existing: null,
+                defaultIsStaff: false,
+                presetClassId: cid,
+              });
+            }}
+          />
+        )}
+
+        {Boolean(qrBatchClassId) && (
+          <QrBatchExportSheet
+            open={Boolean(qrBatchClassId)}
+            onClose={() => setQrBatchClassId(null)}
+            cls={qrBatchCls}
+            allStudents={allStudentList}
+            classes={scopedClasses}
+            initialDivision={activeTab === 'classes' ? classesDiv : studentDiv}
+            onToast={showToast}
+          />
+        )}
+      </Suspense>
 
       <FilterSheet
         open={filterOpen}
@@ -3760,16 +3856,6 @@ export function App() {
         }
         onClose={() => setExportClassId(null)}
         onOpenBatchQr={() => exportCls && setQrBatchClassId(exportCls.id)}
-        onToast={showToast}
-      />
-
-      <QrBatchExportSheet
-        open={Boolean(qrBatchClassId)}
-        onClose={() => setQrBatchClassId(null)}
-        cls={qrBatchCls}
-        allStudents={allStudentList}
-        classes={scopedClasses}
-        initialDivision={activeTab === 'classes' ? classesDiv : studentDiv}
         onToast={showToast}
       />
 
