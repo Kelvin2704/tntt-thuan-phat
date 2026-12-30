@@ -30,6 +30,8 @@ interface BaseProps {
   groupFilters?: Array<{ value: string; label: string }>;
   /** Hide removable pills below trigger in multi mode when caller displays selection elsewhere */
   hideSelectedPills?: boolean;
+  /** Optional z-index for the picker BottomSheet (default 62) */
+  zIndex?: number;
 }
 
 interface SingleProps extends BaseProps {
@@ -264,7 +266,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = (props) => {
           sheetSubtitle ||
           (props.mode === 'multi' ? `Đang chọn ${draftMulti.length}/${options.length}` : undefined)
         }
-        zIndex={62}
+        zIndex={props.zIndex ?? 62}
         footer={
           props.mode === 'multi' ? (
             <div className="grid grid-cols-2 gap-2.5">

@@ -26,6 +26,8 @@ import {
   WarningCircle,
   X,
 } from '@phosphor-icons/react';
+import { BottomSheet } from '../BottomSheet';
+import { SearchableSelect } from '../SearchableSelect';
 import { PERSON_TYPES } from '../../data/constants';
 import {
   SESSION_TYPE_META,
@@ -778,7 +780,25 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
         await video.play();
         setCameraState('active');
 
-        const tick = () => {
+        type BarcodeDetectorCtor = new (opts: { formats: string[] }) => {
+          detect: (src: ImageBitmapSource) => Promise<Array<{ rawValue?: string }>>;
+        };
+        const NativeDetector = (
+          window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }
+        ).BarcodeDetector;
+        let nativeDetector: InstanceType<BarcodeDetectorCtor> | null = null;
+        if (NativeDetector) {
+          try {
+            nativeDetector = new NativeDetector({ formats: ['qr_code'] });
+          } catch {
+            nativeDetector = null;
+          }
+        }
+
+        let lastDecodeTs = 0;
+        let detectingNative = false;
+
+        const tick = (nowTs: number) => {
           if (cancelled) return;
           const v = videoRef.current;
           const c = canvasRef.current;
@@ -787,32 +807,46 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
             c &&
             !pausedSingleRef.current &&
             v.readyState === v.HAVE_ENOUGH_DATA &&
-            v.videoWidth > 0
+            v.videoWidth > 0 &&
+            nowTs - lastDecodeTs >= 45
           ) {
-            // When using digital zoom (>1x), crop the zoomed center region from full-res video
-            // so small/distant QR codes decode with much higher accuracy!
+            lastDecodeTs = nowTs;
             const effectiveDigitalZoom = hwZoomRef.current ? 1 : Math.max(1, zoomRef.current);
-            const srcW = Math.round(v.videoWidth / effectiveDigitalZoom);
-            const srcH = Math.round(v.videoHeight / effectiveDigitalZoom);
-            const srcX = Math.round((v.videoWidth - srcW) / 2);
-            const srcY = Math.round((v.videoHeight - srcH) / 2);
 
-            const targetW = Math.min(720, srcW);
-            const scale = targetW / srcW;
-            const targetH = Math.round(srcH * scale);
-            if (c.width !== targetW || c.height !== targetH) {
-              c.width = targetW;
-              c.height = targetH;
-            }
-            const ctx = c.getContext('2d', { willReadFrequently: true });
-            if (ctx) {
-              ctx.drawImage(v, srcX, srcY, srcW, srcH, 0, 0, targetW, targetH);
-              const imgData = ctx.getImageData(0, 0, targetW, targetH);
-              const qr = jsQR(imgData.data, targetW, targetH, {
-                inversionAttempts: 'dontInvert',
-              });
-              if (qr?.data) {
-                handleDecodedValue(qr.data, true);
+            if (nativeDetector && effectiveDigitalZoom === 1 && !detectingNative) {
+              detectingNative = true;
+              nativeDetector
+                .detect(v)
+                .then((codes) => {
+                  const val = codes?.[0]?.rawValue;
+                  if (val && !cancelled) handleDecodedValue(val, true);
+                })
+                .catch(() => {})
+                .finally(() => {
+                  detectingNative = false;
+                });
+            } else {
+              // Crop a square central ROI matching the viewfinder (6x fewer pixels than full frame -> instant jsQR!)
+              const baseSide = Math.min(v.videoWidth, v.videoHeight) * 0.72;
+              const srcSide = Math.max(120, Math.round(baseSide / effectiveDigitalZoom));
+              const srcX = Math.round((v.videoWidth - srcSide) / 2);
+              const srcY = Math.round((v.videoHeight - srcSide) / 2);
+
+              const targetSide = Math.min(380, srcSide);
+              if (c.width !== targetSide || c.height !== targetSide) {
+                c.width = targetSide;
+                c.height = targetSide;
+              }
+              const ctx = c.getContext('2d', { willReadFrequently: true });
+              if (ctx) {
+                ctx.drawImage(v, srcX, srcY, srcSide, srcSide, 0, 0, targetSide, targetSide);
+                const imgData = ctx.getImageData(0, 0, targetSide, targetSide);
+                const qr = jsQR(imgData.data, targetSide, targetSide, {
+                  inversionAttempts: 'dontInvert',
+                });
+                if (qr?.data) {
+                  handleDecodedValue(qr.data, true);
+                }
               }
             }
           }
@@ -1477,672 +1511,647 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
       </div>
 
       {/* ===================================================================== */}
-      {/* DARK OVERLAY DRAWERS (Session, Class, Options, Manual, Staged Review) */}
+      {/* STANDARD LIGHT BOTTOM SHEETS (Session, Class, Options, Manual, Staged) */}
       {/* ===================================================================== */}
-      {drawer && (
-        <div
-          className="fixed inset-0 z-[60] bg-black/65 backdrop-blur-xs flex items-end sm:items-center justify-center"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setDrawer(null);
-          }}
-        >
-          <div
-            className="w-full max-w-lg rounded-t-[26px] sm:rounded-[26px] bg-[#16161B] text-white border-t sm:border border-white/12 flex flex-col max-h-[84dvh] overflow-hidden sheet-enter"
-            style={{
-              paddingBottom: 'max(14px, calc(env(safe-area-inset-bottom) + 8px))',
-            }}
-          >
-            {/* Drag handle + Drawer Header */}
-            <div className="px-4 pt-3 pb-3 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
-              <div>
-                <h3 className="text-base font-bold text-white">
-                  {drawer === 'options'
-                    ? 'Tiện ích & Tùy chọn quét'
-                    : drawer === 'session'
-                      ? 'Chọn buổi điểm danh'
-                      : drawer === 'class'
-                        ? 'Lọc theo lớp'
-                        : drawer === 'staged'
-                          ? `Phiên quét hiện tại (${stagedScans.length} em)`
-                          : intent === 'attendance'
-                            ? 'Nhập mã / Điểm danh nhanh'
-                            : 'Nhập mã / Tra cứu nhanh'}
-                </h3>
-                {drawer === 'staged' && activeSession && (
-                  <p className="text-xs text-white/60 mt-0.5 clamp-1">
-                    {activeSession.title} · Đã lưu trước đó: {presentInSessionCount} em
-                  </p>
-                )}
-              </div>
+      <BottomSheet
+        open={Boolean(drawer)}
+        onClose={() => setDrawer(null)}
+        zIndex={65}
+        title={
+          drawer === 'options'
+            ? 'Tiện ích & Tùy chọn quét'
+            : drawer === 'session'
+              ? 'Chọn buổi điểm danh'
+              : drawer === 'class'
+                ? 'Lọc theo lớp'
+                : drawer === 'staged'
+                  ? `Phiên quét hiện tại (${stagedScans.length} em)`
+                  : intent === 'attendance'
+                    ? 'Nhập mã / Điểm danh nhanh'
+                    : 'Nhập mã / Tra cứu nhanh'
+        }
+        subtitle={
+          drawer === 'staged' && activeSession
+            ? `${activeSession.title} · Đã lưu trước đó: ${presentInSessionCount} em`
+            : drawer === 'options'
+              ? 'Cài đặt nhịp quét, đèn pin và trạng thái mặc định'
+              : drawer === 'session'
+                ? 'Chọn buổi học hoặc Thánh lễ cần điểm danh'
+                : drawer === 'class'
+                  ? 'Lọc nhanh thẻ thiếu nhi theo lớp'
+                  : undefined
+        }
+        footer={
+          drawer === 'staged' ? (
+            <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={() => setDrawer(null)}
-                className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white cursor-pointer"
-                aria-label="Đóng"
+                className="btn-ghost w-full py-3 text-sm font-semibold cursor-pointer"
               >
-                <X size={16} weight="bold" />
+                Quét tiếp
+              </button>
+              <button
+                type="button"
+                disabled={stagedScans.length === 0}
+                onClick={() => handleCommitStagedScans(false)}
+                className="btn-primary w-full py-3 text-sm font-bold disabled:opacity-45 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <FloppyDisk size={16} weight="bold" />
+                <span>Lưu ({stagedScans.length})</span>
               </button>
             </div>
-
-            {/* Drawer Body */}
-            <div className="overflow-y-auto flex-1 px-4 py-3.5 space-y-4">
-              {/* 1. SCAN OPTIONS & SECONDARY TOOLS DRAWER */}
-              {drawer === 'options' && (
-                <>
-                  {/* Secondary Quick Actions moved cleanly out of top/bottom bar */}
-                  <div className="grid grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDrawer(null);
-                        fileInputRef.current?.click();
-                      }}
-                      className="py-2.5 px-2 rounded-2xl bg-white/8 border border-white/10 flex flex-col items-center justify-center gap-1 text-xs font-semibold text-white cursor-pointer"
-                    >
-                      <ImageIcon size={18} weight="bold" />
-                      <span>Quét ảnh thẻ</span>
-                    </button>
-                    {torchSupported && (
-                      <button
-                        type="button"
-                        onClick={toggleTorch}
-                        className={`py-2.5 px-2 rounded-2xl border flex flex-col items-center justify-center gap-1 text-xs font-semibold cursor-pointer ${
-                          torchOn
-                            ? 'bg-amber-400/20 border-amber-400/60 text-amber-300'
-                            : 'bg-white/8 border-white/10 text-white'
-                        }`}
-                      >
-                        <Flashlight size={18} weight={torchOn ? 'fill' : 'bold'} />
-                        <span>{torchOn ? 'Tắt đèn pin' : 'Đèn pin'}</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setSoundEnabled((s) => !s)}
-                      className="py-2.5 px-2 rounded-2xl bg-white/8 border border-white/10 flex flex-col items-center justify-center gap-1 text-xs font-semibold text-white cursor-pointer"
-                    >
-                      {soundEnabled ? (
-                        <SpeakerHigh size={18} weight="bold" className="text-emerald-300" />
-                      ) : (
-                        <SpeakerSlash size={18} weight="bold" className="text-white/55" />
-                      )}
-                      <span>{soundEnabled ? 'Tiếng bíp: Bật' : 'Tiếng bíp: Tắt'}</span>
-                    </button>
-                  </div>
-
-                  {/* Default Status on Scan */}
-                  <div className="space-y-2">
-                    <div className="text-xs font-bold uppercase tracking-wider text-white/55">
-                      Trạng thái ghi nhận khi quét
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setRecordStatus('PRESENT')}
-                        className={`py-2.5 px-3 rounded-2xl text-xs font-bold border transition cursor-pointer ${
-                          recordStatus === 'PRESENT'
-                            ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300'
-                            : 'bg-white/5 border-white/10 text-white/75'
-                        }`}
-                      >
-                        Có mặt (Mặc định)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setRecordStatus('EXCUSED')}
-                        className={`py-2.5 px-3 rounded-2xl text-xs font-bold border transition cursor-pointer ${
-                          recordStatus === 'EXCUSED'
-                            ? 'bg-blue-500/20 border-blue-400/60 text-blue-300'
-                            : 'bg-white/5 border-white/10 text-white/75'
-                        }`}
-                      >
-                        Nghỉ có phép
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Scan Pace */}
-                  <div className="space-y-2">
-                    <div className="text-xs font-bold uppercase tracking-wider text-white/55">
-                      Nhịp quét liên tục
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setScanPace('continuous');
-                          setPausedSingle(false);
-                        }}
-                        className={`py-2.5 px-3 rounded-2xl text-xs font-bold border transition cursor-pointer ${
-                          scanPace === 'continuous'
-                            ? 'bg-[#D65365]/25 border-[#D65365] text-white'
-                            : 'bg-white/5 border-white/10 text-white/75'
-                        }`}
-                      >
-                        Quét liên tiếp (Nhanh)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setScanPace('single')}
-                        className={`py-2.5 px-3 rounded-2xl text-xs font-bold border transition cursor-pointer ${
-                          scanPace === 'single'
-                            ? 'bg-[#D65365]/25 border-[#D65365] text-white'
-                            : 'bg-white/5 border-white/10 text-white/75'
-                        }`}
-                      >
-                        Quét từng em (Tạm dừng)
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Camera Zoom Fine Slider */}
-                  {cameraState === 'active' && (
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold uppercase tracking-wider text-white/55">
-                          Mức phóng to Camera
-                        </span>
-                        <span className="font-bold tabular-nums text-[#F5A3AE]">
-                          {zoom.toFixed(1)}× {hwZoomSupported ? '(Quang học)' : '(Kỹ thuật số)'}
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={zoomRange.min}
-                        max={zoomRange.max}
-                        step={0.1}
-                        value={zoom}
-                        onChange={(e) => applyCameraZoom(Number(e.target.value))}
-                        className="w-full accent-[#D65365]"
-                      />
-                    </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setDrawer(null)}
+              className="btn-secondary w-full py-2.5 text-sm font-semibold cursor-pointer"
+            >
+              Xong
+            </button>
+          )
+        }
+      >
+        <div className="space-y-4 text-sm pb-2">
+          {/* 1. SCAN OPTIONS & SECONDARY TOOLS DRAWER */}
+          {drawer === 'options' && (
+            <>
+              <div className={`grid gap-2 ${torchSupported ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawer(null);
+                    fileInputRef.current?.click();
+                  }}
+                  className="py-2.5 px-2 rounded-2xl p-subtle flex flex-col items-center justify-center gap-1 text-xs font-semibold cursor-pointer"
+                >
+                  <ImageIcon size={18} weight="bold" />
+                  <span>Quét ảnh thẻ</span>
+                </button>
+                {torchSupported && (
+                  <button
+                    type="button"
+                    onClick={toggleTorch}
+                    className={`py-2.5 px-2 rounded-2xl flex flex-col items-center justify-center gap-1 text-xs font-semibold cursor-pointer ${
+                      torchOn ? 'st-warning' : 'p-subtle'
+                    }`}
+                  >
+                    <Flashlight size={18} weight={torchOn ? 'fill' : 'bold'} />
+                    <span>{torchOn ? 'Tắt đèn pin' : 'Đèn pin'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSoundEnabled((s) => !s)}
+                  className="py-2.5 px-2 rounded-2xl p-subtle flex flex-col items-center justify-center gap-1 text-xs font-semibold cursor-pointer"
+                >
+                  {soundEnabled ? (
+                    <SpeakerHigh size={18} weight="bold" style={{ color: 'var(--p-brand-text)' }} />
+                  ) : (
+                    <SpeakerSlash size={18} weight="bold" className="p-muted" />
                   )}
+                  <span>{soundEnabled ? 'Tiếng bíp: Bật' : 'Tiếng bíp: Tắt'}</span>
+                </button>
+              </div>
 
-                  {/* Toggle Rows */}
-                  <div className="divide-y divide-white/10 rounded-2xl bg-white/5 px-3.5">
-                    <label className="py-3 flex items-center justify-between gap-3 cursor-pointer">
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold">Chỉ nhận đúng lớp đã chọn</div>
-                        <div className="text-xs text-white/55">
-                          Chặn không ghi nhận nếu thẻ thuộc lớp khác
-                        </div>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={strictClass}
-                        onChange={(e) => setStrictClass(e.target.checked)}
-                        className="w-5 h-5 accent-[#D65365] shrink-0"
-                      />
-                    </label>
+              <div className="space-y-2">
+                <div className="text-xs font-bold uppercase tracking-wider p-muted">
+                  Trạng thái ghi nhận khi quét
+                </div>
+                <div className="grid grid-cols-2 p-1 rounded-full p-subtle gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setRecordStatus('PRESENT')}
+                    className={`py-2 rounded-full text-xs font-semibold cursor-pointer ${
+                      recordStatus === 'PRESENT' ? 'p-surface p-shadow' : 'p-muted'
+                    }`}
+                  >
+                    Có mặt (Mặc định)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRecordStatus('EXCUSED')}
+                    className={`py-2 rounded-full text-xs font-semibold cursor-pointer ${
+                      recordStatus === 'EXCUSED' ? 'p-surface p-shadow' : 'p-muted'
+                    }`}
+                  >
+                    Nghỉ có phép
+                  </button>
+                </div>
+              </div>
 
-                    <label className="py-3 flex items-center justify-between gap-3 cursor-pointer">
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold">Rung phản hồi nhẹ</div>
-                        <div className="text-xs text-white/55">
-                          Hỗ trợ trên điện thoại có motor rung
-                        </div>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={vibrateEnabled}
-                        onChange={(e) => setVibrateEnabled(e.target.checked)}
-                        className="w-5 h-5 accent-[#D65365] shrink-0"
-                      />
-                    </label>
-
-                    <label className="py-3 flex items-center justify-between gap-3 cursor-pointer">
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold">Tự mở hồ sơ khi Tra cứu</div>
-                        <div className="text-xs text-white/55">
-                          Mở ngay Hồ sơ 360 khi quét ở tab Tra cứu
-                        </div>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={autoOpenLookup}
-                        onChange={(e) => setAutoOpenLookup(e.target.checked)}
-                        className="w-5 h-5 accent-[#D65365] shrink-0"
-                      />
-                    </label>
-                  </div>
-
-                  {activeSession && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDrawer(null);
-                        onClose();
-                        onOpenSessionDetail(activeSession.id, selectedClassId);
-                      }}
-                      className="w-full py-3 rounded-full bg-white/10 text-xs font-bold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <span>Xem danh sách buổi điểm danh ({presentInSessionCount} đã lưu)</span>
-                      <ArrowRight size={14} weight="bold" />
-                    </button>
-                  )}
-                </>
-              )}
-
-              {/* 2. SESSION PICKER DRAWER */}
-              {drawer === 'session' && (
-                <div className="space-y-3">
-                  <div className="divide-y divide-white/10 rounded-2xl bg-white/5 overflow-hidden">
-                    {scannableSessions.length === 0 ? (
-                      <div className="p-4 text-center text-xs text-white/60">
-                        Chưa có buổi học hôm nay hoặc trước đó.
-                      </div>
-                    ) : (
-                      scannableSessions.slice(0, 18).map((s) => {
-                        const active = s.id === selectedSessionId;
-                        const isToday = s.date === todayIso;
-                        const typeMeta = SESSION_TYPE_META[s.sessionType];
-                        return (
-                          <button
-                            key={s.id}
-                            type="button"
-                            onClick={() => {
-                              setSelectedSessionId(s.id);
-                              setDrawer(null);
-                              setFeedback(null);
-                            }}
-                            className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-left cursor-pointer"
-                            style={active ? { background: 'rgba(214,83,101,0.22)' } : undefined}
-                          >
-                            <div className="min-w-0 flex-1">
-                              <div className="text-sm font-bold text-white clamp-1">{s.title}</div>
-                              <div className="text-xs text-white/60 clamp-1 mt-0.5">
-                                {isToday ? 'Hôm nay' : formatViDate(s.date)} · {s.startTime}–{s.endTime} ·{' '}
-                                {typeMeta.shortLabel}
-                              </div>
-                            </div>
-                            {active && <Check size={17} weight="bold" className="text-[#F5A3AE] shrink-0" />}
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
-
+              <div className="space-y-2">
+                <div className="text-xs font-bold uppercase tracking-wider p-muted">
+                  Nhịp quét liên tục
+                </div>
+                <div className="grid grid-cols-2 p-1 rounded-full p-subtle gap-1">
                   <button
                     type="button"
                     onClick={() => {
-                      setDrawer(null);
-                      onClose();
-                      onCreateSession();
+                      setScanPace('continuous');
+                      setPausedSingle(false);
                     }}
-                    className="w-full py-3 rounded-full bg-white/10 text-xs font-bold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className={`py-2 rounded-full text-xs font-semibold cursor-pointer ${
+                      scanPace === 'continuous' ? 'p-surface p-shadow' : 'p-muted'
+                    }`}
                   >
-                    <Plus size={15} weight="bold" />
-                    <span>Tạo buổi học / Thánh lễ mới</span>
-                  </button>
-                </div>
-              )}
-
-              {/* 3. CLASS FILTER DRAWER */}
-              {drawer === 'class' && (
-                <div className="space-y-3">
-                  <div className="relative">
-                    <MagnifyingGlass
-                      size={16}
-                      className="text-white/50 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                    />
-                    <input
-                      type="text"
-                      value={classSearch}
-                      onChange={(e) => setClassSearch(e.target.value)}
-                      placeholder="Tìm lớp nhanh..."
-                      className="w-full rounded-full bg-white/8 border border-white/15 pl-9 pr-3.5 py-2.5 text-sm text-white placeholder:text-white/45 outline-none focus:border-[#D65365]"
-                    />
-                  </div>
-                  <div className="divide-y divide-white/10 rounded-2xl bg-white/5 overflow-hidden">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedClassId(null);
-                        setDrawer(null);
-                      }}
-                      className="w-full px-3.5 py-3 flex items-center justify-between text-sm font-semibold text-white cursor-pointer"
-                      style={!selectedClassId ? { background: 'rgba(214,83,101,0.22)' } : undefined}
-                    >
-                      <span>Tất cả các lớp</span>
-                      {!selectedClassId && <Check size={16} weight="bold" className="text-[#F5A3AE]" />}
-                    </button>
-                    {orderedClasses.map((c) => {
-                      const active = c.id === selectedClassId;
-                      const isMine = assignedClassIds.includes(c.id);
-                      return (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={() => {
-                            setSelectedClassId(c.id);
-                            setDrawer(null);
-                          }}
-                          className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-sm font-semibold text-left text-white cursor-pointer"
-                          style={active ? { background: 'rgba(214,83,101,0.22)' } : undefined}
-                        >
-                          <span className="clamp-1">
-                            {c.name}
-                            {isMine ? ' · Phụ trách' : ''}
-                          </span>
-                          {active && <Check size={16} weight="bold" className="text-[#F5A3AE] shrink-0" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* 4. MANUAL CODE / STUDENT SEARCH DRAWER */}
-              {drawer === 'manual' && (
-                <div className="space-y-3">
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (manualQuery.trim()) {
-                        handleDecodedValue(manualQuery.trim(), false);
-                        setManualQuery('');
-                        setDrawer(null);
-                      }
-                    }}
-                    className="flex items-center gap-2"
-                  >
-                    <input
-                      type="text"
-                      value={manualQuery}
-                      onChange={(e) => setManualQuery(e.target.value)}
-                      placeholder="Nhập mã USR-TN-..., CLS:... hoặc tên..."
-                      className="flex-1 rounded-full bg-white/8 border border-white/15 px-4 py-2.5 text-sm text-white placeholder:text-white/45 outline-none focus:border-[#D65365]"
-                      autoFocus
-                    />
-                    <button
-                      type="submit"
-                      className="px-4 py-2.5 rounded-full bg-[#D65365] text-sm font-bold text-white shrink-0 cursor-pointer"
-                    >
-                      {intent === 'attendance' ? 'Ghi' : 'Tìm'}
-                    </button>
-                  </form>
-
-                  <div className="divide-y divide-white/10 rounded-2xl bg-white/5 overflow-hidden">
-                    {manualCandidates.map((p) => {
-                      const isStaged = stagedScans.some((item) => item.person.id === p.id);
-                      const isDone =
-                        intent === 'attendance' &&
-                        activeSession &&
-                        (isStaged ||
-                          attendance.some(
-                            (r) =>
-                              r.sessionId === activeSession.id &&
-                              r.personId === p.id &&
-                              r.status === recordStatus,
-                          ));
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => {
-                            handleDecodedValue(p.userId, false);
-                            setDrawer(null);
-                          }}
-                          className={`div-${p.division} w-full px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left cursor-pointer`}
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            <div className="w-8 h-8 rounded-full d-avatar flex items-center justify-center font-bold text-[11px] shrink-0">
-                              {getInitials(p)}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="text-sm font-semibold text-white clamp-1">
-                                {getFullName(p)}
-                              </div>
-                              <div className="text-[11px] font-mono text-white/55 clamp-1">
-                                {p.userId}
-                              </div>
-                            </div>
-                          </div>
-                          {intent === 'lookup' ? (
-                            <span className="text-xs font-bold text-[#F5A3AE] shrink-0">Xem</span>
-                          ) : isDone ? (
-                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-bold shrink-0">
-                              {isStaged ? 'Chờ lưu' : recordStatus === 'EXCUSED' ? 'Có phép' : 'Có mặt'}
-                            </span>
-                          ) : (
-                            <span className="text-xs font-bold text-[#F5A3AE] shrink-0">
-                              Điểm danh
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* 5. STAGED SCANS REVIEW DRAWER (Search, Filter, Delete Mistakes, Save) */}
-              {drawer === 'staged' && (() => {
-                const sq = normalizeVi(stagedSearch);
-                const stagedClassIds = Array.from(
-                  new Set(stagedScans.map((s) => s.person.classId || 'UNASSIGNED')),
-                );
-                const filteredStaged = stagedScans.filter((item) => {
-                  if (
-                    stagedClassFilter !== 'ALL' &&
-                    (item.person.classId || 'UNASSIGNED') !== stagedClassFilter
-                  ) {
-                    return false;
-                  }
-                  if (stagedStatusFilter !== 'ALL' && item.status !== stagedStatusFilter) {
-                    return false;
-                  }
-                  if (sq) {
-                    const clsName =
-                      classes.find((c) => c.id === item.person.classId)?.name || '';
-                    const hay = normalizeVi(
-                      [
-                        item.person.saintName,
-                        item.person.lastMiddleName,
-                        item.person.firstName,
-                        item.person.userId,
-                        clsName,
-                      ].join(' '),
-                    );
-                    if (!hay.includes(sq)) return false;
-                  }
-                  return true;
-                });
-
-                return (
-                  <div className="space-y-3">
-                    <div className="relative">
-                      <MagnifyingGlass
-                        size={16}
-                        className="text-white/50 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                      />
-                      <input
-                        type="text"
-                        value={stagedSearch}
-                        onChange={(e) => setStagedSearch(e.target.value)}
-                        placeholder="Tìm tên em hoặc mã USR-TN-..."
-                        className="w-full rounded-full bg-white/8 border border-white/15 pl-9 pr-3.5 py-2.5 text-sm text-white placeholder:text-white/45 outline-none focus:border-[#D65365]"
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <select
-                        value={stagedClassFilter}
-                        onChange={(e) => setStagedClassFilter(e.target.value)}
-                        className="rounded-full bg-white/8 border border-white/15 px-3 py-2 text-xs font-semibold text-white outline-none"
-                      >
-                        <option value="ALL" className="bg-[#16161B]">
-                          Tất cả lớp ({stagedScans.length})
-                        </option>
-                        {stagedClassIds.map((cid) => {
-                          const cls = classes.find((c) => c.id === cid);
-                          return (
-                            <option key={cid} value={cid} className="bg-[#16161B]">
-                              {cls ? cls.name : 'Chưa xếp lớp'}
-                            </option>
-                          );
-                        })}
-                      </select>
-
-                      <select
-                        value={stagedStatusFilter}
-                        onChange={(e) =>
-                          setStagedStatusFilter(e.target.value as 'ALL' | 'PRESENT' | 'EXCUSED')
-                        }
-                        className="rounded-full bg-white/8 border border-white/15 px-3 py-2 text-xs font-semibold text-white outline-none"
-                      >
-                        <option value="ALL" className="bg-[#16161B]">
-                          Mọi trạng thái
-                        </option>
-                        <option value="PRESENT" className="bg-[#16161B]">
-                          Có mặt
-                        </option>
-                        <option value="EXCUSED" className="bg-[#16161B]">
-                          Có phép
-                        </option>
-                      </select>
-                    </div>
-
-                    {filteredStaged.length === 0 ? (
-                      <div className="py-10 text-center text-xs text-white/55">
-                        {stagedScans.length === 0
-                          ? 'Chưa quét em thiếu nhi nào trong phiên này.'
-                          : 'Không có thiếu nhi nào khớp bộ lọc.'}
-                      </div>
-                    ) : (
-                      <div className="divide-y divide-white/10 rounded-2xl bg-white/5 overflow-hidden">
-                        {filteredStaged.map((item) => {
-                          const clsName =
-                            classes.find((c) => c.id === item.person.classId)?.name ||
-                            'Chưa xếp lớp';
-                          return (
-                            <div
-                              key={item.person.id}
-                              className={`div-${item.person.division} px-3.5 py-2.5 flex items-center justify-between gap-2.5`}
-                            >
-                              <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                <div className="w-8 h-8 rounded-full d-avatar flex items-center justify-center font-bold text-[11px] shrink-0">
-                                  {getInitials(item.person)}
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                  <div className="text-sm font-semibold text-white clamp-1">
-                                    {getFullName(item.person)}
-                                  </div>
-                                  <div className="text-[11px] text-white/60 clamp-1">
-                                    {clsName} · {item.scannedAt}
-                                  </div>
-                                </div>
-                              </div>
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
-                                  item.status === 'EXCUSED'
-                                    ? 'bg-blue-500/20 text-blue-300'
-                                    : 'bg-emerald-500/20 text-emerald-300'
-                                }`}
-                              >
-                                {item.status === 'EXCUSED' ? 'Có phép' : 'Có mặt'}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setStagedScans((prev) =>
-                                    prev.filter((s) => s.person.id !== item.person.id),
-                                  );
-                                  setRecentScans((prev) =>
-                                    prev.filter((s) => s.person.id !== item.person.id),
-                                  );
-                                }}
-                                className="w-8 h-8 rounded-full bg-rose-500/15 text-rose-300 flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition"
-                                aria-label="Xóa khỏi phiên quét"
-                              >
-                                <Trash size={15} weight="bold" />
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-            </div>
-
-            <div className="px-4 pt-2.5 border-t border-white/10 shrink-0">
-              {drawer === 'staged' ? (
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setDrawer(null)}
-                    className="w-full py-2.5 rounded-full bg-white/10 text-sm font-semibold text-white cursor-pointer"
-                  >
-                    Quét tiếp
+                    Quét liên tiếp
                   </button>
                   <button
                     type="button"
-                    disabled={stagedScans.length === 0}
-                    onClick={() => handleCommitStagedScans(false)}
-                    className="w-full py-2.5 rounded-full bg-[#D65365] disabled:opacity-45 text-sm font-bold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    onClick={() => setScanPace('single')}
+                    className={`py-2 rounded-full text-xs font-semibold cursor-pointer ${
+                      scanPace === 'single' ? 'p-surface p-shadow' : 'p-muted'
+                    }`}
                   >
-                    <FloppyDisk size={16} weight="bold" />
-                    <span>Lưu ({stagedScans.length})</span>
+                    Quét từng em
                   </button>
                 </div>
-              ) : (
+              </div>
+
+              {cameraState === 'active' && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold uppercase tracking-wider p-muted">
+                      Mức phóng to Camera
+                    </span>
+                    <span className="font-bold tabular-nums" style={{ color: 'var(--p-brand-text)' }}>
+                      {zoom.toFixed(1)}× {hwZoomSupported ? '(Quang học)' : '(Kỹ thuật số)'}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={zoomRange.min}
+                    max={zoomRange.max}
+                    step={0.1}
+                    value={zoom}
+                    onChange={(e) => applyCameraZoom(Number(e.target.value))}
+                    className="w-full accent-[#B83A4B]"
+                  />
+                </div>
+              )}
+
+              <div className="p-divider rounded-2xl p-subtle px-3.5">
+                <label className="py-3 flex items-center justify-between gap-3 cursor-pointer">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold">Chỉ nhận đúng lớp đã chọn</div>
+                    <div className="text-xs p-muted clamp-1">
+                      Chặn không ghi nhận nếu thẻ thuộc lớp khác
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={strictClass}
+                    onChange={(e) => setStrictClass(e.target.checked)}
+                    className="w-5 h-5 accent-[#B83A4B] shrink-0"
+                  />
+                </label>
+
+                <label className="py-3 flex items-center justify-between gap-3 cursor-pointer">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold">Rung phản hồi nhẹ</div>
+                    <div className="text-xs p-muted clamp-1">
+                      Hỗ trợ trên điện thoại có motor rung
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={vibrateEnabled}
+                    onChange={(e) => setVibrateEnabled(e.target.checked)}
+                    className="w-5 h-5 accent-[#B83A4B] shrink-0"
+                  />
+                </label>
+
+                <label className="py-3 flex items-center justify-between gap-3 cursor-pointer">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold">Tự mở hồ sơ khi Tra cứu</div>
+                    <div className="text-xs p-muted clamp-1">
+                      Mở ngay Hồ sơ 360 khi quét ở tab Tra cứu
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={autoOpenLookup}
+                    onChange={(e) => setAutoOpenLookup(e.target.checked)}
+                    className="w-5 h-5 accent-[#B83A4B] shrink-0"
+                  />
+                </label>
+              </div>
+
+              {activeSession && (
                 <button
                   type="button"
-                  onClick={() => setDrawer(null)}
-                  className="w-full py-2.5 rounded-full bg-white/10 text-sm font-semibold text-white cursor-pointer"
+                  onClick={() => {
+                    setDrawer(null);
+                    onClose();
+                    onOpenSessionDetail(activeSession.id, selectedClassId);
+                  }}
+                  className="btn-secondary w-full py-3 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  Xong
+                  <span>Xem danh sách buổi điểm danh ({presentInSessionCount} đã lưu)</span>
+                  <ArrowRight size={14} weight="bold" />
                 </button>
               )}
-            </div>
-          </div>
-        </div>
-      )}
+            </>
+          )}
 
-      {/* UNSAVED STAGED SCANS CONFIRMATION OVERLAY */}
-      {closeConfirmOpen && (
-        <div className="fixed inset-0 z-[70] bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-[24px] bg-[#1A1A22] border border-white/14 p-5 space-y-4 text-white sheet-enter">
-            <div className="space-y-1">
-              <h3 className="text-base font-bold">
-                Chưa lưu {stagedScans.length} thiếu nhi vừa quét
-              </h3>
-              <p className="text-xs text-white/70 leading-relaxed">
-                Bạn muốn lưu điểm danh cho {stagedScans.length} em vào hệ thống trước khi đóng máy quét không?
-              </p>
-            </div>
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => handleCommitStagedScans(true)}
-                className="w-full py-3 rounded-full bg-[#D65365] text-sm font-bold text-white cursor-pointer"
-              >
-                Lưu điểm danh &amp; Đóng
-              </button>
+          {/* 2. SESSION PICKER DRAWER */}
+          {drawer === 'session' && (
+            <div className="space-y-3">
+              <div className="p-divider rounded-2xl overflow-hidden border" style={{ borderColor: 'var(--p-divider)' }}>
+                {scannableSessions.length === 0 ? (
+                  <div className="p-4 text-center text-xs p-muted">
+                    Chưa có buổi học hôm nay hoặc trước đó.
+                  </div>
+                ) : (
+                  scannableSessions.slice(0, 18).map((s) => {
+                    const active = s.id === selectedSessionId;
+                    const isToday = s.date === todayIso;
+                    const typeMeta = SESSION_TYPE_META[s.sessionType];
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedSessionId(s.id);
+                          setDrawer(null);
+                          setFeedback(null);
+                        }}
+                        className="list-row w-full px-3.5 py-3 flex items-center justify-between gap-2 text-left cursor-pointer"
+                        style={active ? { background: 'var(--p-brand-soft)' } : undefined}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-bold clamp-1">{s.title}</div>
+                          <div className="text-xs p-muted clamp-1 mt-0.5">
+                            {isToday ? 'Hôm nay' : formatViDate(s.date)} · {s.startTime}–{s.endTime} ·{' '}
+                            {typeMeta.shortLabel}
+                          </div>
+                        </div>
+                        {active && (
+                          <Check size={17} weight="bold" style={{ color: 'var(--p-brand-text)' }} className="shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
               <button
                 type="button"
                 onClick={() => {
-                  setCloseConfirmOpen(false);
-                  setStagedScans([]);
+                  setDrawer(null);
                   onClose();
+                  onCreateSession();
                 }}
-                className="w-full py-2.5 rounded-full bg-rose-500/18 text-sm font-semibold text-rose-300 cursor-pointer"
+                className="btn-secondary w-full py-3 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                Bỏ danh sách tạm &amp; Đóng
-              </button>
-              <button
-                type="button"
-                onClick={() => setCloseConfirmOpen(false)}
-                className="w-full py-2.5 rounded-full bg-white/10 text-sm font-semibold text-white cursor-pointer"
-              >
-                Ở lại quét tiếp
+                <Plus size={15} weight="bold" />
+                <span>Tạo buổi học / Thánh lễ mới</span>
               </button>
             </div>
-          </div>
+          )}
+
+          {/* 3. CLASS FILTER DRAWER */}
+          {drawer === 'class' && (
+            <div className="space-y-3">
+              <div className="relative">
+                <MagnifyingGlass
+                  size={16}
+                  className="p-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                />
+                <input
+                  type="text"
+                  value={classSearch}
+                  onChange={(e) => setClassSearch(e.target.value)}
+                  placeholder="Tìm lớp nhanh..."
+                  className="p-input pl-10 rounded-full"
+                />
+              </div>
+              <div className="p-divider rounded-2xl overflow-hidden border" style={{ borderColor: 'var(--p-divider)' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedClassId(null);
+                    setDrawer(null);
+                  }}
+                  className="list-row w-full px-3.5 py-3 flex items-center justify-between text-sm font-semibold cursor-pointer"
+                  style={!selectedClassId ? { background: 'var(--p-brand-soft)' } : undefined}
+                >
+                  <span>Tất cả các lớp</span>
+                  {!selectedClassId && (
+                    <Check size={16} weight="bold" style={{ color: 'var(--p-brand-text)' }} />
+                  )}
+                </button>
+                {orderedClasses.map((c) => {
+                  const active = c.id === selectedClassId;
+                  const isMine = assignedClassIds.includes(c.id);
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedClassId(c.id);
+                        setDrawer(null);
+                      }}
+                      className="list-row w-full px-3.5 py-3 flex items-center justify-between gap-2 text-sm font-semibold text-left cursor-pointer"
+                      style={active ? { background: 'var(--p-brand-soft)' } : undefined}
+                    >
+                      <span className="clamp-1">
+                        {c.name}
+                        {isMine ? ' · Phụ trách' : ''}
+                      </span>
+                      {active && (
+                        <Check size={16} weight="bold" style={{ color: 'var(--p-brand-text)' }} className="shrink-0" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 4. MANUAL CODE / STUDENT SEARCH DRAWER */}
+          {drawer === 'manual' && (
+            <div className="space-y-3">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (manualQuery.trim()) {
+                    handleDecodedValue(manualQuery.trim(), false);
+                    setManualQuery('');
+                    setDrawer(null);
+                  }
+                }}
+                className="flex items-center gap-2"
+              >
+                <input
+                  type="text"
+                  value={manualQuery}
+                  onChange={(e) => setManualQuery(e.target.value)}
+                  placeholder="Nhập mã USR-TN-..., CLS:... hoặc tên..."
+                  className="p-input flex-1 rounded-full"
+                  autoFocus
+                />
+                <button
+                  type="submit"
+                  className="btn-primary px-4 py-2.5 text-sm font-bold shrink-0 cursor-pointer"
+                >
+                  {intent === 'attendance' ? 'Ghi' : 'Tìm'}
+                </button>
+              </form>
+
+              <div className="p-divider rounded-2xl overflow-hidden border" style={{ borderColor: 'var(--p-divider)' }}>
+                {manualCandidates.map((p) => {
+                  const isStaged = stagedScans.some((item) => item.person.id === p.id);
+                  const isDone =
+                    intent === 'attendance' &&
+                    activeSession &&
+                    (isStaged ||
+                      attendance.some(
+                        (r) =>
+                          r.sessionId === activeSession.id &&
+                          r.personId === p.id &&
+                          r.status === recordStatus,
+                      ));
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        handleDecodedValue(p.userId, false);
+                        setDrawer(null);
+                      }}
+                      className={`div-${p.division} list-row w-full px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left cursor-pointer`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <div className="w-8 h-8 rounded-full d-avatar flex items-center justify-center font-bold text-[11px] shrink-0">
+                          {getInitials(p)}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-semibold clamp-1">
+                            {getFullName(p)}
+                          </div>
+                          <div className="text-[11px] font-mono p-muted clamp-1">
+                            {p.userId}
+                          </div>
+                        </div>
+                      </div>
+                      {intent === 'lookup' ? (
+                        <span className="text-xs font-bold shrink-0" style={{ color: 'var(--p-brand-text)' }}>
+                          Xem
+                        </span>
+                      ) : isDone ? (
+                        <span className="st-pill st-success shrink-0">
+                          {isStaged ? 'Chờ lưu' : recordStatus === 'EXCUSED' ? 'Có phép' : 'Có mặt'}
+                        </span>
+                      ) : (
+                        <span className="text-xs font-bold shrink-0" style={{ color: 'var(--p-brand-text)' }}>
+                          Điểm danh
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 5. STAGED SCANS REVIEW DRAWER (Search, SearchableSelect Filters, Delete, Save) */}
+          {drawer === 'staged' && (() => {
+            const sq = normalizeVi(stagedSearch);
+            const stagedClassIds = Array.from(
+              new Set(stagedScans.map((s) => s.person.classId || 'UNASSIGNED')),
+            );
+            const filteredStaged = stagedScans.filter((item) => {
+              if (
+                stagedClassFilter !== 'ALL' &&
+                (item.person.classId || 'UNASSIGNED') !== stagedClassFilter
+              ) {
+                return false;
+              }
+              if (stagedStatusFilter !== 'ALL' && item.status !== stagedStatusFilter) {
+                return false;
+              }
+              if (sq) {
+                const clsName =
+                  classes.find((c) => c.id === item.person.classId)?.name || '';
+                const hay = normalizeVi(
+                  [
+                    item.person.saintName,
+                    item.person.lastMiddleName,
+                    item.person.firstName,
+                    item.person.userId,
+                    clsName,
+                  ].join(' '),
+                );
+                if (!hay.includes(sq)) return false;
+              }
+              return true;
+            });
+
+            return (
+              <div className="space-y-3">
+                <div className="relative">
+                  <MagnifyingGlass
+                    size={16}
+                    className="p-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  />
+                  <input
+                    type="text"
+                    value={stagedSearch}
+                    onChange={(e) => setStagedSearch(e.target.value)}
+                    placeholder="Tìm tên em hoặc mã USR-TN-..."
+                    className="p-input pl-10 rounded-full"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <SearchableSelect
+                    mode="single"
+                    compact
+                    zIndex={72}
+                    prefixLabel="Lớp:"
+                    value={stagedClassFilter}
+                    onChange={setStagedClassFilter}
+                    sheetTitle="Lọc theo lớp trong phiên"
+                    searchPlaceholder="Tìm nhanh tên lớp..."
+                    options={[
+                      { value: 'ALL', label: `Tất cả (${stagedScans.length})` },
+                      ...stagedClassIds.map((cid) => {
+                        const cls = classes.find((c) => c.id === cid);
+                        const cnt = stagedScans.filter(
+                          (s) => (s.person.classId || 'UNASSIGNED') === cid,
+                        ).length;
+                        return {
+                          value: cid,
+                          label: cls ? cls.name : 'Chưa xếp lớp',
+                          badgeText: `${cnt} em`,
+                          avatarText: cls ? cls.short : '?',
+                          divClass: cls ? `div-${cls.division}` : undefined,
+                        };
+                      }),
+                    ]}
+                  />
+
+                  <SearchableSelect
+                    mode="single"
+                    compact
+                    zIndex={72}
+                    prefixLabel="Loại:"
+                    value={stagedStatusFilter}
+                    onChange={(v) => setStagedStatusFilter(v as 'ALL' | 'PRESENT' | 'EXCUSED')}
+                    sheetTitle="Lọc theo trạng thái"
+                    options={[
+                      { value: 'ALL', label: 'Tất cả' },
+                      { value: 'PRESENT', label: 'Có mặt' },
+                      { value: 'EXCUSED', label: 'Nghỉ có phép' },
+                    ]}
+                  />
+                </div>
+
+                {filteredStaged.length === 0 ? (
+                  <div className="py-10 text-center text-xs p-muted">
+                    {stagedScans.length === 0
+                      ? 'Chưa quét em thiếu nhi nào trong phiên này.'
+                      : 'Không có thiếu nhi nào khớp bộ lọc.'}
+                  </div>
+                ) : (
+                  <div className="p-divider rounded-2xl overflow-hidden border" style={{ borderColor: 'var(--p-divider)' }}>
+                    {filteredStaged.map((item) => {
+                      const clsName =
+                        classes.find((c) => c.id === item.person.classId)?.name ||
+                        'Chưa xếp lớp';
+                      return (
+                        <div
+                          key={item.person.id}
+                          className={`div-${item.person.division} px-3.5 py-2.5 flex items-center justify-between gap-2.5`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <div className="w-8 h-8 rounded-full d-avatar flex items-center justify-center font-bold text-[11px] shrink-0">
+                              {getInitials(item.person)}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-sm font-semibold clamp-1">
+                                {getFullName(item.person)}
+                              </div>
+                              <div className="text-xs p-muted clamp-1">
+                                {clsName} · {item.scannedAt}
+                              </div>
+                            </div>
+                          </div>
+                          <span
+                            className={`st-pill shrink-0 ${
+                              item.status === 'EXCUSED' ? 'st-info' : 'st-success'
+                            }`}
+                          >
+                            {item.status === 'EXCUSED' ? 'Có phép' : 'Có mặt'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStagedScans((prev) =>
+                                prev.filter((s) => s.person.id !== item.person.id),
+                              );
+                              setRecentScans((prev) =>
+                                prev.filter((s) => s.person.id !== item.person.id),
+                              );
+                            }}
+                            className="btn-destructive-ghost w-8 h-8 flex items-center justify-center shrink-0 cursor-pointer"
+                            aria-label="Xóa khỏi phiên quét"
+                          >
+                            <Trash size={16} weight="bold" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
-      )}
+      </BottomSheet>
+
+      {/* UNSAVED STAGED SCANS CONFIRMATION (LIGHT BOTTOM SHEET) */}
+      <BottomSheet
+        open={closeConfirmOpen}
+        onClose={() => setCloseConfirmOpen(false)}
+        zIndex={75}
+        title={`Chưa lưu ${stagedScans.length} thiếu nhi vừa quét`}
+        subtitle="Lưu điểm danh trước khi đóng máy quét?"
+      >
+        <div className="space-y-2.5 pb-2">
+          <p className="text-sm p-muted leading-relaxed">
+            Bạn đang có <strong>{stagedScans.length}</strong> thiếu nhi trong phiên quét chưa được lưu lên hệ thống.
+          </p>
+          <button
+            type="button"
+            onClick={() => handleCommitStagedScans(true)}
+            className="btn-primary w-full py-3 text-sm font-bold cursor-pointer"
+          >
+            Lưu điểm danh &amp; Đóng
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCloseConfirmOpen(false);
+              setStagedScans([]);
+              onClose();
+            }}
+            className="btn-destructive-ghost w-full py-2.5 text-sm font-semibold cursor-pointer"
+            style={{ background: 'rgba(220,38,38,0.08)', color: '#DC2626' }}
+          >
+            Bỏ danh sách tạm &amp; Đóng
+          </button>
+          <button
+            type="button"
+            onClick={() => setCloseConfirmOpen(false)}
+            className="btn-secondary w-full py-2.5 text-sm font-semibold cursor-pointer"
+          >
+            Ở lại quét tiếp
+          </button>
+        </div>
+      </BottomSheet>
     </div>
   );
 };
