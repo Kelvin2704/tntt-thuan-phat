@@ -146,21 +146,22 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
         </div>
 
         <div className="px-5 pb-5 space-y-4">
-          {/* 3-Column Visual Feature Highlights */}
-          <div className="grid grid-cols-3 gap-2">
-            {HIGHLIGHTS.map(({ icon: Icon, label, sub, bg, fg }) => (
+          {/* 3-Column Borderless Feature Highlights (matching Truy cập nhanh) */}
+          <div className="grid grid-cols-3 gap-x-2 gap-y-2 py-1">
+            {HIGHLIGHTS.map(({ icon: Icon, label, bg, fg }) => (
               <div
                 key={label}
-                className="rounded-2xl p-2.5 p-subtle text-center flex flex-col items-center gap-1.5"
+                className="flex flex-col items-center justify-start gap-1.5 py-1 text-center"
               >
                 <span
-                  className="w-9 h-9 rounded-xl flex items-center justify-center"
+                  className="w-11 h-11 rounded-[16px] flex items-center justify-center shrink-0"
                   style={{ background: bg, color: fg }}
                 >
-                  <Icon size={18} weight="fill" />
+                  <Icon size={22} weight="fill" />
                 </span>
-                <div className="text-[11.5px] font-bold leading-tight">{label}</div>
-                <div className="text-[10px] p-muted leading-tight">{sub}</div>
+                <span className="text-[12px] font-semibold leading-tight text-center clamp-2 px-0.5">
+                  {label}
+                </span>
               </div>
             ))}
           </div>
