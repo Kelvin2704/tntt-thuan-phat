@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   CalendarSlash,
   CaretRight,
@@ -6,11 +6,13 @@ import {
   CloudArrowUp,
   CloudCheck,
   Database,
+  DownloadSimple,
   GoogleLogo,
   Moon,
   Sparkle,
   Sun,
   Trash,
+  UploadSimple,
 } from '@phosphor-icons/react';
 import { BackButton } from '../components/BackButton';
 import { BrandLogo } from '../components/BrandLogo';
@@ -38,6 +40,8 @@ interface SettingsPageProps {
   onOpenHolidays: () => void;
   onLoadDemo: () => void;
   onClearAll: () => void;
+  onExportBackup: () => void;
+  onRestoreBackup: (file: File) => void;
   onSignInGoogle: () => void;
   onPushCloud: () => void;
   onPullCloud: () => void;
@@ -65,10 +69,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onOpenHolidays,
   onLoadDemo,
   onClearAll,
+  onExportBackup,
+  onRestoreBackup,
   onSignInGoogle,
   onPushCloud,
   onPullCloud,
 }) => {
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
   return (
     <div className="page-enter flex-1 flex flex-col pb-12">
       {/* Standardized Subpage Header */}
@@ -175,6 +182,35 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
           {canManageSystemData && (
             <div className="space-y-2 pt-1">
+              <input
+                ref={backupInputRef}
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) onRestoreBackup(file);
+                }}
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={onExportBackup}
+                  className="btn-secondary w-full py-2.5 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <DownloadSimple size={15} weight="bold" />
+                  <span>Sao lưu (.json)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => backupInputRef.current?.click()}
+                  className="btn-secondary w-full py-2.5 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <UploadSimple size={15} weight="bold" />
+                  <span>Khôi phục file</span>
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={onLoadDemo}

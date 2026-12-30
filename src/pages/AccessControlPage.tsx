@@ -1186,58 +1186,17 @@ export const AccessControlPage: React.FC<AccessControlPageProps> = ({
         }
       >
         <form id="invite-member-form" onSubmit={handleCreateInvite} className="space-y-3.5 text-sm pb-2">
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full p-subtle">
-            <button
-              type="button"
-              onClick={() => {
-                setInviteChannel('email');
-                setInvError('');
-              }}
-              className={`py-2 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                inviteChannel === 'email' ? 'p-surface p-shadow' : 'p-muted'
-              }`}
-            >
-              <EnvelopeSimple size={15} weight="bold" /> Email Google
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setInviteChannel('phone');
-                setInvError('');
-              }}
-              className={`py-2 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                inviteChannel === 'phone' ? 'p-surface p-shadow' : 'p-muted'
-              }`}
-            >
-              <Phone size={15} weight="bold" /> Số điện thoại
-            </button>
+          <div>
+            <label className="block p-muted mb-1">Email Google *</label>
+            <input
+              type="email"
+              required
+              value={invEmail}
+              onChange={(e) => setInvEmail(e.target.value)}
+              placeholder="huynhtruong@gmail.com"
+              className="p-input"
+            />
           </div>
-
-          {inviteChannel === 'email' ? (
-            <div>
-              <label className="block p-muted mb-1">Email Google *</label>
-              <input
-                type="email"
-                required
-                value={invEmail}
-                onChange={(e) => setInvEmail(e.target.value)}
-                placeholder="huynhtruong@gmail.com"
-                className="p-input"
-              />
-            </div>
-          ) : (
-            <div>
-              <label className="block p-muted mb-1">Số điện thoại Việt Nam *</label>
-              <input
-                type="tel"
-                required
-                value={invPhone}
-                onChange={(e) => setInvPhone(e.target.value)}
-                placeholder="0901234567"
-                className="p-input font-mono"
-              />
-            </div>
-          )}
 
           <div>
             <label className="block p-muted mb-1">Tên gợi nhớ (tùy chọn)</label>

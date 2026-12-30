@@ -22,6 +22,7 @@ import {
   UploadSimple,
 } from '@phosphor-icons/react';
 import { AppHeader } from './components/AppHeader';
+import { AuthGateScreen } from './components/AuthGateScreen';
 import { BackToTopButton } from './components/BackToTopButton';
 import { ConfirmSheet } from './components/ConfirmSheet';
 import { FloatingNav } from './components/FloatingNav';
@@ -40,7 +41,7 @@ import {
 } from './components/sheets/NotificationsSheet';
 import { PersonFormSheet } from './components/sheets/PersonFormSheet';
 import { QrBatchExportSheet } from './components/sheets/QrBatchExportSheet';
-import { QrScannerSheet } from './components/sheets/QrScannerSheet';
+import { QrScannerSheet, type StagedScanItem } from './components/sheets/QrScannerSheet';
 import {
   HolidayEventFormSheet,
   HolidayTypeFormSheet,
@@ -85,6 +86,7 @@ import {
   subscribeParishInvites,
   subscribeParishMembers,
   subscribeParishTenant,
+  subscribeParishWorkspace,
   subscribeUserAccount,
   updateOwnMemberRequest,
 } from './lib/cloudSync';
@@ -347,6 +349,7 @@ export function App() {
     divisionIds: [],
     classIds: [],
   });
+  const [authInitializing, setAuthInitializing] = useState(true);
   const [authLoading, setAuthLoading] = useState(false);
   const [authNotice, setAuthNotice] = useState<{
     message: string;
@@ -691,6 +694,7 @@ export function App() {
     let unsubTenant: (() => void) | null = null;
     let unsubMembers: (() => void) | null = null;
     let unsubInvites: (() => void) | null = null;
+    let unsubWorkspace: (() => void) | null = null;
 
     const clearSubs = () => {
       if (unsubAccount) { unsubAccount(); unsubAccount = null; }
@@ -698,6 +702,7 @@ export function App() {
       if (unsubTenant) { unsubTenant(); unsubTenant = null; }
       if (unsubMembers) { unsubMembers(); unsubMembers = null; }
       if (unsubInvites) { unsubInvites(); unsubInvites = null; }
+      if (unsubWorkspace) { unsubWorkspace(); unsubWorkspace = null; }
     };
 
     const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
@@ -709,6 +714,7 @@ export function App() {
         setOwnMembership(null);
         setRolePreview((p) => ({ ...p, enabled: false }));
         setLastSyncedLabel(null);
+        setAuthInitializing(false);
         return;
       }
 
@@ -764,6 +770,17 @@ export function App() {
           }
 
           await hydrateParishWorkspace(fbUser.uid, fbUser.email, profile, targetParishId, member);
+
+          // Live multi-user sync so Sunday QR attendance & roster edits appear in real time without overwriting
+          unsubWorkspace = subscribeParishWorkspace(targetParishId, (patch) => {
+            if (cloudHydratedKeyRef.current !== `${fbUser.uid}::${targetParishId}`) return;
+            skipNextAutoPushRef.current = true;
+            if (patch.classes) setClasses(patch.classes);
+            if (patch.people) setPeople(patch.people);
+            if (patch.schedules) setSchedules(patch.schedules);
+            if (patch.holidays) setHolidays(patch.holidays);
+            if (patch.attendance) setAttendance(patch.attendance);
+          });
         }
       } catch (err) {
         console.error(err);
@@ -772,6 +789,7 @@ export function App() {
         });
       } finally {
         setAuthLoading(false);
+        setAuthInitializing(false);
       }
     });
 
@@ -791,17 +809,22 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Debounced auto-push to Firestore whenever workspace data changes (strictly gated by actual RBAC write role!)
+  // Debounced auto-push to Firestore whenever workspace data changes (strictly gated by actual RBAC write role & scope!)
   useEffect(() => {
     const uid = userAccount?.uid;
     const expectedKey = uid ? `${uid}::${activeParishId}` : null;
     if (!uid || !expectedKey || cloudHydratedKeyRef.current !== expectedKey) return;
     if (!access.isActive || access.isPreviewing) return;
 
-    const scopes = computeWriteScopes(access.actualRole);
+    const baseScopes = computeWriteScopes(access.actualRole);
     const canWriteAnything =
-      scopes.canWriteStructure || scopes.canWriteHolidays || scopes.canWriteRosters || scopes.canWriteAttendance;
+      baseScopes.canWriteStructure || baseScopes.canWriteHolidays || baseScopes.canWriteRosters || baseScopes.canWriteAttendance;
     if (!canWriteAnything) return;
+
+    const allowDeleteBuckets =
+      access.actualRole === 'SUPER_ADMIN' || access.actualRole === 'ADMIN';
+    const scopedClassIds =
+      access.scopeType === 'CLASSES' ? access.classIds : null;
 
     if (skipNextAutoPushRef.current) {
       skipNextAutoPushRef.current = false;
@@ -823,7 +846,11 @@ export function App() {
             holidays,
             attendance,
           },
-          scopes,
+          {
+            ...baseScopes,
+            allowDeleteBuckets,
+            scopedClassIds,
+          },
         );
         setLastSyncedLabel(`Đã đồng bộ · ${formatNowTime()}`);
       } catch (err) {
@@ -842,6 +869,8 @@ export function App() {
     access.isActive,
     access.isPreviewing,
     access.actualRole,
+    access.scopeType,
+    access.classIds,
     computeWriteScopes,
     classes,
     people,
@@ -1353,6 +1382,91 @@ export function App() {
     showToast('Đã xóa sạch toàn bộ dữ liệu.');
   };
 
+  // Full Parish JSON Backup & Restore (self-service disaster recovery)
+  const handleExportBackupJson = () => {
+    const payload = {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      parish: {
+        id: activeParish.id,
+        name: activeParish.name,
+        diocese: activeParish.diocese,
+        code: activeParish.code,
+      },
+      classes,
+      people,
+      schedules,
+      holidayTypes,
+      holidays,
+      attendance,
+    };
+    const json = JSON.stringify(payload, null, 2);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sao-luu-${activeParish.id}-${toIsoDate(new Date())}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+    showToast(`Đã tải bản sao lưu (${classes.length} lớp · ${people.length} hồ sơ)!`);
+  };
+
+  const handleRestoreBackupJson = (file: File) => {
+    if (!access.can('manageSystemData')) {
+      showToast('Chỉ Quản trị viên / SuperAdmin mới có quyền khôi phục dữ liệu.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || '{}')) as {
+          classes?: ParishClass[];
+          people?: Person[];
+          schedules?: ClassScheduleSession[];
+          holidayTypes?: HolidayType[];
+          holidays?: HolidayEvent[];
+          attendance?: AttendanceRecord[];
+        };
+        if (!Array.isArray(parsed.classes) || !Array.isArray(parsed.people)) {
+          showToast('File sao lưu không đúng định dạng hợp lệ.');
+          return;
+        }
+        const nextClasses = parsed.classes;
+        const nextPeople = parsed.people;
+        const nextSchedules = Array.isArray(parsed.schedules) ? parsed.schedules : [];
+        const nextHolidayTypes =
+          Array.isArray(parsed.holidayTypes) && parsed.holidayTypes.length > 0
+            ? parsed.holidayTypes
+            : DEFAULT_HOLIDAY_TYPES;
+        const nextHolidays = Array.isArray(parsed.holidays) ? parsed.holidays : [];
+        const nextAttendance = Array.isArray(parsed.attendance) ? parsed.attendance : [];
+
+        setDangerConfirm({
+          open: true,
+          title: 'Khôi phục từ file sao lưu?',
+          description: `Sẽ thay thế dữ liệu hiện tại bằng ${nextClasses.length} lớp, ${nextPeople.length} hồ sơ và ${nextAttendance.length} lượt điểm danh từ file "${file.name}".`,
+          confirmLabel: 'Khôi phục ngay',
+          onConfirm: () => {
+            setDangerConfirm((d) => ({ ...d, open: false }));
+            setClasses(nextClasses);
+            setPeople(nextPeople);
+            setSchedules(nextSchedules);
+            setHolidayTypes(nextHolidayTypes);
+            setHolidays(nextHolidays);
+            setAttendance(nextAttendance);
+            setViewStack([]);
+            showToast(`Đã khôi phục ${nextClasses.length} lớp & ${nextPeople.length} hồ sơ!`);
+          },
+        });
+      } catch {
+        showToast('Không đọc được file JSON sao lưu.');
+      }
+    };
+    reader.readAsText(file);
+  };
+
   // Attendance mutations (synchronized across Schedule, Class Detail, and Profile!)
   const handleSetAttendanceStatus = useCallback(
     (sessionId: string, person: Person, status: AttendanceStatus | null) => {
@@ -1376,6 +1490,32 @@ export function App() {
       });
     },
     [],
+  );
+
+  const handleCommitQrScans = useCallback(
+    (sessionId: string, items: StagedScanItem[]) => {
+      if (items.length === 0) return;
+      setAttendance((prev) => {
+        const map = new Map(prev.map((r) => [r.id, r]));
+        items.forEach(({ person, status, scannedAt }) => {
+          const recId = `${sessionId}__${person.id}`;
+          const existing = map.get(recId);
+          map.set(recId, {
+            id: recId,
+            sessionId,
+            personId: person.id,
+            classId: person.classId,
+            status,
+            method: 'QR',
+            checkedAt: scannedAt || existing?.checkedAt || formatNowTime(),
+            note: existing?.note || '',
+          });
+        });
+        return Array.from(map.values());
+      });
+      showToast(`Đã lưu điểm danh cho ${items.length} thiếu nhi!`);
+    },
+    [showToast],
   );
 
   const handleRecordQrScan = useCallback(
@@ -3041,6 +3181,8 @@ export function App() {
             })
           }
           onSignInGoogle={handleSignInGoogle}
+          onExportBackup={handleExportBackupJson}
+          onRestoreBackup={handleRestoreBackupJson}
           onPushCloud={handleManualPushCloud}
           onPullCloud={handleManualPullCloud}
         />
@@ -3206,6 +3348,27 @@ export function App() {
 
     return null;
   };
+
+  // Strict authentication gate: require Google Sign-In before entering the app
+  if (!userAccount) {
+    return (
+      <div id="app-shell" className={`flex flex-col ${dark ? 'theme-dark' : ''}`}>
+        <AuthGateScreen
+          parish={activeParish}
+          authLoading={authLoading}
+          authInitializing={authInitializing}
+          authNotice={authNotice}
+          incomingInvite={incomingInvite}
+          onSignInGoogle={handleSignInGoogle}
+          onDismissIncomingInvite={() => {
+            setIncomingInvite(null);
+            clearInviteParamsFromUrl();
+          }}
+        />
+        <Toast message={toastMsg} />
+      </div>
+    );
+  }
 
   // Strict security gate: Pending or Suspended accounts cannot view any parish student PII or UI
   if (userAccount && (access.isPending || access.isSuspended)) {
@@ -3412,6 +3575,7 @@ export function App() {
         people={scopedPeople}
         attendance={attendance}
         onRecordScan={handleRecordQrScan}
+        onCommitScans={handleCommitQrScans}
         onUndoScan={(sid, person) => handleSetAttendanceStatus(sid, person, null)}
         onOpenProfile={(pid) => openProfile(pid)}
         onOpenClassDetail={openClassDetail}

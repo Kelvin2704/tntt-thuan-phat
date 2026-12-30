@@ -753,21 +753,24 @@ async function syncParishCollectionDocs<T extends { id: string }>(
   colName: string,
   items: T[],
   serialize: (item: T) => Record<string, unknown>,
+  allowDelete = true,
 ): Promise<void> {
-  const existingSnap = await getDocs(
-    query(collection(db, colName), where('parishId', '==', parishId)),
-  );
   const keepDocIds = new Set(items.map((item) => `${parishId}__${item.id.slice(0, 64)}`));
 
   const batch = writeBatch(db);
   let ops = 0;
 
-  existingSnap.docs.forEach((d) => {
-    if (!keepDocIds.has(d.id)) {
-      batch.delete(d.ref);
-      ops++;
-    }
-  });
+  if (allowDelete) {
+    const existingSnap = await getDocs(
+      query(collection(db, colName), where('parishId', '==', parishId)),
+    );
+    existingSnap.docs.forEach((d) => {
+      if (!keepDocIds.has(d.id)) {
+        batch.delete(d.ref);
+        ops++;
+      }
+    });
+  }
 
   items.forEach((item) => {
     const docId = `${parishId}__${item.id.slice(0, 64)}`;
@@ -783,6 +786,118 @@ async function syncParishCollectionDocs<T extends { id: string }>(
   if (ops > 0) await batch.commit();
 }
 
+export function subscribeParishWorkspace(
+  parishId: string,
+  onPatch: (patch: Partial<CloudWorkspaceSnapshot>) => void,
+): Unsubscribe {
+  const unsubClasses = onSnapshot(
+    query(collection(db, 'parish_classes'), where('parishId', '==', parishId)),
+    (snap) => {
+      const classes: ParishClass[] = snap.docs.map((d) => {
+        const x = d.data();
+        return {
+          id: String(x.classId),
+          gradeId: String(x.gradeId),
+          division: x.division as ParishClass['division'],
+          name: String(x.name),
+          short: String(x.short),
+          room: String(x.room || ''),
+        };
+      });
+      onPatch({ classes });
+    },
+    () => {},
+  );
+
+  const unsubRosters = onSnapshot(
+    query(collection(db, 'parish_rosters'), where('parishId', '==', parishId)),
+    (snap) => {
+      const people: Person[] = [];
+      snap.docs.forEach((d) => {
+        const raw = String(d.data().recordsJson || '[]');
+        try {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr)) people.push(...(arr as Person[]));
+        } catch {
+          // ignore malformed bucket
+        }
+      });
+      onPatch({ people });
+    },
+    () => {},
+  );
+
+  const unsubSchedules = onSnapshot(
+    query(collection(db, 'parish_schedules'), where('parishId', '==', parishId)),
+    (snap) => {
+      const schedules: ClassScheduleSession[] = snap.docs.map((d) => {
+        const x = d.data();
+        return {
+          id: String(x.sessionId),
+          title: String(x.title),
+          date: String(x.date),
+          startTime: String(x.startTime),
+          endTime: String(x.endTime),
+          sessionType: x.sessionType as ClassScheduleSession['sessionType'],
+          scope: x.scope as ClassScheduleSession['scope'],
+          classIds: Array.isArray(x.classIds) ? x.classIds.map(String) : [],
+          note: String(x.note || ''),
+        };
+      });
+      onPatch({ schedules });
+    },
+    () => {},
+  );
+
+  const unsubHolidays = onSnapshot(
+    query(collection(db, 'parish_holidays'), where('parishId', '==', parishId)),
+    (snap) => {
+      const holidays: HolidayEvent[] = snap.docs.map((d) => {
+        const x = d.data();
+        return {
+          id: String(x.holidayId),
+          title: String(x.title),
+          typeId: String(x.typeId),
+          startDate: String(x.startDate),
+          endDate: String(x.endDate),
+          scope: x.scope as HolidayEvent['scope'],
+          classIds: Array.isArray(x.classIds) ? x.classIds.map(String) : [],
+          skipAttendance: Boolean(x.skipAttendance),
+          note: String(x.note || ''),
+        };
+      });
+      onPatch({ holidays });
+    },
+    () => {},
+  );
+
+  const unsubAttendance = onSnapshot(
+    query(collection(db, 'parish_attendance'), where('parishId', '==', parishId)),
+    (snap) => {
+      const attendance: AttendanceRecord[] = [];
+      snap.docs.forEach((d) => {
+        const raw = String(d.data().recordsJson || '[]');
+        try {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr)) attendance.push(...(arr as AttendanceRecord[]));
+        } catch {
+          // ignore malformed bucket
+        }
+      });
+      onPatch({ attendance });
+    },
+    () => {},
+  );
+
+  return () => {
+    unsubClasses();
+    unsubRosters();
+    unsubSchedules();
+    unsubHolidays();
+    unsubAttendance();
+  };
+}
+
 export async function pushCloudWorkspace(
   parishId: string,
   uid: string,
@@ -792,6 +907,8 @@ export async function pushCloudWorkspace(
     canWriteHolidays: boolean;
     canWriteRosters: boolean;
     canWriteAttendance: boolean;
+    allowDeleteBuckets?: boolean;
+    scopedClassIds?: string[] | null;
   },
 ): Promise<void> {
   const scopes = allowedScopes || {
@@ -799,36 +916,59 @@ export async function pushCloudWorkspace(
     canWriteHolidays: true,
     canWriteRosters: true,
     canWriteAttendance: true,
+    allowDeleteBuckets: true,
+    scopedClassIds: null,
   };
+  const allowDelete = scopes.allowDeleteBuckets !== false;
+  const scopedClassSet =
+    Array.isArray(scopes.scopedClassIds) && scopes.scopedClassIds.length > 0
+      ? new Set(scopes.scopedClassIds)
+      : null;
 
   try {
     if (scopes.canWriteStructure) {
-      await syncParishCollectionDocs(parishId, uid, 'parish_classes', snapshot.classes, (c) => ({
-        classId: c.id.slice(0, 64),
-        gradeId: c.gradeId.slice(0, 64),
-        division: c.division,
-        name: c.name.slice(0, 100),
-        short: c.short.slice(0, 12),
-        room: (c.room || '').slice(0, 120),
-      }));
+      await syncParishCollectionDocs(
+        parishId,
+        uid,
+        'parish_classes',
+        snapshot.classes,
+        (c) => ({
+          classId: c.id.slice(0, 64),
+          gradeId: c.gradeId.slice(0, 64),
+          division: c.division,
+          name: c.name.slice(0, 100),
+          short: c.short.slice(0, 12),
+          room: (c.room || '').slice(0, 120),
+        }),
+        allowDelete,
+      );
 
-      await syncParishCollectionDocs(parishId, uid, 'parish_schedules', snapshot.schedules, (s) => ({
-        sessionId: s.id.slice(0, 64),
-        title: s.title.slice(0, 160),
-        date: s.date,
-        startTime: s.startTime.slice(0, 10),
-        endTime: s.endTime.slice(0, 10),
-        sessionType: s.sessionType,
-        scope: s.scope,
-        classIds: Array.from(new Set(s.classIds)).slice(0, 50),
-        note: (s.note || '').slice(0, 500),
-      }));
+      await syncParishCollectionDocs(
+        parishId,
+        uid,
+        'parish_schedules',
+        snapshot.schedules,
+        (s) => ({
+          sessionId: s.id.slice(0, 64),
+          title: s.title.slice(0, 160),
+          date: s.date,
+          startTime: s.startTime.slice(0, 10),
+          endTime: s.endTime.slice(0, 10),
+          sessionType: s.sessionType,
+          scope: s.scope,
+          classIds: Array.from(new Set(s.classIds)).slice(0, 50),
+          note: (s.note || '').slice(0, 500),
+        }),
+        allowDelete,
+      );
     }
 
     if (scopes.canWriteRosters) {
       const buckets = new Map<string, Person[]>();
       snapshot.people.forEach((p) => {
         const bucketId = p.personType !== 'STUDENT' ? 'staff' : p.classId || 'unassigned';
+        if (scopedClassSet && bucketId !== 'staff' && !scopedClassSet.has(bucketId)) return;
+        if (scopedClassSet && bucketId === 'staff') return;
         if (!buckets.has(bucketId)) buckets.set(bucketId, []);
         buckets.get(bucketId)!.push(p);
       });
@@ -839,11 +979,18 @@ export async function pushCloudWorkspace(
         recordCount: Math.min(300, records.length),
       }));
 
-      await syncParishCollectionDocs(parishId, uid, 'parish_rosters', bucketItems, (b) => ({
-        bucketId: b.bucketId,
-        recordsJson: b.recordsJson,
-        recordCount: b.recordCount,
-      }));
+      await syncParishCollectionDocs(
+        parishId,
+        uid,
+        'parish_rosters',
+        bucketItems,
+        (b) => ({
+          bucketId: b.bucketId,
+          recordsJson: b.recordsJson,
+          recordCount: b.recordCount,
+        }),
+        allowDelete,
+      );
     }
 
     if (scopes.canWriteHolidays) {
@@ -859,40 +1006,59 @@ export async function pushCloudWorkspace(
           skipAttendance: Boolean(t.skipAttendance),
           description: (t.description || '').slice(0, 300),
         }),
+        allowDelete,
       );
 
-      await syncParishCollectionDocs(parishId, uid, 'parish_holidays', snapshot.holidays, (h) => ({
-        holidayId: h.id.slice(0, 64),
-        title: h.title.slice(0, 160),
-        typeId: h.typeId.slice(0, 64),
-        startDate: h.startDate,
-        endDate: h.endDate >= h.startDate ? h.endDate : h.startDate,
-        scope: h.scope,
-        classIds: Array.from(new Set(h.classIds)).slice(0, 50),
-        skipAttendance: Boolean(h.skipAttendance),
-        note: (h.note || '').slice(0, 500),
-      }));
+      await syncParishCollectionDocs(
+        parishId,
+        uid,
+        'parish_holidays',
+        snapshot.holidays,
+        (h) => ({
+          holidayId: h.id.slice(0, 64),
+          title: h.title.slice(0, 160),
+          typeId: h.typeId.slice(0, 64),
+          startDate: h.startDate,
+          endDate: h.endDate >= h.startDate ? h.endDate : h.startDate,
+          scope: h.scope,
+          classIds: Array.from(new Set(h.classIds)).slice(0, 50),
+          skipAttendance: Boolean(h.skipAttendance),
+          note: (h.note || '').slice(0, 500),
+        }),
+        allowDelete,
+      );
     }
 
     if (scopes.canWriteAttendance) {
+      // Bucket attendance per (sessionId + classId) so concurrent QR scans by different classes NEVER overwrite each other!
       const attBuckets = new Map<string, AttendanceRecord[]>();
       snapshot.attendance.forEach((rec) => {
-        const sid = rec.sessionId.slice(0, 64);
-        if (!attBuckets.has(sid)) attBuckets.set(sid, []);
-        attBuckets.get(sid)!.push(rec);
+        if (scopedClassSet && rec.classId && !scopedClassSet.has(rec.classId)) return;
+        const clsKey = (rec.classId || 'none').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 28);
+        const sidKey = rec.sessionId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 34);
+        const bucketId = `${sidKey}_${clsKey}`.slice(0, 64);
+        if (!attBuckets.has(bucketId)) attBuckets.set(bucketId, []);
+        attBuckets.get(bucketId)!.push(rec);
       });
-      const attItems = Array.from(attBuckets.entries()).map(([sessionId, records]) => ({
-        id: sessionId,
-        sessionId,
+      const attItems = Array.from(attBuckets.entries()).map(([bucketId, records]) => ({
+        id: bucketId,
+        sessionId: bucketId,
         recordsJson: JSON.stringify(records).slice(0, 350000),
         recordCount: Math.min(1500, records.length),
       }));
 
-      await syncParishCollectionDocs(parishId, uid, 'parish_attendance', attItems, (a) => ({
-        sessionId: a.sessionId,
-        recordsJson: a.recordsJson,
-        recordCount: a.recordCount,
-      }));
+      await syncParishCollectionDocs(
+        parishId,
+        uid,
+        'parish_attendance',
+        attItems,
+        (a) => ({
+          sessionId: a.sessionId,
+          recordsJson: a.recordsJson,
+          recordCount: a.recordCount,
+        }),
+        allowDelete,
+      );
     }
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `parish_workspace/${parishId}`);

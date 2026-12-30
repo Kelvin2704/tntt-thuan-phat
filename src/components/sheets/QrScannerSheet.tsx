@@ -8,8 +8,10 @@ import {
   Check,
   CheckCircle,
   Flashlight,
+  FloppyDisk,
   Image as ImageIcon,
   Keyboard,
+  ListChecks,
   MagnifyingGlass,
   MagnifyingGlassMinus,
   MagnifyingGlassPlus,
@@ -19,6 +21,7 @@ import {
   SlidersHorizontal,
   SpeakerHigh,
   SpeakerSlash,
+  Trash,
   UserFocus,
   WarningCircle,
   X,
@@ -53,6 +56,12 @@ export interface QrScanResult {
   checkedAt: string;
 }
 
+export interface StagedScanItem {
+  person: Person;
+  status: 'PRESENT' | 'EXCUSED';
+  scannedAt: string;
+}
+
 interface QrScannerSheetProps {
   open: boolean;
   onClose: () => void;
@@ -71,6 +80,7 @@ interface QrScannerSheetProps {
     person: Person,
     options?: QrScanOptionsPayload,
   ) => QrScanResult;
+  onCommitScans?: (sessionId: string, items: StagedScanItem[]) => void;
   onUndoScan: (sessionId: string, person: Person) => void;
   onOpenProfile: (personId: string) => void;
   onOpenClassDetail: (classId: string) => void;
@@ -79,7 +89,7 @@ interface QrScannerSheetProps {
 }
 
 type ScanIntent = 'attendance' | 'lookup';
-type OverlayDrawer = null | 'session' | 'class' | 'options' | 'manual';
+type OverlayDrawer = null | 'session' | 'class' | 'options' | 'manual' | 'staged';
 
 interface ScanFeedback {
   kind: 'success' | 'duplicate' | 'warning' | 'error' | 'lookup_person' | 'lookup_class';
@@ -167,6 +177,7 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
   people,
   attendance,
   onRecordScan,
+  onCommitScans,
   onUndoScan,
   onOpenProfile,
   onOpenClassDetail,
@@ -180,6 +191,13 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
   const [selectedClassId, setSelectedClassId] = useState<string | null>(initialClassId);
   const [classSearch, setClassSearch] = useState('');
   const [manualQuery, setManualQuery] = useState('');
+
+  // Staged scan queue (prevents multi-user overwrite; user reviews/searches/filters/deletes then taps Save)
+  const [stagedScans, setStagedScans] = useState<StagedScanItem[]>([]);
+  const [stagedSearch, setStagedSearch] = useState('');
+  const [stagedClassFilter, setStagedClassFilter] = useState<string>('ALL');
+  const [stagedStatusFilter, setStagedStatusFilter] = useState<'ALL' | 'PRESENT' | 'EXCUSED'>('ALL');
+  const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
 
   // Attendance & Scanner Preferences
   const [recordStatus, setRecordStatus] = useState<'PRESENT' | 'EXCUSED'>('PRESENT');
@@ -355,6 +373,11 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
     setDrawer(null);
     setFeedback(null);
     setRecentScans([]);
+    setStagedScans([]);
+    setStagedSearch('');
+    setStagedClassFilter('ALL');
+    setStagedStatusFilter('ALL');
+    setCloseConfirmOpen(false);
     setManualQuery('');
     setClassSearch('');
     setPausedSingle(false);
@@ -374,6 +397,49 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialSessionId, initialClassId]);
+
+  const handleCommitStagedScans = useCallback(
+    (closeAfter = false) => {
+      if (!activeSession || stagedScans.length === 0) {
+        if (closeAfter) onClose();
+        return;
+      }
+      if (onCommitScans) {
+        onCommitScans(activeSession.id, stagedScans);
+      } else {
+        stagedScans.forEach((item) => {
+          onRecordScan(activeSession.id, selectedClassId, item.person, {
+            status: item.status,
+            strictClass: false,
+          });
+        });
+      }
+      const savedCount = stagedScans.length;
+      setStagedScans([]);
+      setRecentScans([]);
+      setDrawer(null);
+      setCloseConfirmOpen(false);
+      if (closeAfter) {
+        onClose();
+      } else {
+        setFeedback({
+          kind: 'success',
+          title: `Đã lưu điểm danh ${savedCount} thiếu nhi!`,
+          detail: `${activeSession.title} · Đồng bộ lên hệ thống`,
+          time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+        });
+      }
+    },
+    [activeSession, stagedScans, onCommitScans, onRecordScan, selectedClassId, onClose],
+  );
+
+  const handleRequestClose = useCallback(() => {
+    if (stagedScans.length > 0) {
+      setCloseConfirmOpen(true);
+      return;
+    }
+    onClose();
+  }, [stagedScans.length, onClose]);
 
   const handleDecodedValue = useCallback(
     (rawCode: string, fromCamera = true) => {
@@ -513,7 +579,7 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
         return;
       }
 
-      // Attendance mode
+      // Attendance mode -> Stage into session queue (save only when user confirms)
       if (!activeSession) {
         notifyErr();
         triggerFlash('warn');
@@ -527,64 +593,91 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
         return;
       }
 
-      const res = onRecordScan(activeSession.id, selectedClassId, matched, {
-        status: recordStatus,
-        strictClass,
-      });
+      const wrongClass =
+        selectedClassId && matched.classId !== selectedClassId ? clsName : undefined;
 
-      if (res.blockedWrongClass) {
+      if (strictClass && wrongClass) {
         notifyErr();
         triggerFlash('err');
         setFeedback({
           kind: 'error',
           person: matched,
-          title: `Chưa ghi · Khác lớp (${res.wrongClass})`,
+          title: `Chưa thêm · Khác lớp (${wrongClass})`,
           detail: `Đang bật chế độ chỉ nhận đúng lớp ${activeClass?.name || ''}.`,
-          time: res.checkedAt,
+          time: nowTime,
         });
         if (scanPace === 'single' && fromCamera) setPausedSingle(true);
         return;
       }
 
-      notifyOk();
-      setRecentScans((prev) => {
-        const filtered = prev.filter((item) => item.person.id !== matched.id);
-        return [{ person: matched, time: res.checkedAt }, ...filtered].slice(0, 8);
-      });
+      const alreadyStaged = stagedScans.find(
+        (item) => item.person.id === matched.id && item.status === recordStatus,
+      );
+      const alreadySaved = attendance.find(
+        (r) =>
+          r.sessionId === activeSession.id &&
+          r.personId === matched.id &&
+          r.status === recordStatus,
+      );
 
+      notifyOk();
       const statusText = recordStatus === 'EXCUSED' ? 'Có phép' : 'Có mặt';
 
-      if (res.wrongClass) {
-        triggerFlash('warn');
-        setFeedback({
-          kind: 'warning',
-          person: matched,
-          title: `Đã ghi ${statusText} · Khác lớp (${res.wrongClass})`,
-          detail: `${getFullName(matched)} thuộc ${res.wrongClass}`,
-          time: res.checkedAt,
-          canUndo: !res.alreadyChecked,
-          recordedSessionId: activeSession.id,
-        });
-      } else if (res.alreadyChecked) {
+      if (alreadyStaged) {
         triggerFlash('warn');
         setFeedback({
           kind: 'duplicate',
           person: matched,
-          title: `Đã ghi nhận ${statusText} trước đó`,
-          detail: `${clsName} · Lúc ${res.checkedAt}`,
-          time: res.checkedAt,
-        });
-      } else {
-        triggerFlash('ok');
-        setFeedback({
-          kind: 'success',
-          person: matched,
-          title: `Điểm danh ${statusText} thành công!`,
-          detail: `${clsName} · Lúc ${res.checkedAt}`,
-          time: res.checkedAt,
+          title: `Đã có trong danh sách chờ lưu (${statusText})`,
+          detail: `${clsName} · Quét lúc ${alreadyStaged.scannedAt}`,
+          time: nowTime,
           canUndo: true,
           recordedSessionId: activeSession.id,
         });
+      } else {
+        setStagedScans((prev) => {
+          const rest = prev.filter((item) => item.person.id !== matched.id);
+          return [{ person: matched, status: recordStatus, scannedAt: nowTime }, ...rest];
+        });
+        setRecentScans((prev) => {
+          const filtered = prev.filter((item) => item.person.id !== matched.id);
+          return [{ person: matched, time: nowTime }, ...filtered].slice(0, 8);
+        });
+
+        if (wrongClass) {
+          triggerFlash('warn');
+          setFeedback({
+            kind: 'warning',
+            person: matched,
+            title: `Tạm ghi ${statusText} · Khác lớp (${wrongClass})`,
+            detail: `${getFullName(matched)} thuộc ${wrongClass} · Bấm Lưu để ghi nhận`,
+            time: nowTime,
+            canUndo: true,
+            recordedSessionId: activeSession.id,
+          });
+        } else if (alreadySaved) {
+          triggerFlash('warn');
+          setFeedback({
+            kind: 'duplicate',
+            person: matched,
+            title: `Đã lưu ${statusText} trước đó (vẫn giữ trong phiên)`,
+            detail: `${clsName} · Lúc ${nowTime}`,
+            time: nowTime,
+            canUndo: true,
+            recordedSessionId: activeSession.id,
+          });
+        } else {
+          triggerFlash('ok');
+          setFeedback({
+            kind: 'success',
+            person: matched,
+            title: `Đã quét (${statusText}) · Chờ bấm Lưu`,
+            detail: `${clsName} · Lúc ${nowTime}`,
+            time: nowTime,
+            canUndo: true,
+            recordedSessionId: activeSession.id,
+          });
+        }
       }
 
       if (scanPace === 'single' && fromCamera) {
@@ -606,7 +699,7 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
       classes,
       students,
       attendance,
-      onRecordScan,
+      stagedScans,
       onClose,
       onOpenProfile,
       onOpenClassDetail,
@@ -1006,10 +1099,10 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
         }}
       >
         <div className="max-w-xl mx-auto flex items-center justify-between gap-2">
-          {/* Close Button */}
+          {/* Close Button (warns if unsaved staged scans exist) */}
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleRequestClose}
             className="w-10 h-10 rounded-full bg-white/12 backdrop-blur-md flex items-center justify-center text-white cursor-pointer active:scale-95 transition shrink-0"
             title="Đóng máy quét"
             aria-label="Đóng"
@@ -1049,43 +1142,21 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
             </button>
           </div>
 
-          {/* Right Quick Utilities: Torch (if available), Sound, Scan Options */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            {torchSupported && (
-              <button
-                type="button"
-                onClick={toggleTorch}
-                className={`w-10 h-10 rounded-full backdrop-blur-md flex items-center justify-center cursor-pointer active:scale-95 transition ${
-                  torchOn ? 'bg-amber-400 text-black' : 'bg-white/12 text-white'
-                }`}
-                title={torchOn ? 'Tắt đèn pin' : 'Bật đèn pin'}
-                aria-label="Đèn pin"
-              >
-                <Flashlight size={19} weight={torchOn ? 'fill' : 'regular'} />
-              </button>
+          {/* Single Compact Settings / More Button (Torch, Sound, Photo Scan, Pace, Status, Strict Class) */}
+          <button
+            type="button"
+            onClick={() => setDrawer('options')}
+            className={`w-10 h-10 rounded-full backdrop-blur-md flex items-center justify-center cursor-pointer active:scale-95 transition relative shrink-0 ${
+              torchOn ? 'bg-amber-400 text-black' : 'bg-white/12 text-white'
+            }`}
+            title="Cài đặt & Tùy chọn quét"
+            aria-label="Cài đặt & Tùy chọn quét"
+          >
+            <SlidersHorizontal size={19} weight="bold" />
+            {(hasCustomOptions || !soundEnabled) && !torchOn && (
+              <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#F5A3AE]" />
             )}
-            <button
-              type="button"
-              onClick={() => setSoundEnabled((s) => !s)}
-              className="w-10 h-10 rounded-full bg-white/12 backdrop-blur-md flex items-center justify-center text-white cursor-pointer active:scale-95 transition"
-              title={soundEnabled ? 'Tắt tiếng bíp' : 'Bật tiếng bíp'}
-              aria-label="Âm thanh quét"
-            >
-              {soundEnabled ? <SpeakerHigh size={18} /> : <SpeakerSlash size={18} className="text-white/55" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => setDrawer('options')}
-              className="w-10 h-10 rounded-full bg-white/12 backdrop-blur-md flex items-center justify-center text-white cursor-pointer active:scale-95 transition relative"
-              title="Tùy chọn quét QR"
-              aria-label="Tùy chọn quét QR"
-            >
-              <SlidersHorizontal size={19} weight="bold" />
-              {hasCustomOptions && (
-                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#F5A3AE]" />
-              )}
-            </button>
-          </div>
+          </button>
         </div>
 
         {/* Attendance Session & Class Selector Pills */}
@@ -1223,17 +1294,16 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      onUndoScan(feedback.recordedSessionId!, feedback.person!);
-                      setRecentScans((prev) =>
-                        prev.filter((item) => item.person.id !== feedback.person!.id),
-                      );
+                      const pid = feedback.person!.id;
+                      setStagedScans((prev) => prev.filter((item) => item.person.id !== pid));
+                      setRecentScans((prev) => prev.filter((item) => item.person.id !== pid));
                       setFeedback(null);
                       setPausedSingle(false);
                     }}
                     className="px-2.5 py-1.5 rounded-full bg-white/15 text-[11px] font-bold text-white inline-flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 transition"
                   >
                     <ArrowCounterClockwise size={13} weight="bold" />
-                    <span>Hoàn tác</span>
+                    <span>Bỏ ra</span>
                   </button>
                 ) : feedback.kind === 'success' ? (
                   <CheckCircle size={22} weight="fill" className="text-emerald-400 shrink-0" />
@@ -1335,20 +1405,20 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
             </div>
           )}
 
-          {/* Bottom Ergonomic 3-Action Bar */}
-          <div className="flex items-center justify-between gap-2.5 pt-1">
-            {/* Left: Scan from Photo */}
+          {/* Bottom Ergonomic Mobile-First Action Bar */}
+          <div className="flex items-center justify-between gap-2 pt-1">
+            {/* Left: Manual Input / Name Search */}
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="flex flex-col items-center justify-center gap-1 w-16 py-1.5 rounded-2xl bg-white/10 text-white cursor-pointer active:scale-95 transition shrink-0"
-              aria-label="Quét từ ảnh"
+              onClick={() => setDrawer('manual')}
+              className="flex flex-col items-center justify-center gap-0.5 w-14 py-1.5 rounded-2xl bg-white/10 text-white cursor-pointer active:scale-95 transition shrink-0"
+              aria-label="Nhập mã hoặc tìm tên"
             >
-              <ImageIcon size={20} weight="bold" />
-              <span className="text-[10.5px] font-semibold text-white/85">Ảnh thẻ</span>
+              <Keyboard size={19} weight="bold" />
+              <span className="text-[10px] font-semibold text-white/85">Nhập mã</span>
             </button>
 
-            {/* Center: Resume Scan (if paused) OR Present Counter Pill */}
+            {/* Center PRIMARY Pill: Resume Scan (if paused) OR "{x} thiếu nhi đã điểm danh" (opens review sheet) */}
             {pausedSingle ? (
               <button
                 type="button"
@@ -1364,20 +1434,16 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
             ) : intent === 'attendance' && activeSession ? (
               <button
                 type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenSessionDetail(activeSession.id, selectedClassId);
-                }}
-                className="flex-1 h-12 px-4 rounded-full bg-white/12 backdrop-blur-md border border-white/12 text-white text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition"
+                onClick={() => setDrawer('staged')}
+                className="flex-1 min-w-0 h-12 px-3.5 rounded-full bg-white/14 backdrop-blur-md border border-white/15 text-white text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition"
               >
-                <span>
-                  Đã có mặt:{' '}
+                <ListChecks size={17} weight="bold" className="text-emerald-400 shrink-0" />
+                <span className="clamp-1">
                   <strong className="text-emerald-400 text-sm tabular-nums">
-                    {presentInSessionCount}
+                    {stagedScans.length}
                   </strong>{' '}
-                  em
+                  thiếu nhi đã điểm danh
                 </span>
-                <ArrowRight size={15} weight="bold" className="text-white/70" />
               </button>
             ) : (
               <div className="flex-1 text-center text-xs text-white/65 px-2">
@@ -1385,22 +1451,33 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
               </div>
             )}
 
-            {/* Right: Manual Input / Name Search */}
-            <button
-              type="button"
-              onClick={() => setDrawer('manual')}
-              className="flex flex-col items-center justify-center gap-1 w-16 py-1.5 rounded-2xl bg-white/10 text-white cursor-pointer active:scale-95 transition shrink-0"
-              aria-label="Nhập mã hoặc tìm tên"
-            >
-              <Keyboard size={20} weight="bold" />
-              <span className="text-[10.5px] font-semibold text-white/85">Nhập mã</span>
-            </button>
+            {/* Right PRIMARY CTA: Save staged scans (when > 0) OR Scan from Photo */}
+            {intent === 'attendance' && activeSession && stagedScans.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => handleCommitStagedScans(false)}
+                className="h-12 px-4 rounded-full bg-[#D65365] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition shadow-lg shrink-0"
+              >
+                <FloppyDisk size={17} weight="bold" />
+                <span>Lưu ({stagedScans.length})</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="flex flex-col items-center justify-center gap-0.5 w-14 py-1.5 rounded-2xl bg-white/10 text-white cursor-pointer active:scale-95 transition shrink-0"
+                aria-label="Quét từ ảnh"
+              >
+                <ImageIcon size={19} weight="bold" />
+                <span className="text-[10px] font-semibold text-white/85">Ảnh thẻ</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
 
       {/* ===================================================================== */}
-      {/* DARK OVERLAY DRAWERS (100% Dark Theme for Session, Class, Options, Manual) */}
+      {/* DARK OVERLAY DRAWERS (Session, Class, Options, Manual, Staged Review) */}
       {/* ===================================================================== */}
       {drawer && (
         <div
@@ -1410,7 +1487,7 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
           }}
         >
           <div
-            className="w-full max-w-lg rounded-t-[26px] sm:rounded-[26px] bg-[#16161B] text-white border-t sm:border border-white/12 flex flex-col max-h-[82dvh] overflow-hidden sheet-enter"
+            className="w-full max-w-lg rounded-t-[26px] sm:rounded-[26px] bg-[#16161B] text-white border-t sm:border border-white/12 flex flex-col max-h-[84dvh] overflow-hidden sheet-enter"
             style={{
               paddingBottom: 'max(14px, calc(env(safe-area-inset-bottom) + 8px))',
             }}
@@ -1420,15 +1497,22 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
               <div>
                 <h3 className="text-base font-bold text-white">
                   {drawer === 'options'
-                    ? 'Tùy chọn quét QR'
+                    ? 'Tiện ích & Tùy chọn quét'
                     : drawer === 'session'
                       ? 'Chọn buổi điểm danh'
                       : drawer === 'class'
                         ? 'Lọc theo lớp'
-                        : intent === 'attendance'
-                          ? 'Nhập mã / Điểm danh nhanh'
-                          : 'Nhập mã / Tra cứu nhanh'}
+                        : drawer === 'staged'
+                          ? `Phiên quét hiện tại (${stagedScans.length} em)`
+                          : intent === 'attendance'
+                            ? 'Nhập mã / Điểm danh nhanh'
+                            : 'Nhập mã / Tra cứu nhanh'}
                 </h3>
+                {drawer === 'staged' && activeSession && (
+                  <p className="text-xs text-white/60 mt-0.5 clamp-1">
+                    {activeSession.title} · Đã lưu trước đó: {presentInSessionCount} em
+                  </p>
+                )}
               </div>
               <button
                 type="button"
@@ -1442,9 +1526,50 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
 
             {/* Drawer Body */}
             <div className="overflow-y-auto flex-1 px-4 py-3.5 space-y-4">
-              {/* 1. SCAN OPTIONS DRAWER */}
+              {/* 1. SCAN OPTIONS & SECONDARY TOOLS DRAWER */}
               {drawer === 'options' && (
                 <>
+                  {/* Secondary Quick Actions moved cleanly out of top/bottom bar */}
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDrawer(null);
+                        fileInputRef.current?.click();
+                      }}
+                      className="py-2.5 px-2 rounded-2xl bg-white/8 border border-white/10 flex flex-col items-center justify-center gap-1 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      <ImageIcon size={18} weight="bold" />
+                      <span>Quét ảnh thẻ</span>
+                    </button>
+                    {torchSupported && (
+                      <button
+                        type="button"
+                        onClick={toggleTorch}
+                        className={`py-2.5 px-2 rounded-2xl border flex flex-col items-center justify-center gap-1 text-xs font-semibold cursor-pointer ${
+                          torchOn
+                            ? 'bg-amber-400/20 border-amber-400/60 text-amber-300'
+                            : 'bg-white/8 border-white/10 text-white'
+                        }`}
+                      >
+                        <Flashlight size={18} weight={torchOn ? 'fill' : 'bold'} />
+                        <span>{torchOn ? 'Tắt đèn pin' : 'Đèn pin'}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSoundEnabled((s) => !s)}
+                      className="py-2.5 px-2 rounded-2xl bg-white/8 border border-white/10 flex flex-col items-center justify-center gap-1 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      {soundEnabled ? (
+                        <SpeakerHigh size={18} weight="bold" className="text-emerald-300" />
+                      ) : (
+                        <SpeakerSlash size={18} weight="bold" className="text-white/55" />
+                      )}
+                      <span>{soundEnabled ? 'Tiếng bíp: Bật' : 'Tiếng bíp: Tắt'}</span>
+                    </button>
+                  </div>
+
                   {/* Default Status on Scan */}
                   <div className="space-y-2">
                     <div className="text-xs font-bold uppercase tracking-wider text-white/55">
@@ -1552,21 +1677,6 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
 
                     <label className="py-3 flex items-center justify-between gap-3 cursor-pointer">
                       <div className="min-w-0">
-                        <div className="text-sm font-semibold">Âm báo bíp khi quét</div>
-                        <div className="text-xs text-white/55">
-                          Phát tiếng xác nhận mỗi khi đọc được mã
-                        </div>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={soundEnabled}
-                        onChange={(e) => setSoundEnabled(e.target.checked)}
-                        className="w-5 h-5 accent-[#D65365] shrink-0"
-                      />
-                    </label>
-
-                    <label className="py-3 flex items-center justify-between gap-3 cursor-pointer">
-                      <div className="min-w-0">
                         <div className="text-sm font-semibold">Rung phản hồi nhẹ</div>
                         <div className="text-xs text-white/55">
                           Hỗ trợ trên điện thoại có motor rung
@@ -1595,6 +1705,21 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
                       />
                     </label>
                   </div>
+
+                  {activeSession && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDrawer(null);
+                        onClose();
+                        onOpenSessionDetail(activeSession.id, selectedClassId);
+                      }}
+                      className="w-full py-3 rounded-full bg-white/10 text-xs font-bold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <span>Xem danh sách buổi điểm danh ({presentInSessionCount} đã lưu)</span>
+                      <ArrowRight size={14} weight="bold" />
+                    </button>
+                  )}
                 </>
               )}
 
@@ -1739,15 +1864,17 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
 
                   <div className="divide-y divide-white/10 rounded-2xl bg-white/5 overflow-hidden">
                     {manualCandidates.map((p) => {
+                      const isStaged = stagedScans.some((item) => item.person.id === p.id);
                       const isDone =
                         intent === 'attendance' &&
                         activeSession &&
-                        attendance.some(
-                          (r) =>
-                            r.sessionId === activeSession.id &&
-                            r.personId === p.id &&
-                            r.status === recordStatus,
-                        );
+                        (isStaged ||
+                          attendance.some(
+                            (r) =>
+                              r.sessionId === activeSession.id &&
+                              r.personId === p.id &&
+                              r.status === recordStatus,
+                          ));
                       return (
                         <button
                           key={p.id}
@@ -1775,7 +1902,7 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
                             <span className="text-xs font-bold text-[#F5A3AE] shrink-0">Xem</span>
                           ) : isDone ? (
                             <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-bold shrink-0">
-                              {recordStatus === 'EXCUSED' ? 'Có phép' : 'Có mặt'}
+                              {isStaged ? 'Chờ lưu' : recordStatus === 'EXCUSED' ? 'Có phép' : 'Có mặt'}
                             </span>
                           ) : (
                             <span className="text-xs font-bold text-[#F5A3AE] shrink-0">
@@ -1788,15 +1915,229 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
                   </div>
                 </div>
               )}
+
+              {/* 5. STAGED SCANS REVIEW DRAWER (Search, Filter, Delete Mistakes, Save) */}
+              {drawer === 'staged' && (() => {
+                const sq = normalizeVi(stagedSearch);
+                const stagedClassIds = Array.from(
+                  new Set(stagedScans.map((s) => s.person.classId || 'UNASSIGNED')),
+                );
+                const filteredStaged = stagedScans.filter((item) => {
+                  if (
+                    stagedClassFilter !== 'ALL' &&
+                    (item.person.classId || 'UNASSIGNED') !== stagedClassFilter
+                  ) {
+                    return false;
+                  }
+                  if (stagedStatusFilter !== 'ALL' && item.status !== stagedStatusFilter) {
+                    return false;
+                  }
+                  if (sq) {
+                    const clsName =
+                      classes.find((c) => c.id === item.person.classId)?.name || '';
+                    const hay = normalizeVi(
+                      [
+                        item.person.saintName,
+                        item.person.lastMiddleName,
+                        item.person.firstName,
+                        item.person.userId,
+                        clsName,
+                      ].join(' '),
+                    );
+                    if (!hay.includes(sq)) return false;
+                  }
+                  return true;
+                });
+
+                return (
+                  <div className="space-y-3">
+                    <div className="relative">
+                      <MagnifyingGlass
+                        size={16}
+                        className="text-white/50 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                      />
+                      <input
+                        type="text"
+                        value={stagedSearch}
+                        onChange={(e) => setStagedSearch(e.target.value)}
+                        placeholder="Tìm tên em hoặc mã USR-TN-..."
+                        className="w-full rounded-full bg-white/8 border border-white/15 pl-9 pr-3.5 py-2.5 text-sm text-white placeholder:text-white/45 outline-none focus:border-[#D65365]"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        value={stagedClassFilter}
+                        onChange={(e) => setStagedClassFilter(e.target.value)}
+                        className="rounded-full bg-white/8 border border-white/15 px-3 py-2 text-xs font-semibold text-white outline-none"
+                      >
+                        <option value="ALL" className="bg-[#16161B]">
+                          Tất cả lớp ({stagedScans.length})
+                        </option>
+                        {stagedClassIds.map((cid) => {
+                          const cls = classes.find((c) => c.id === cid);
+                          return (
+                            <option key={cid} value={cid} className="bg-[#16161B]">
+                              {cls ? cls.name : 'Chưa xếp lớp'}
+                            </option>
+                          );
+                        })}
+                      </select>
+
+                      <select
+                        value={stagedStatusFilter}
+                        onChange={(e) =>
+                          setStagedStatusFilter(e.target.value as 'ALL' | 'PRESENT' | 'EXCUSED')
+                        }
+                        className="rounded-full bg-white/8 border border-white/15 px-3 py-2 text-xs font-semibold text-white outline-none"
+                      >
+                        <option value="ALL" className="bg-[#16161B]">
+                          Mọi trạng thái
+                        </option>
+                        <option value="PRESENT" className="bg-[#16161B]">
+                          Có mặt
+                        </option>
+                        <option value="EXCUSED" className="bg-[#16161B]">
+                          Có phép
+                        </option>
+                      </select>
+                    </div>
+
+                    {filteredStaged.length === 0 ? (
+                      <div className="py-10 text-center text-xs text-white/55">
+                        {stagedScans.length === 0
+                          ? 'Chưa quét em thiếu nhi nào trong phiên này.'
+                          : 'Không có thiếu nhi nào khớp bộ lọc.'}
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-white/10 rounded-2xl bg-white/5 overflow-hidden">
+                        {filteredStaged.map((item) => {
+                          const clsName =
+                            classes.find((c) => c.id === item.person.classId)?.name ||
+                            'Chưa xếp lớp';
+                          return (
+                            <div
+                              key={item.person.id}
+                              className={`div-${item.person.division} px-3.5 py-2.5 flex items-center justify-between gap-2.5`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                <div className="w-8 h-8 rounded-full d-avatar flex items-center justify-center font-bold text-[11px] shrink-0">
+                                  {getInitials(item.person)}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-sm font-semibold text-white clamp-1">
+                                    {getFullName(item.person)}
+                                  </div>
+                                  <div className="text-[11px] text-white/60 clamp-1">
+                                    {clsName} · {item.scannedAt}
+                                  </div>
+                                </div>
+                              </div>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
+                                  item.status === 'EXCUSED'
+                                    ? 'bg-blue-500/20 text-blue-300'
+                                    : 'bg-emerald-500/20 text-emerald-300'
+                                }`}
+                              >
+                                {item.status === 'EXCUSED' ? 'Có phép' : 'Có mặt'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setStagedScans((prev) =>
+                                    prev.filter((s) => s.person.id !== item.person.id),
+                                  );
+                                  setRecentScans((prev) =>
+                                    prev.filter((s) => s.person.id !== item.person.id),
+                                  );
+                                }}
+                                className="w-8 h-8 rounded-full bg-rose-500/15 text-rose-300 flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition"
+                                aria-label="Xóa khỏi phiên quét"
+                              >
+                                <Trash size={15} weight="bold" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="px-4 pt-2.5 border-t border-white/10 shrink-0">
+              {drawer === 'staged' ? (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setDrawer(null)}
+                    className="w-full py-2.5 rounded-full bg-white/10 text-sm font-semibold text-white cursor-pointer"
+                  >
+                    Quét tiếp
+                  </button>
+                  <button
+                    type="button"
+                    disabled={stagedScans.length === 0}
+                    onClick={() => handleCommitStagedScans(false)}
+                    className="w-full py-2.5 rounded-full bg-[#D65365] disabled:opacity-45 text-sm font-bold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <FloppyDisk size={16} weight="bold" />
+                    <span>Lưu ({stagedScans.length})</span>
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setDrawer(null)}
+                  className="w-full py-2.5 rounded-full bg-white/10 text-sm font-semibold text-white cursor-pointer"
+                >
+                  Xong
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* UNSAVED STAGED SCANS CONFIRMATION OVERLAY */}
+      {closeConfirmOpen && (
+        <div className="fixed inset-0 z-[70] bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-[24px] bg-[#1A1A22] border border-white/14 p-5 space-y-4 text-white sheet-enter">
+            <div className="space-y-1">
+              <h3 className="text-base font-bold">
+                Chưa lưu {stagedScans.length} thiếu nhi vừa quét
+              </h3>
+              <p className="text-xs text-white/70 leading-relaxed">
+                Bạn muốn lưu điểm danh cho {stagedScans.length} em vào hệ thống trước khi đóng máy quét không?
+              </p>
+            </div>
+            <div className="space-y-2">
               <button
                 type="button"
-                onClick={() => setDrawer(null)}
+                onClick={() => handleCommitStagedScans(true)}
+                className="w-full py-3 rounded-full bg-[#D65365] text-sm font-bold text-white cursor-pointer"
+              >
+                Lưu điểm danh &amp; Đóng
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCloseConfirmOpen(false);
+                  setStagedScans([]);
+                  onClose();
+                }}
+                className="w-full py-2.5 rounded-full bg-rose-500/18 text-sm font-semibold text-rose-300 cursor-pointer"
+              >
+                Bỏ danh sách tạm &amp; Đóng
+              </button>
+              <button
+                type="button"
+                onClick={() => setCloseConfirmOpen(false)}
                 className="w-full py-2.5 rounded-full bg-white/10 text-sm font-semibold text-white cursor-pointer"
               >
-                Xong
+                Ở lại quét tiếp
               </button>
             </div>
           </div>

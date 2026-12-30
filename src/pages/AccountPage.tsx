@@ -283,132 +283,36 @@ export const AccountPage: React.FC<AccountPageProps> = ({
                   className="w-12 h-12 rounded-full flex items-center justify-center shrink-0"
                   style={{ background: 'var(--p-brand-soft)', color: 'var(--p-brand-text)' }}
                 >
-                  {authTab === 'google' ? (
-                    <GoogleLogo size={24} weight="bold" />
-                  ) : (
-                    <DeviceMobile size={24} weight="bold" />
-                  )}
+                  <GoogleLogo size={24} weight="bold" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="text-base font-bold clamp-1">Đăng nhập {activeParish.name}</div>
                   <div className="text-xs p-muted clamp-2">
-                    Hỗ trợ đăng nhập Google hoặc Số điện thoại (OTP) đồng bộ dữ liệu chung theo phân quyền.
+                    Đăng nhập bằng tài khoản Google để đồng bộ dữ liệu chung theo phân quyền.
                   </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 p-1 rounded-full p-subtle gap-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthTab('google');
-                    setPhoneMsg(null);
-                  }}
-                  className={`py-2 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                    authTab === 'google' ? 'p-surface p-shadow' : 'p-muted'
-                  }`}
-                >
-                  <GoogleLogo size={14} weight="bold" /> Google
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthTab('phone');
-                    setPhoneMsg(null);
-                  }}
-                  className={`py-2 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                    authTab === 'phone' ? 'p-surface p-shadow' : 'p-muted'
-                  }`}
-                >
-                  <DeviceMobile size={14} weight="bold" /> Số điện thoại
-                </button>
-              </div>
+              <button
+                type="button"
+                disabled={authLoading}
+                onClick={onSignInGoogle}
+                className="btn-primary w-full py-3 text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <GoogleLogo size={18} weight="bold" />
+                <span>{authLoading ? 'Đang kết nối Google...' : 'Đăng nhập bằng Google'}</span>
+              </button>
 
-              {authTab === 'google' ? (
-                <>
-                  <button
-                    type="button"
-                    disabled={authLoading}
-                    onClick={onSignInGoogle}
-                    className="btn-primary w-full py-3 text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <GoogleLogo size={18} weight="bold" />
-                    <span>{authLoading ? 'Đang kết nối Google...' : 'Đăng nhập bằng Google'}</span>
-                  </button>
-
-                  {(embedded || authNotice?.showExternalLink) && (
-                    <a
-                      href={getStandaloneSignInUrl()}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn-secondary w-full py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
-                    >
-                      <ArrowSquareOut size={15} />
-                      <span>Mở trên trình duyệt để đăng nhập Google</span>
-                    </a>
-                  )}
-                </>
-              ) : !otpConfirmation ? (
-                <form onSubmit={handleSendOtp} className="space-y-2.5">
-                  <input
-                    type="tel"
-                    required
-                    value={phoneInput}
-                    onChange={(e) => setPhoneInput(e.target.value)}
-                    placeholder="Nhập SĐT Việt Nam (VD: 0901234567)"
-                    className="p-input font-mono"
-                  />
-                  <button
-                    type="submit"
-                    disabled={phoneBusy}
-                    className="btn-primary w-full py-3 text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <DeviceMobile size={18} weight="bold" />
-                    <span>{phoneBusy ? 'Đang gửi mã OTP...' : 'Nhận mã OTP qua SMS'}</span>
-                  </button>
-                </form>
-              ) : (
-                <form onSubmit={handleVerifyOtp} className="space-y-2.5">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    required
-                    value={otpInput}
-                    onChange={(e) => setOtpInput(e.target.value)}
-                    placeholder="Nhập 6 chữ số mã OTP"
-                    className="p-input font-mono text-center tracking-widest text-base"
-                  />
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOtpConfirmation(null);
-                        setOtpInput('');
-                        setPhoneMsg(null);
-                      }}
-                      className="btn-ghost w-full py-2.5 text-sm font-semibold cursor-pointer"
-                    >
-                      Đổi SĐT
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={phoneBusy}
-                      className="btn-primary w-full py-2.5 text-sm font-semibold cursor-pointer"
-                    >
-                      {phoneBusy ? 'Đang xác thực...' : 'Xác nhận OTP'}
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {phoneMsg && (
-                <div
-                  className="rounded-2xl p-3 text-xs leading-relaxed"
-                  style={{ background: 'var(--p-brand-soft)', color: 'var(--p-brand-text)' }}
+              {(embedded || authNotice?.showExternalLink) && (
+                <a
+                  href={getStandaloneSignInUrl()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-secondary w-full py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
                 >
-                  {phoneMsg}
-                </div>
+                  <ArrowSquareOut size={15} />
+                  <span>Mở trên trình duyệt để đăng nhập Google</span>
+                </a>
               )}
             </div>
           )}
