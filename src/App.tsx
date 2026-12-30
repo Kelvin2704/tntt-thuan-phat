@@ -65,6 +65,7 @@ import {
   createDemoSchedulesAndHolidays,
   toIsoDate,
 } from './data/scheduleDefaults';
+import { DEFAULT_SAINT_FEASTS } from './data/saintDefaults';
 import { useEdgeSwipeBack } from './hooks/useEdgeSwipeBack';
 import { useMainTabSwipe } from './hooks/useMainTabSwipe';
 import {
@@ -112,6 +113,7 @@ import { GuidePage } from './pages/GuidePage';
 import { HolidayConfigPage } from './pages/HolidayConfigPage';
 import { HomePage } from './pages/HomePage';
 import { ProfilePage } from './pages/ProfilePage';
+import { SaintsConfigPage } from './pages/SaintsConfigPage';
 import { SchedulePage } from './pages/SchedulePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { StaffPage } from './pages/StaffPage';
@@ -135,6 +137,7 @@ import type {
   ProfileTabKey,
   RolePermissionMatrix,
   RolePreviewConfig,
+  SaintFeastConfig,
   StaffTabKey,
   StudentDivisionCode,
   StudentSort,
@@ -165,6 +168,7 @@ import {
   loadStoredMembers,
   loadStoredParishes,
   loadStoredPeople,
+  loadStoredSaintFeasts,
   loadStoredSchedules,
   saveStoredActiveParishId,
   saveStoredAttendance,
@@ -178,6 +182,7 @@ import {
   saveStoredMembers,
   saveStoredParishes,
   saveStoredPeople,
+  saveStoredSaintFeasts,
   saveStoredSchedules,
 } from './utils/storage';
 
@@ -324,6 +329,10 @@ export function App() {
   });
   const [holidays, setHolidays] = useState<HolidayEvent[]>(() => loadStoredHolidays());
   const [attendance, setAttendance] = useState<AttendanceRecord[]>(() => loadStoredAttendance());
+  const [saintFeasts, setSaintFeasts] = useState<SaintFeastConfig[]>(() => {
+    const stored = loadStoredSaintFeasts();
+    return stored.length > 0 ? stored : DEFAULT_SAINT_FEASTS;
+  });
   const [dark, setDark] = useState<boolean>(() => loadStoredDarkTheme());
   const [fontScale, setFontScale] = useState<FontScale>(() => loadStoredFontScale());
 
@@ -541,6 +550,10 @@ export function App() {
   useEffect(() => {
     saveStoredAttendance(attendance);
   }, [attendance]);
+
+  useEffect(() => {
+    saveStoredSaintFeasts(saintFeasts);
+  }, [saintFeasts]);
 
   useEffect(() => {
     saveStoredLocalAccount(localAccount);
@@ -1399,6 +1412,7 @@ export function App() {
       holidayTypes,
       holidays,
       attendance,
+      saintFeasts,
     };
     const json = JSON.stringify(payload, null, 2);
     const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
@@ -1428,6 +1442,7 @@ export function App() {
           holidayTypes?: HolidayType[];
           holidays?: HolidayEvent[];
           attendance?: AttendanceRecord[];
+          saintFeasts?: SaintFeastConfig[];
         };
         if (!Array.isArray(parsed.classes) || !Array.isArray(parsed.people)) {
           showToast('File sao lưu không đúng định dạng hợp lệ.');
@@ -1442,6 +1457,10 @@ export function App() {
             : DEFAULT_HOLIDAY_TYPES;
         const nextHolidays = Array.isArray(parsed.holidays) ? parsed.holidays : [];
         const nextAttendance = Array.isArray(parsed.attendance) ? parsed.attendance : [];
+        const nextSaintFeasts =
+          Array.isArray(parsed.saintFeasts) && parsed.saintFeasts.length > 0
+            ? parsed.saintFeasts
+            : null;
 
         setDangerConfirm({
           open: true,
@@ -1456,6 +1475,7 @@ export function App() {
             setHolidayTypes(nextHolidayTypes);
             setHolidays(nextHolidays);
             setAttendance(nextAttendance);
+            if (nextSaintFeasts) setSaintFeasts(nextSaintFeasts);
             setViewStack([]);
             showToast(`Đã khôi phục ${nextClasses.length} lớp & ${nextPeople.length} hồ sơ!`);
           },
@@ -1706,6 +1726,7 @@ export function App() {
   };
   const openStaff = () => pushSubView({ type: 'staff' });
   const openHolidays = () => pushSubView({ type: 'holidays' });
+  const openSaints = () => pushSubView({ type: 'saints' });
   const openSettings = () => pushSubView({ type: 'settings' });
 
   // Edge swipe-right from left edge to go back (disabled when any BottomSheet is open)
@@ -2836,16 +2857,23 @@ export function App() {
   })();
 
   const notifications = useParishNotifications({
+    classes: scopedClasses,
     people: scopedPeople,
     schedules: scopedSchedules,
     holidays: scopedHolidays,
     holidayTypes,
     attendance,
+    saintFeasts,
+    pendingMemberCount: access.can('manageMembers') ? pendingMemberCount : 0,
     userAccount,
     onOpenSession: (sid) => openAttendanceSession(sid, null),
+    onOpenClassAttendance: (cid) =>
+      pushSubView({ type: 'classDetail', classId: cid, initialTab: 'attendance' }),
+    onOpenProfile: (pid) => openProfile(pid),
     onOpenHolidays: openHolidays,
     onOpenStudents: openStudents,
     onOpenAccount: openAccount,
+    onOpenAccessControl: openAccessControl,
   });
 
   const renderMainTabPage = () => {
@@ -2988,6 +3016,7 @@ export function App() {
           holidays={scopedHolidays}
           holidayTypes={holidayTypes}
           attendance={attendance}
+          saintFeasts={saintFeasts}
           canEdit={isTargetStaff ? access.can('manageStaff') : access.can('createEditStudent')}
           canViewUnmaskedPhone={access.can('viewUnmaskedPhone')}
           canExport={access.can('exportDataAndQr')}
@@ -3138,6 +3167,23 @@ export function App() {
       );
     }
 
+    if (view.type === 'saints') {
+      return (
+        <SaintsConfigPage
+          saintFeasts={saintFeasts}
+          canManage={
+            access.can('manageSystemData') ||
+            access.can('manageHolidays') ||
+            access.can('createEditStudent')
+          }
+          onBack={popSubView}
+          onLongPressBack={openNavHistory}
+          onSaveSaintFeasts={setSaintFeasts}
+          onToast={showToast}
+        />
+      );
+    }
+
     if (view.type === 'settings') {
       return (
         <SettingsPage
@@ -3148,6 +3194,7 @@ export function App() {
           staffCount={staffCount}
           scheduleCount={scopedSchedules.length}
           holidayCount={scopedHolidays.length}
+          saintFeastCount={saintFeasts.length}
           userAccount={userAccount}
           cloudSyncing={cloudSyncing}
           lastSyncedLabel={lastSyncedLabel}
@@ -3165,6 +3212,7 @@ export function App() {
           onToggleTheme={() => setDark((d) => !d)}
           onChangeFontScale={setFontScale}
           onOpenHolidays={openHolidays}
+          onOpenSaints={openSaints}
           onLoadDemo={handleLoadDemo}
           onClearAll={() =>
             setDangerConfirm({
@@ -3596,6 +3644,7 @@ export function App() {
         defaultIsStaff={personFormState.defaultIsStaff}
         presetClassId={personFormState.presetClassId}
         classes={scopedClasses}
+        saintFeasts={saintFeasts}
         onSave={handleSavePerson}
       />
 

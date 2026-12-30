@@ -32,6 +32,7 @@ export type SubView =
   | { type: 'attendanceSession'; sessionId: string; classId?: string | null; scrollY?: number }
   | { type: 'staff'; scrollY?: number }
   | { type: 'holidays'; scrollY?: number }
+  | { type: 'saints'; scrollY?: number }
   | { type: 'settings'; scrollY?: number }
   | { type: 'guide'; scrollY?: number }
   | { type: 'accountProfile'; scrollY?: number }
@@ -220,6 +221,7 @@ export interface Person {
   classId: string | null;
   previousClass?: string;
   saintName: string;
+  feastDay?: string; // DD/MM
   lastMiddleName: string;
   firstName: string;
   gender: 'Nam' | 'Nữ';
@@ -239,6 +241,13 @@ export interface Person {
   notes: string;
   yearEndDecision?: YearEndDecision;
   classHistory?: ClassHistoryEntry[];
+}
+
+export interface SaintFeastConfig {
+  id: string;
+  saintName: string;
+  feastDay: string; // DD/MM
+  feastTitle?: string;
 }
 
 export interface ClassScheduleSession {

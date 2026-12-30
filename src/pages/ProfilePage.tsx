@@ -32,6 +32,7 @@ import {
   formatViDate,
   toIsoDate,
 } from '../data/scheduleDefaults';
+import { resolvePersonFeastDay } from '../data/saintDefaults';
 import type {
   AttendanceRecord,
   ClassScheduleSession,
@@ -42,6 +43,7 @@ import type {
   Person,
   ProfileTabKey,
   SacramentRecord,
+  SaintFeastConfig,
   SessionType,
 } from '../types/parish';
 import {
@@ -78,6 +80,7 @@ interface ProfilePageProps {
   holidays: HolidayEvent[];
   holidayTypes: HolidayType[];
   attendance: AttendanceRecord[];
+  saintFeasts?: SaintFeastConfig[];
   canEdit?: boolean;
   canViewUnmaskedPhone?: boolean;
   canExport?: boolean;
@@ -113,6 +116,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   holidays,
   holidayTypes,
   attendance,
+  saintFeasts = [],
   canEdit = true,
   canViewUnmaskedPhone = true,
   canExport = true,
@@ -129,6 +133,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   onOpenInfo,
   onCopy,
 }) => {
+  const feastInfo = resolvePersonFeastDay(p, saintFeasts);
   const [attFilter, setAttFilter] = useState<'ALL' | SessionType>('ALL');
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   const [scrolled, setScrolled] = useState(false);
@@ -699,6 +704,21 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 <div className="min-w-0">
                   <div className="text-xs p-muted">Nơi sinh</div>
                   <div className="font-medium mt-0.5 clamp-1">{p.birthPlace || '—'}</div>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs p-muted">Ngày bổn mạng</div>
+                  <div className="font-medium mt-0.5 clamp-1">
+                    {feastInfo ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="st-pill st-info tabular-nums">{feastInfo.feastDay}</span>
+                        {feastInfo.feastTitle && (
+                          <span className="text-xs p-muted clamp-1">{feastInfo.feastTitle}</span>
+                        )}
+                      </span>
+                    ) : (
+                      '—'
+                    )}
+                  </div>
                 </div>
                 <div className="col-span-2 min-w-0">
                   <div className="text-xs p-muted">Địa chỉ</div>

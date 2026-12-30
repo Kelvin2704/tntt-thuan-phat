@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import {
+  CalendarHeart,
   CalendarSlash,
   CaretRight,
   CloudArrowDown,
@@ -26,6 +27,7 @@ interface SettingsPageProps {
   staffCount: number;
   scheduleCount: number;
   holidayCount: number;
+  saintFeastCount?: number;
   userAccount: UserAccountProfile | null;
   cloudSyncing: boolean;
   lastSyncedLabel: string | null;
@@ -38,6 +40,7 @@ interface SettingsPageProps {
   onToggleTheme: () => void;
   onChangeFontScale: (scale: FontScale) => void;
   onOpenHolidays: () => void;
+  onOpenSaints: () => void;
   onLoadDemo: () => void;
   onClearAll: () => void;
   onExportBackup: () => void;
@@ -55,6 +58,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   staffCount,
   scheduleCount,
   holidayCount,
+  saintFeastCount = 0,
   userAccount,
   cloudSyncing,
   lastSyncedLabel,
@@ -67,6 +71,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onToggleTheme,
   onChangeFontScale,
   onOpenHolidays,
+  onOpenSaints,
   onLoadDemo,
   onClearAll,
   onExportBackup,
@@ -250,6 +255,23 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <CaretRight size={16} className="p-muted shrink-0" />
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={onOpenSaints}
+            className="w-full py-3 flex items-center justify-between gap-3 text-left cursor-pointer"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <CalendarHeart size={20} style={{ color: 'var(--p-brand-text)' }} className="shrink-0" />
+              <div className="min-w-0">
+                <div className="text-[15px] font-semibold clamp-1">Tên Thánh &amp; Ngày Bổn Mạng</div>
+                <div className="text-xs p-muted clamp-1">
+                  {saintFeastCount > 0 ? `${saintFeastCount} Tên Thánh đã cấu hình` : 'Gắn ngày bổn mạng cho từng Tên Thánh'}
+                </div>
+              </div>
+            </div>
+            <CaretRight size={16} className="p-muted shrink-0" />
+          </button>
 
           <button
             type="button"

@@ -8,6 +8,7 @@ import type {
   ParishMember,
   ParishTenant,
   Person,
+  SaintFeastConfig,
   UserAccountProfile,
 } from '../types/parish';
 import { createDefaultParishTenant, DEFAULT_PARISH_ID } from './permissions';
@@ -18,6 +19,7 @@ const STORAGE_SCHEDULES_KEY = 'tntt_tp_schedules_v1';
 const STORAGE_HOLIDAY_TYPES_KEY = 'tntt_tp_holiday_types_v1';
 const STORAGE_HOLIDAYS_KEY = 'tntt_tp_holidays_v1';
 const STORAGE_ATTENDANCE_KEY = 'tntt_tp_attendance_v1';
+const STORAGE_SAINT_FEASTS_KEY = 'tntt_tp_saint_feasts_v1';
 const STORAGE_ACCOUNT_KEY = 'tntt_tp_account_local_v1';
 const STORAGE_THEME_KEY = 'tntt_tp_theme_v1';
 const STORAGE_PARISHES_KEY = 'tntt_tp_parishes_v1';
@@ -86,6 +88,13 @@ export function loadStoredAttendance(): AttendanceRecord[] {
 }
 export function saveStoredAttendance(records: AttendanceRecord[]): void {
   writeJson(STORAGE_ATTENDANCE_KEY, records);
+}
+
+export function loadStoredSaintFeasts(): SaintFeastConfig[] {
+  return readJsonArray<SaintFeastConfig>(STORAGE_SAINT_FEASTS_KEY);
+}
+export function saveStoredSaintFeasts(items: SaintFeastConfig[]): void {
+  writeJson(STORAGE_SAINT_FEASTS_KEY, items);
 }
 
 export function loadStoredLocalAccount(): Partial<UserAccountProfile> {

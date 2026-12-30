@@ -3,7 +3,8 @@ import { BottomSheet } from '../BottomSheet';
 import { ConfirmSheet } from '../ConfirmSheet';
 import { SearchableSelect } from '../SearchableSelect';
 import { DIVISIONS, PERSON_TYPES } from '../../data/constants';
-import type { ParishClass, Person, PersonType } from '../../types/parish';
+import { findSaintFeastConfig, resolvePersonFeastDay } from '../../data/saintDefaults';
+import type { ParishClass, Person, PersonType, SaintFeastConfig } from '../../types/parish';
 
 interface PersonFormSheetProps {
   open: boolean;
@@ -12,6 +13,7 @@ interface PersonFormSheetProps {
   defaultIsStaff: boolean;
   presetClassId: string | null;
   classes: ParishClass[];
+  saintFeasts: SaintFeastConfig[];
   onSave: (person: Omit<Person, 'id' | 'userId' | 'memberCode'>, existingId: string | null) => void;
 }
 
@@ -48,10 +50,13 @@ export const PersonFormSheet: React.FC<PersonFormSheetProps> = ({
   defaultIsStaff,
   presetClassId,
   classes,
+  saintFeasts,
   onSave,
 }) => {
   const [isStaff, setIsStaff] = useState(defaultIsStaff);
   const [saintName, setSaintName] = useState('');
+  const [feastDay, setFeastDay] = useState('');
+  const [customSaintMode, setCustomSaintMode] = useState(false);
   const [gender, setGender] = useState<'Nam' | 'Nữ'>('Nam');
   const [lastMiddleName, setLastMiddleName] = useState('');
   const [firstName, setFirstName] = useState('');
@@ -92,9 +97,12 @@ export const PersonFormSheet: React.FC<PersonFormSheetProps> = ({
     setConfirmExitOpen(false);
     if (existing) {
       const st = PERSON_TYPES[existing.personType].isStaff;
+      const resolvedFeast = existing.feastDay || resolvePersonFeastDay(existing, saintFeasts)?.feastDay || '';
+      const matchedCfg = findSaintFeastConfig(existing.saintName || '', saintFeasts);
       const init = {
         isStaff: st,
         saintName: existing.saintName || '',
+        feastDay: resolvedFeast,
         gender: existing.gender || 'Nam',
         lastMiddleName: existing.lastMiddleName || '',
         firstName: existing.firstName || '',
@@ -125,6 +133,8 @@ export const PersonFormSheet: React.FC<PersonFormSheetProps> = ({
       };
       setIsStaff(init.isStaff);
       setSaintName(init.saintName);
+      setFeastDay(init.feastDay);
+      setCustomSaintMode(Boolean(init.saintName && !matchedCfg));
       setGender(init.gender);
       setLastMiddleName(init.lastMiddleName);
       setFirstName(init.firstName);
@@ -157,6 +167,7 @@ export const PersonFormSheet: React.FC<PersonFormSheetProps> = ({
       const init = {
         isStaff: defaultIsStaff,
         saintName: '',
+        feastDay: '',
         gender: 'Nam' as 'Nam' | 'Nữ',
         lastMiddleName: '',
         firstName: '',
@@ -187,6 +198,8 @@ export const PersonFormSheet: React.FC<PersonFormSheetProps> = ({
       };
       setIsStaff(init.isStaff);
       setSaintName(init.saintName);
+      setFeastDay(init.feastDay);
+      setCustomSaintMode(false);
       setGender(init.gender);
       setLastMiddleName(init.lastMiddleName);
       setFirstName(init.firstName);
@@ -216,11 +229,12 @@ export const PersonFormSheet: React.FC<PersonFormSheetProps> = ({
       setNotes(init.notes);
       initialSnapshotRef.current = buildSnapshot(init);
     }
-  }, [open, existing, defaultIsStaff, presetClassId, classes]);
+  }, [open, existing, defaultIsStaff, presetClassId, classes, saintFeasts]);
 
   const currentSnapshot = buildSnapshot({
     isStaff,
     saintName,
+    feastDay,
     gender,
     lastMiddleName,
     firstName,
@@ -328,6 +342,7 @@ export const PersonFormSheet: React.FC<PersonFormSheetProps> = ({
         classId: isStaff ? null : classId || null,
         previousClass: isStaff ? '' : previousClass.trim(),
         saintName: saintName.trim(),
+        feastDay: feastDay.trim(),
         lastMiddleName: lastMiddleName.trim(),
         firstName: firstName.trim(),
         gender: resolvedGender,
@@ -480,9 +495,61 @@ export const PersonFormSheet: React.FC<PersonFormSheetProps> = ({
               {nextSection(isStaff ? `Thông tin ${PERSON_TYPES[effectiveType].label}` : 'Thông tin thiếu nhi')}
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div className={showGenderSelect ? '' : 'col-span-2'}>
+              <div className="col-span-2">
                 <label className="block p-muted mb-1.5">Tên Thánh</label>
-                <input value={saintName} onChange={(e) => setSaintName(e.target.value)} placeholder="Maria, Giuse..." className="p-input" />
+                <SearchableSelect
+                  mode="single"
+                  value={
+                    customSaintMode
+                      ? '__CUSTOM__'
+                      : findSaintFeastConfig(saintName, saintFeasts)?.saintName || (saintName ? '__CUSTOM__' : '')
+                  }
+                  onChange={(val) => {
+                    if (val === '__CUSTOM__') {
+                      setCustomSaintMode(true);
+                      if (findSaintFeastConfig(saintName, saintFeasts)) setSaintName('');
+                      return;
+                    }
+                    setCustomSaintMode(false);
+                    setSaintName(val);
+                    const matched = findSaintFeastConfig(val, saintFeasts);
+                    if (matched) setFeastDay(matched.feastDay);
+                  }}
+                  placeholder="Chọn Tên Thánh..."
+                  sheetTitle="Chọn Tên Thánh"
+                  sheetSubtitle="Tự động gắn ngày bổn mạng tương ứng"
+                  searchPlaceholder="Tìm Tên Thánh (VD: Giuse, Maria...)"
+                  options={[
+                    ...saintFeasts.map((s) => ({
+                      value: s.saintName,
+                      label: s.saintName,
+                      subtitle: `Bổn mạng ${s.feastDay}${s.feastTitle ? ` · ${s.feastTitle}` : ''}`,
+                      avatarText: s.feastDay,
+                    })),
+                    {
+                      value: '__CUSTOM__',
+                      label: 'Nhập Tên Thánh khác...',
+                      subtitle: 'Tự gõ Tên Thánh không có trong danh mục',
+                    },
+                  ]}
+                />
+                {customSaintMode && (
+                  <input
+                    value={saintName}
+                    onChange={(e) => setSaintName(e.target.value)}
+                    placeholder="Nhập Tên Thánh..."
+                    className="p-input mt-2"
+                  />
+                )}
+              </div>
+              <div className={showGenderSelect ? '' : 'col-span-2'}>
+                <label className="block p-muted mb-1.5">Ngày bổn mạng</label>
+                <input
+                  value={feastDay}
+                  onChange={(e) => setFeastDay(e.target.value)}
+                  placeholder="DD/MM (VD: 19/03)"
+                  className="p-input tabular-nums"
+                />
               </div>
               {showGenderSelect && (
                 <div>

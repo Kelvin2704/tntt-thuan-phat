@@ -198,3 +198,214 @@ export function createDemoAttendanceRecords(
 
   return out;
 }
+
+export interface StudentAttendanceSummary {
+  person: Person;
+  presentCount: number;
+  excusedCount: number;
+  absentCount: number;
+  unmarkedCount: number;
+  totalCompletedSessions: number;
+  attendanceRate: number | null; // 0-100
+  consecutiveAbsences: number;
+  isAlert: boolean;
+}
+
+export interface ClassAttendanceOverview {
+  completedSessions: ClassScheduleSession[];
+  averageRate: number | null;
+  studentSummaries: StudentAttendanceSummary[];
+  alertStudents: StudentAttendanceSummary[];
+}
+
+export function computeClassAttendanceSummary(
+  classId: string,
+  students: Person[],
+  schedules: ClassScheduleSession[],
+  attendance: AttendanceRecord[],
+  holidays: HolidayEvent[],
+  holidayTypes: HolidayType[],
+): ClassAttendanceOverview {
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+  // Only completed / active sessions up to today that are NOT waived by holiday
+  // and actually have at least 1 attendance record or are strictly in the past
+  const completedSessions = schedules
+    .filter((s) => {
+      if (!doesSessionApplyToClass(s, classId)) return false;
+      const hol = findMatchingHolidayForSession(s, holidays, holidayTypes);
+      if (hol?.skipsAttendance) return false;
+      if (s.date > todayIso) return false;
+      if (s.date === todayIso) {
+        const hasAny = attendance.some((r) => r.sessionId === s.id);
+        if (!hasAny) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+
+  const recBySessionPerson = new Map<string, AttendanceRecord>();
+  attendance.forEach((r) => {
+    recBySessionPerson.set(`${r.sessionId}__${r.personId}`, r);
+  });
+
+  const studentSummaries: StudentAttendanceSummary[] = students.map((person) => {
+    let presentCount = 0;
+    let excusedCount = 0;
+    let absentCount = 0;
+    let unmarkedCount = 0;
+
+    completedSessions.forEach((s) => {
+      const rec = recBySessionPerson.get(`${s.id}__${person.id}`);
+      if (rec?.status === 'PRESENT') presentCount++;
+      else if (rec?.status === 'EXCUSED') excusedCount++;
+      else if (rec?.status === 'ABSENT') absentCount++;
+      else unmarkedCount++;
+    });
+
+    // Count consecutive unexcused absences from most recent completed session backwards
+    let consecutiveAbsences = 0;
+    for (let i = completedSessions.length - 1; i >= 0; i--) {
+      const rec = recBySessionPerson.get(`${completedSessions[i].id}__${person.id}`);
+      if (rec?.status === 'ABSENT') {
+        consecutiveAbsences++;
+      } else {
+        break;
+      }
+    }
+
+    const totalCompletedSessions = completedSessions.length;
+    const markedCount = presentCount + excusedCount + absentCount;
+    const attendanceRate =
+      markedCount > 0 ? Math.round((presentCount / markedCount) * 100) : null;
+
+    const isAlert =
+      consecutiveAbsences >= 2 ||
+      (markedCount >= 2 && attendanceRate !== null && attendanceRate < 60);
+
+    return {
+      person,
+      presentCount,
+      excusedCount,
+      absentCount,
+      unmarkedCount,
+      totalCompletedSessions,
+      attendanceRate,
+      consecutiveAbsences,
+      isAlert,
+    };
+  });
+
+  const alertStudents = studentSummaries
+    .filter((s) => s.isAlert)
+    .sort(
+      (a, b) =>
+        b.consecutiveAbsences - a.consecutiveAbsences ||
+        (a.attendanceRate ?? 100) - (b.attendanceRate ?? 100),
+    );
+
+  const rated = studentSummaries.filter((s) => s.attendanceRate !== null);
+  const averageRate =
+    rated.length > 0
+      ? Math.round(rated.reduce((sum, s) => sum + (s.attendanceRate ?? 0), 0) / rated.length)
+      : null;
+
+  return {
+    completedSessions,
+    averageRate,
+    studentSummaries,
+    alertStudents,
+  };
+}
+
+export function downloadClassAttendanceSummaryCsv(
+  cls: ParishClass,
+  students: Person[],
+  schedules: ClassScheduleSession[],
+  attendance: AttendanceRecord[],
+  holidays: HolidayEvent[],
+  holidayTypes: HolidayType[],
+  range: 'ALL' | 'THIS_MONTH' = 'ALL',
+): number {
+  const now = new Date();
+  const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const overview = computeClassAttendanceSummary(
+    cls.id,
+    students,
+    schedules,
+    attendance,
+    holidays,
+    holidayTypes,
+  );
+  const sessions =
+    range === 'THIS_MONTH'
+      ? overview.completedSessions.filter((s) => s.date.startsWith(monthPrefix))
+      : overview.completedSessions;
+
+  const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const recMap = new Map<string, AttendanceRecord>();
+  attendance.forEach((r) => {
+    recMap.set(`${r.sessionId}__${r.personId}`, r);
+  });
+
+  const sessionHeaders = sessions.map((s) => `${s.date} (${s.title})`);
+  const headers = [
+    'STT',
+    'User ID',
+    'Tên Thánh',
+    'Họ & Tên đệm',
+    'Tên',
+    ...sessionHeaders,
+    'Có mặt',
+    'Có phép',
+    'Vắng',
+    'Tỷ lệ chuyên cần (%)',
+  ];
+
+  const lines = [headers.map(esc).join(',')];
+  students.forEach((p, idx) => {
+    let present = 0;
+    let excused = 0;
+    let absent = 0;
+    const cells = sessions.map((s) => {
+      const rec = recMap.get(`${s.id}__${p.id}`);
+      if (!rec) return 'Chưa ĐD';
+      if (rec.status === 'PRESENT') {
+        present++;
+        return rec.checkedAt ? `Có mặt (${rec.checkedAt})` : 'Có mặt';
+      }
+      if (rec.status === 'EXCUSED') {
+        excused++;
+        return 'Có phép';
+      }
+      absent++;
+      return 'Vắng';
+    });
+    const marked = present + excused + absent;
+    const rate = marked > 0 ? `${Math.round((present / marked) * 100)}%` : '—';
+    lines.push(
+      [
+        idx + 1,
+        p.userId,
+        p.saintName,
+        p.lastMiddleName,
+        p.firstName,
+        ...cells,
+        present,
+        excused,
+        absent,
+        rate,
+      ]
+        .map(esc)
+        .join(','),
+    );
+  });
+
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const safeClass = cls.name.replace(/[^\p{L}\p{N}_-]+/gu, '_');
+  const suffix = range === 'THIS_MONTH' ? monthPrefix : 'Tong_hop';
+  triggerBlobDownload(blob, `Chuyen_can_${safeClass}_${suffix}.csv`);
+  return sessions.length;
+}
+

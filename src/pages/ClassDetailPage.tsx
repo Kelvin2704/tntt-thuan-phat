@@ -10,9 +10,11 @@ import {
   MagnifyingGlass,
   Plus,
   QrCode,
+  WarningCircle,
 } from '@phosphor-icons/react';
 import { AssignedStaffSection } from '../components/AssignedStaffSection';
 import { BackButton } from '../components/BackButton';
+import { BottomSheet } from '../components/BottomSheet';
 import { InlineQrSvg } from '../components/InlineQrSvg';
 import { WeeklyCalendarStrip } from '../components/WeeklyCalendarStrip';
 import { DIVISIONS, GRADES, PERSON_TYPES } from '../data/constants';
@@ -34,7 +36,11 @@ import type {
   Person,
   ProfileTabKey,
 } from '../types/parish';
-import { doesSessionApplyToClass } from '../utils/attendanceUtils';
+import {
+  computeClassAttendanceSummary,
+  doesSessionApplyToClass,
+  downloadClassAttendanceSummaryCsv,
+} from '../utils/attendanceUtils';
 import {
   analyzeProfile,
   getDisplayWithSaint,
@@ -108,6 +114,7 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
   const todayIso = toIsoDate(new Date());
   const [weekAnchor, setWeekAnchor] = useState<string>(selectedDate || todayIso);
   const [scrolled, setScrolled] = useState(false);
+  const [alertsSheetOpen, setAlertsSheetOpen] = useState(false);
 
   useEffect(() => {
     if (selectedDate) setWeekAnchor(selectedDate);
@@ -195,6 +202,19 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
     }
     return allClassSessions.filter((s) => s.date === selectedDate);
   }, [allClassSessions, selectedDate]);
+
+  const attendanceOverview = useMemo(
+    () =>
+      computeClassAttendanceSummary(
+        cls.id,
+        allClassStudents,
+        schedules,
+        attendance,
+        holidays,
+        holidayTypes,
+      ),
+    [cls.id, allClassStudents, schedules, attendance, holidays, holidayTypes],
+  );
 
   const classQrCode = `CLS:${cls.id}`;
 
@@ -492,6 +512,69 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
                 </div>
               );
             })}
+
+            {/* Class Attendance Overview & Export Report */}
+            <section className="p-surface rounded-[20px] p-3.5 p-shadow space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold uppercase tracking-wider p-muted">
+                    Chuyên cần tổng hợp
+                  </div>
+                  <div className="text-sm font-bold mt-0.5 tabular-nums">
+                    {attendanceOverview.completedSessions.length} buổi đã qua
+                    {attendanceOverview.averageRate !== null
+                      ? ` · TB ${attendanceOverview.averageRate}% có mặt`
+                      : ''}
+                  </div>
+                </div>
+                {attendanceOverview.alertStudents.length > 0 ? (
+                  <span className="st-pill st-warning shrink-0 inline-flex items-center gap-1">
+                    <WarningCircle size={13} weight="bold" />
+                    {attendanceOverview.alertStudents.length} em vắng nhiều
+                  </span>
+                ) : (
+                  <span className="st-pill st-success shrink-0">Ổn định</span>
+                )}
+              </div>
+
+              <div className={`grid ${canExport ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
+                <button
+                  type="button"
+                  onClick={() => setAlertsSheetOpen(true)}
+                  className="btn-secondary py-2 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <WarningCircle size={15} weight="bold" />
+                  <span className="clamp-1">
+                    Cảnh báo ({attendanceOverview.alertStudents.length})
+                  </span>
+                </button>
+                {canExport && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const count = downloadClassAttendanceSummaryCsv(
+                        cls,
+                        allClassStudents,
+                        schedules,
+                        attendance,
+                        holidays,
+                        holidayTypes,
+                        'ALL',
+                      );
+                      onToast(
+                        count > 0
+                          ? `Đã xuất báo cáo chuyên cần ${count} buổi (.csv)!`
+                          : 'Đã xuất file mẫu chuyên cần (.csv).',
+                      );
+                    }}
+                    className="btn-secondary py-2 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <DownloadSimple size={15} weight="bold" />
+                    <span className="clamp-1">Xuất báo cáo (.csv)</span>
+                  </button>
+                )}
+              </div>
+            </section>
           </div>
 
           <div className="flex-1 p-surface pb-12" style={{ borderTop: '1px solid var(--p-divider)' }}>
@@ -694,6 +777,68 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
           />
         </div>
       )}
+
+      {/* Attendance Alerts Bottom Sheet */}
+      <BottomSheet
+        open={alertsSheetOpen}
+        onClose={() => setAlertsSheetOpen(false)}
+        title="Theo dõi chuyên cần & Vắng nhiều"
+        subtitle={`${cls.name} · ${attendanceOverview.completedSessions.length} buổi đã qua`}
+        footer={
+          <button
+            type="button"
+            onClick={() => setAlertsSheetOpen(false)}
+            className="btn-ghost w-full py-2.5 text-sm font-semibold cursor-pointer"
+          >
+            Đóng
+          </button>
+        }
+      >
+        {attendanceOverview.alertStudents.length === 0 ? (
+          <div className="py-8 text-center space-y-2">
+            <div className="text-sm font-semibold">Không có em nào vắng nhiều liên tiếp</div>
+            <p className="text-xs p-muted">
+              Hệ thống tự động cảnh báo khi thiếu nhi vắng không phép từ 2 buổi liên tiếp hoặc chuyên cần dưới 60%.
+            </p>
+          </div>
+        ) : (
+          <div className="p-divider">
+            {attendanceOverview.alertStudents.map((item) => (
+              <button
+                key={item.person.id}
+                type="button"
+                onClick={() => {
+                  setAlertsSheetOpen(false);
+                  onOpenProfile(item.person.id, 'attendance');
+                }}
+                className="list-row w-full py-3 flex items-center justify-between gap-3 text-left cursor-pointer"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="text-[15px] font-semibold clamp-1">
+                    {getDisplayWithSaint(item.person)}
+                  </div>
+                  <div className="text-xs p-muted mt-0.5 tabular-nums clamp-1">
+                    Có mặt {item.presentCount} · Có phép {item.excusedCount} · Vắng {item.absentCount}
+                    {item.attendanceRate !== null ? ` · ${item.attendanceRate}%` : ''}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {item.consecutiveAbsences >= 2 ? (
+                    <span className="st-pill st-warning tabular-nums">
+                      Vắng {item.consecutiveAbsences} buổi liên tiếp
+                    </span>
+                  ) : (
+                    <span className="st-pill st-warning tabular-nums">
+                      {item.attendanceRate ?? 0}%
+                    </span>
+                  )}
+                  <CaretRight size={14} className="p-muted" />
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </BottomSheet>
     </div>
   );
 };
