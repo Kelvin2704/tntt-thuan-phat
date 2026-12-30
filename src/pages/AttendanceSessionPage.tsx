@@ -366,46 +366,51 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
           )}
         </section>
 
-        {/* Optional Class Filter Dropdown → Dedicated Bottom Sheet Picker */}
-        {!lockedClassId && eligibleClasses.length > 1 && (
-          <SearchableSelect
-            mode="single"
-            value={selectedClassId}
-            onChange={setSelectedClassId}
-            prefixLabel="Lớp:"
-            sheetTitle="Lọc điểm danh theo lớp"
-            searchPlaceholder="Tìm nhanh tên lớp..."
-            options={[
-              {
-                value: 'ALL',
-                label: `Tất cả lớp (${eligibleClasses.length} lớp)`,
-                subtitle: 'Xem toàn bộ thiếu nhi tham gia buổi này',
-              },
-              ...eligibleClasses.map((c) => ({
-                value: c.id,
-                label: c.name,
-                subtitle: DIVISIONS[c.division].shortName,
-                avatarText: c.short,
-                divClass: `div-${c.division}`,
-              })),
-            ]}
-          />
-        )}
+        {/* Side-by-Side Search + Borderless Class Filter Pill */}
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1 min-w-0">
+            <MagnifyingGlass
+              size={17}
+              className="p-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={`Tìm trong ${students.length} em...`}
+              className="w-full pl-10 pr-4 py-2.5 rounded-full p-surface p-shadow text-base outline-none"
+              style={{ color: 'var(--p-fg)' }}
+            />
+          </div>
 
-        {/* Quick Search */}
-        <div className="relative">
-          <MagnifyingGlass
-            size={17}
-            className="p-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-          />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={`Tìm trong ${students.length} em thiếu nhi...`}
-            className="w-full pl-10 pr-4 py-2.5 rounded-full p-surface p-shadow text-base outline-none"
-            style={{ color: 'var(--p-fg)' }}
-          />
+          {!lockedClassId && eligibleClasses.length > 1 && (
+            <div className="shrink-0 max-w-[46%]">
+              <SearchableSelect
+                mode="single"
+                compact
+                surface
+                value={selectedClassId}
+                onChange={setSelectedClassId}
+                prefixLabel="Lớp:"
+                sheetTitle="Lọc điểm danh theo lớp"
+                searchPlaceholder="Tìm nhanh tên lớp..."
+                options={[
+                  {
+                    value: 'ALL',
+                    label: `Tất cả (${eligibleClasses.length})`,
+                    subtitle: 'Xem toàn bộ thiếu nhi tham gia buổi này',
+                  },
+                  ...eligibleClasses.map((c) => ({
+                    value: c.id,
+                    label: c.name,
+                    subtitle: DIVISIONS[c.division].shortName,
+                    avatarText: c.short,
+                    divClass: `div-${c.division}`,
+                  })),
+                ]}
+              />
+            </div>
+          )}
         </div>
       </div>
 

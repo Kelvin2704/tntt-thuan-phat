@@ -34,6 +34,8 @@ interface BaseProps {
   zIndex?: number;
   /** Stretch compact trigger to full width of its container */
   fullWidth?: boolean;
+  /** Use elevated white surface + soft shadow instead of subtle gray pill when placed on canvas */
+  surface?: boolean;
 }
 
 interface SingleProps extends BaseProps {
@@ -72,6 +74,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = (props) => {
     prefixLabel,
     groupFilters,
     hideSelectedPills = false,
+    surface = false,
   } = props;
 
   const [open, setOpen] = useState(false);
@@ -170,7 +173,11 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = (props) => {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className={`px-3 py-2 rounded-full p-subtle flex items-center justify-between gap-2 text-left text-xs font-semibold cursor-pointer min-w-0 max-w-full transition active:scale-[0.98] ${
+          className={`${
+            surface
+              ? 'px-3.5 py-2.5 rounded-full p-surface p-shadow text-sm'
+              : 'px-3 py-2 rounded-full p-subtle text-xs'
+          } flex items-center justify-between gap-2 text-left font-semibold cursor-pointer min-w-0 max-w-full transition active:scale-[0.98] ${
             props.fullWidth ? 'w-full' : ''
           }`}
           style={{ color: 'var(--p-fg)' }}
