@@ -32,6 +32,8 @@ interface BaseProps {
   hideSelectedPills?: boolean;
   /** Optional z-index for the picker BottomSheet (default 62) */
   zIndex?: number;
+  /** Stretch compact trigger to full width of its container */
+  fullWidth?: boolean;
 }
 
 interface SingleProps extends BaseProps {
@@ -168,7 +170,9 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = (props) => {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="px-3 py-2 rounded-full p-subtle flex items-center justify-between gap-2 text-left text-xs font-semibold cursor-pointer min-w-0 max-w-full transition active:scale-[0.98]"
+          className={`px-3 py-2 rounded-full p-subtle flex items-center justify-between gap-2 text-left text-xs font-semibold cursor-pointer min-w-0 max-w-full transition active:scale-[0.98] ${
+            props.fullWidth ? 'w-full' : ''
+          }`}
           style={{ color: 'var(--p-fg)' }}
         >
           <span className="clamp-1 min-w-0">

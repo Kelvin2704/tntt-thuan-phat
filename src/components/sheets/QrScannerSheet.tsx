@@ -709,6 +709,9 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
     ],
   );
 
+  const handleDecodedValueRef = useRef(handleDecodedValue);
+  handleDecodedValueRef.current = handleDecodedValue;
+
   // Start rear camera whenever scanner is open and ready to scan
   const shouldRunCamera = open && (intent === 'lookup' || Boolean(activeSession));
 
@@ -819,7 +822,7 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
                 .detect(v)
                 .then((codes) => {
                   const val = codes?.[0]?.rawValue;
-                  if (val && !cancelled) handleDecodedValue(val, true);
+                  if (val && !cancelled) handleDecodedValueRef.current(val, true);
                 })
                 .catch(() => {})
                 .finally(() => {
@@ -845,7 +848,7 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
                   inversionAttempts: 'dontInvert',
                 });
                 if (qr?.data) {
-                  handleDecodedValue(qr.data, true);
+                  handleDecodedValueRef.current(qr.data, true);
                 }
               }
             }
@@ -870,7 +873,7 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
       cancelled = true;
       stopCamera();
     };
-  }, [shouldRunCamera, stopCamera, handleDecodedValue]);
+  }, [shouldRunCamera, stopCamera]);
 
   // Two-finger Pinch-to-Zoom on the live camera surface
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
@@ -2009,6 +2012,7 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
                   <SearchableSelect
                     mode="single"
                     compact
+                    fullWidth
                     zIndex={72}
                     prefixLabel="Lớp:"
                     value={stagedClassFilter}
@@ -2036,6 +2040,7 @@ export const QrScannerSheet: React.FC<QrScannerSheetProps> = ({
                   <SearchableSelect
                     mode="single"
                     compact
+                    fullWidth
                     zIndex={72}
                     prefixLabel="Loại:"
                     value={stagedStatusFilter}
