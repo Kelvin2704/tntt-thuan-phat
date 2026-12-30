@@ -3,7 +3,7 @@ import { CaretRight, MagnifyingGlass, Plus, Sparkle } from '@phosphor-icons/reac
 import { BackButton } from '../components/BackButton';
 import { PERSON_TYPES, STAFF_GROUPS, STAFF_TABS } from '../data/constants';
 import type { Person, StaffTabKey } from '../types/parish';
-import { formatActivePeriod, getFullName, getInitials, normalizeVi } from '../utils/formatters';
+import { formatActivePeriod, getFullName, getInitials, getSaintWithHonorific, normalizeVi } from '../utils/formatters';
 
 interface StaffPageProps {
   isEmpty: boolean;
@@ -197,7 +197,7 @@ export const StaffPage: React.FC<StaffPageProps> = ({
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="text-xs p-muted leading-tight clamp-1">
-                          {p.saintName || PERSON_TYPES[p.personType].label}
+                          {getSaintWithHonorific(p) || PERSON_TYPES[p.personType].label}
                         </div>
                         <div className="text-[15px] font-semibold leading-snug mt-0.5 clamp-1">{getFullName(p)}</div>
                         <div className="text-xs p-muted mt-0.5 clamp-1">{sub}</div>

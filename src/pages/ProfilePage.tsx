@@ -59,6 +59,7 @@ import {
   getDisplayWithSaint,
   getFullName,
   getInitials,
+  getSaintWithHonorific,
   isValidPhone,
   normalizeVi,
 } from '../utils/formatters';
@@ -385,8 +386,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 {getInitials(p)}
               </div>
               <div className="min-w-0 flex-1">
-                {p.saintName && (
-                  <div className="text-[11px] p-muted leading-tight clamp-1">{p.saintName}</div>
+                {getSaintWithHonorific(p) && (
+                  <div className="text-[11px] p-muted leading-tight clamp-1">{getSaintWithHonorific(p)}</div>
                 )}
                 <div className="text-[14.5px] font-bold tracking-tight leading-tight clamp-1">
                   {getFullName(p)}
@@ -568,7 +569,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               {getInitials(p)}
             </div>
             <div className="min-w-0 flex-1 space-y-1">
-              <div className="text-xs p-muted clamp-1">{p.saintName || 'Chưa có Tên Thánh'}</div>
+              <div className="text-xs p-muted clamp-1">{getSaintWithHonorific(p) || 'Chưa có Tên Thánh'}</div>
               <h1 className="text-lg font-bold tracking-tight leading-snug clamp-2">{getFullName(p)}</h1>
               <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
                 <span className="d-pill px-2.5 py-0.5 rounded-full text-xs font-semibold clamp-1">

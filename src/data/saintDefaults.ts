@@ -1,5 +1,5 @@
 import type { Person, SaintFeastConfig } from '../types/parish';
-import { normalizeVi } from '../utils/formatters';
+import { normalizeVi, stripHonorificFromSaint } from '../utils/formatters';
 
 export const DEFAULT_SAINT_FEASTS: SaintFeastConfig[] = [
   { id: 'st-giuse', saintName: 'Giuse', feastDay: '19/03', feastTitle: 'Thánh Giuse, Bạn Trăm Năm Đức Maria' },
@@ -32,7 +32,7 @@ export function findSaintFeastConfig(
   saintName: string,
   configs: SaintFeastConfig[],
 ): SaintFeastConfig | undefined {
-  const target = normalizeVi(saintName);
+  const target = normalizeVi(stripHonorificFromSaint(saintName));
   if (!target) return undefined;
   return configs.find((c) => normalizeVi(c.saintName) === target);
 }

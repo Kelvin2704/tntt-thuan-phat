@@ -11,12 +11,35 @@ export function normalizeVi(s: string | undefined | null): string {
     .trim();
 }
 
+export function getRoleHonorific(personType?: PersonType): string {
+  if (personType === 'PRIEST') return 'Cha';
+  if (personType === 'RELIGIOUS_SISTER') return 'Sr.';
+  if (personType === 'SEMINARIAN') return 'Thầy';
+  return '';
+}
+
+export function stripHonorificFromSaint(saintName?: string | null): string {
+  return (saintName || '').replace(/^(lm\.?|cha|sr\.?|soer|s[ơo]|th[ầa]y)\s+/i, '').trim();
+}
+
+export function getSaintWithHonorific(
+  p: Pick<Person, 'saintName'> & { personType?: PersonType },
+): string {
+  const cleanSaint = stripHonorificFromSaint(p.saintName);
+  const honorific = getRoleHonorific(p.personType);
+  return [honorific, cleanSaint].filter(Boolean).join(' ').trim();
+}
+
 export function getFullName(p: Pick<Person, 'lastMiddleName' | 'firstName'>): string {
   return [p.lastMiddleName, p.firstName].filter(Boolean).join(' ').trim();
 }
 
-export function getDisplayWithSaint(p: Pick<Person, 'saintName' | 'lastMiddleName' | 'firstName'>): string {
-  return [p.saintName, p.lastMiddleName, p.firstName].filter(Boolean).join(' ').trim();
+export function getDisplayWithSaint(
+  p: Pick<Person, 'saintName' | 'lastMiddleName' | 'firstName'> & { personType?: PersonType },
+): string {
+  const cleanSaint = stripHonorificFromSaint(p.saintName);
+  const honorific = getRoleHonorific(p.personType);
+  return [honorific, cleanSaint, p.lastMiddleName, p.firstName].filter(Boolean).join(' ').trim();
 }
 
 export function getInitials(p: Pick<Person, 'lastMiddleName' | 'firstName'>): string {

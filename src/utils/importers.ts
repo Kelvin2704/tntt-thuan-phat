@@ -687,25 +687,21 @@ function parseStaffRawEntry(raw: string): {
 } {
   const cleaned = raw.trim();
   let personType: PersonType = 'CATECHIST';
-  let prefixTitle = '';
   let rest = cleaned;
   if (/^(lm\.?|cha)\s+/i.test(rest)) {
     personType = 'PRIEST';
-    prefixTitle = 'Lm.';
     rest = rest.replace(/^(lm\.?|cha)\s+/i, '');
   } else if (/^(sr\.?|soer|s[ơo])\s+/i.test(rest)) {
     personType = 'RELIGIOUS_SISTER';
-    prefixTitle = 'Sr.';
     rest = rest.replace(/^(sr\.?|soer|s[ơo])\s+/i, '');
   } else if (/^(th[ầa]y)\s+/i.test(rest)) {
     personType = 'SEMINARIAN';
-    prefixTitle = 'Thầy';
     rest = rest.replace(/^(th[ầa]y)\s+/i, '');
   } else {
     rest = rest.replace(/^(anh|ch[ịi]|glv|ht)\s+/i, '');
   }
   const parts = rest.trim().split(/\s+/);
-  const saintName = prefixTitle ? `${prefixTitle} ${parts[0] || ''}`.trim() : parts[0] || '';
+  const saintName = parts[0] || '';
   const nameParts = parts.slice(1);
   const firstName = nameParts.pop() || parts[parts.length - 1] || '';
   const lastMiddleName = nameParts.join(' ');

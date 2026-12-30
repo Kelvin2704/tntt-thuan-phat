@@ -5,6 +5,7 @@ import { SearchableSelect } from '../SearchableSelect';
 import { DIVISIONS, PERSON_TYPES } from '../../data/constants';
 import { findSaintFeastConfig, resolvePersonFeastDay } from '../../data/saintDefaults';
 import type { ParishClass, Person, PersonType, SaintFeastConfig } from '../../types/parish';
+import { stripHonorificFromSaint } from '../../utils/formatters';
 
 interface PersonFormSheetProps {
   open: boolean;
@@ -97,11 +98,12 @@ export const PersonFormSheet: React.FC<PersonFormSheetProps> = ({
     setConfirmExitOpen(false);
     if (existing) {
       const st = PERSON_TYPES[existing.personType].isStaff;
+      const cleanExistingSaint = stripHonorificFromSaint(existing.saintName || '');
       const resolvedFeast = existing.feastDay || resolvePersonFeastDay(existing, saintFeasts)?.feastDay || '';
-      const matchedCfg = findSaintFeastConfig(existing.saintName || '', saintFeasts);
+      const matchedCfg = findSaintFeastConfig(cleanExistingSaint, saintFeasts);
       const init = {
         isStaff: st,
-        saintName: existing.saintName || '',
+        saintName: cleanExistingSaint,
         feastDay: resolvedFeast,
         gender: existing.gender || 'Nam',
         lastMiddleName: existing.lastMiddleName || '',
