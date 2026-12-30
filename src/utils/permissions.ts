@@ -390,7 +390,10 @@ export function resolveEffectiveAccess(params: {
   const permissions: Record<PermissionKey, boolean> = !isActive
     ? ALL_FALSE_PERMS
     : effectiveRole === 'SUPER_ADMIN'
-      ? ALL_TRUE_PERMS
+      ? {
+          ...ALL_TRUE_PERMS,
+          yearEndPromotion: Boolean(roleMatrix.ADMIN?.yearEndPromotion),
+        }
       : { ...DEFAULT_ROLE_MATRIX[effectiveRole], ...(roleMatrix[effectiveRole] || {}) };
 
   const can = (perm: PermissionKey) => Boolean(isActive && permissions[perm]);
