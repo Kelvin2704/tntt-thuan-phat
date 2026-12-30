@@ -526,7 +526,6 @@ export const PersonFormSheet: React.FC<PersonFormSheetProps> = ({
                       value: s.saintName,
                       label: s.saintName,
                       subtitle: `Bổn mạng ${s.feastDay}${s.feastTitle ? ` · ${s.feastTitle}` : ''}`,
-                      avatarText: s.feastDay,
                     })),
                     {
                       value: '__CUSTOM__',
