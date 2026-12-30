@@ -334,6 +334,71 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
             </div>
           </div>
 
+          {/* Compact Attendance Summary Strip inside Overview Card */}
+          <div
+            className="pt-2.5 flex items-center justify-between gap-2"
+            style={{ borderTop: '1px solid var(--p-divider)' }}
+          >
+            <button
+              type="button"
+              onClick={() => setAlertsSheetOpen(true)}
+              className="min-w-0 flex-1 flex items-center gap-2 text-left cursor-pointer"
+            >
+              <span className="text-xs p-muted shrink-0">Chuyên cần:</span>
+              <span
+                className="text-xs font-bold tabular-nums shrink-0"
+                style={{
+                  color:
+                    attendanceOverview.alertStudents.length > 0
+                      ? 'var(--p-warning)'
+                      : attendanceOverview.averageRate !== null
+                        ? 'var(--p-success)'
+                        : 'var(--p-fg)',
+                }}
+              >
+                {attendanceOverview.averageRate !== null
+                  ? `${attendanceOverview.averageRate}%`
+                  : '—'}
+              </span>
+              <span className="text-xs p-muted tabular-nums clamp-1">
+                · {attendanceOverview.completedSessions.length} buổi
+              </span>
+              {attendanceOverview.alertStudents.length > 0 && (
+                <span className="st-pill st-warning shrink-0 inline-flex items-center gap-1">
+                  <WarningCircle size={12} weight="bold" />
+                  {attendanceOverview.alertStudents.length} vắng nhiều
+                </span>
+              )}
+            </button>
+
+            {canExport && (
+              <button
+                type="button"
+                onClick={() => {
+                  const count = downloadClassAttendanceSummaryCsv(
+                    cls,
+                    allClassStudents,
+                    schedules,
+                    attendance,
+                    holidays,
+                    holidayTypes,
+                    'ALL',
+                  );
+                  onToast(
+                    count > 0
+                      ? `Đã xuất báo cáo chuyên cần ${count} buổi (.csv)!`
+                      : 'Đã xuất file mẫu chuyên cần (.csv).',
+                  );
+                }}
+                className="btn-ghost px-2.5 py-1 text-xs font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                style={{ color: 'var(--p-brand-text)' }}
+              >
+                <DownloadSimple size={14} weight="bold" />
+                <span>Xuất .csv</span>
+              </button>
+            )}
+          </div>
+
           {/* Assigned Catechists Quick Strip (immediately visible on every tab!) */}
           <button
             type="button"
@@ -512,69 +577,6 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
                 </div>
               );
             })}
-
-            {/* Class Attendance Overview & Export Report */}
-            <section className="p-surface rounded-[20px] p-3.5 p-shadow space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-xs font-bold uppercase tracking-wider p-muted">
-                    Chuyên cần tổng hợp
-                  </div>
-                  <div className="text-sm font-bold mt-0.5 tabular-nums">
-                    {attendanceOverview.completedSessions.length} buổi đã qua
-                    {attendanceOverview.averageRate !== null
-                      ? ` · TB ${attendanceOverview.averageRate}% có mặt`
-                      : ''}
-                  </div>
-                </div>
-                {attendanceOverview.alertStudents.length > 0 ? (
-                  <span className="st-pill st-warning shrink-0 inline-flex items-center gap-1">
-                    <WarningCircle size={13} weight="bold" />
-                    {attendanceOverview.alertStudents.length} em vắng nhiều
-                  </span>
-                ) : (
-                  <span className="st-pill st-success shrink-0">Ổn định</span>
-                )}
-              </div>
-
-              <div className={`grid ${canExport ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
-                <button
-                  type="button"
-                  onClick={() => setAlertsSheetOpen(true)}
-                  className="btn-secondary py-2 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <WarningCircle size={15} weight="bold" />
-                  <span className="clamp-1">
-                    Cảnh báo ({attendanceOverview.alertStudents.length})
-                  </span>
-                </button>
-                {canExport && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const count = downloadClassAttendanceSummaryCsv(
-                        cls,
-                        allClassStudents,
-                        schedules,
-                        attendance,
-                        holidays,
-                        holidayTypes,
-                        'ALL',
-                      );
-                      onToast(
-                        count > 0
-                          ? `Đã xuất báo cáo chuyên cần ${count} buổi (.csv)!`
-                          : 'Đã xuất file mẫu chuyên cần (.csv).',
-                      );
-                    }}
-                    className="btn-secondary py-2 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <DownloadSimple size={15} weight="bold" />
-                    <span className="clamp-1">Xuất báo cáo (.csv)</span>
-                  </button>
-                )}
-              </div>
-            </section>
           </div>
 
           <div className="flex-1 p-surface pb-12" style={{ borderTop: '1px solid var(--p-divider)' }}>
