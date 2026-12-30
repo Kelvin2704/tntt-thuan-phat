@@ -94,8 +94,12 @@ export function createDemoSchedulesAndHolidays(): {
 } {
   const now = new Date();
   const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  // Find upcoming Sunday (or today if Sunday)
   const day = base.getDay();
+  // Find most recent past Sunday (7 days ago if today is Sunday) for realistic past demo attendance
+  const prevSun = new Date(base);
+  prevSun.setDate(base.getDate() - (day === 0 ? 7 : day));
+
+  // Find upcoming Sunday (or today if Sunday)
   const diffToSun = day === 0 ? 0 : 7 - day;
   const sun1 = new Date(base);
   sun1.setDate(base.getDate() + diffToSun);
@@ -143,7 +147,7 @@ export function createDemoSchedulesAndHolidays(): {
     {
       id: 'sch-demo-1',
       title: 'Thánh lễ Thiếu nhi Chúa Nhật',
-      date: toIsoDate(sun1),
+      date: toIsoDate(prevSun),
       startTime: '07:30',
       endTime: '08:30',
       sessionType: 'SUNDAY_MASS',
@@ -154,7 +158,7 @@ export function createDemoSchedulesAndHolidays(): {
     {
       id: 'sch-demo-2',
       title: 'Giáo lý Chúa Nhật (Tất cả các lớp)',
-      date: toIsoDate(sun1),
+      date: toIsoDate(prevSun),
       startTime: '08:45',
       endTime: '10:00',
       sessionType: 'CATECHISM',
@@ -175,14 +179,14 @@ export function createDemoSchedulesAndHolidays(): {
     },
     {
       id: 'sch-demo-4',
-      title: 'Giáo lý Chúa Nhật tuần tiếp theo',
-      date: toIsoDate(sun2),
+      title: 'Giáo lý Chúa Nhật tuần này',
+      date: toIsoDate(sun1),
       startTime: '08:45',
       endTime: '10:00',
       sessionType: 'CATECHISM',
       scope: 'ALL',
       classIds: [],
-      note: 'Ôn bài định kỳ tháng.',
+      note: 'Học bài giáo lý tuần — sẵn sàng điểm danh QR.',
     },
     {
       id: 'sch-demo-5',

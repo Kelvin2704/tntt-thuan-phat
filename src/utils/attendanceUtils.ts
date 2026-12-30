@@ -117,8 +117,23 @@ export function downloadAttendanceSessionCsv(
   triggerBlobDownload(blob, `Diem_danh_${safeTitle}_${session.date}.csv`);
 }
 
+function parseTimeToMinutes(hhmm: string, fallbackMinutes = 8 * 60): number {
+  const [hStr, mStr] = hhmm.split(':');
+  const h = Number(hStr);
+  const m = Number(mStr);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return fallbackMinutes;
+  return Math.max(0, Math.min(23 * 60 + 59, h * 60 + m));
+}
+
+function formatMinutesToTime(totalMinutes: number): string {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.floor(totalMinutes)));
+  const hh = String(Math.floor(clamped / 60)).padStart(2, '0');
+  const mm = String(clamped % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
 /**
- * Generates realistic demo attendance records for the first 2 non-holiday sessions
+ * Generates realistic demo attendance records for recent past/started non-holiday sessions
  * so users immediately experience synchronized attendance between Class, Session, and Student Profile.
  */
 export function createDemoAttendanceRecords(
@@ -127,10 +142,20 @@ export function createDemoAttendanceRecords(
   holidays: HolidayEvent[],
   holidayTypes: HolidayType[],
 ): AttendanceRecord[] {
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
   const activeSessions = schedules
     .filter((s) => {
       const m = findMatchingHolidayForSession(s, holidays, holidayTypes);
-      return !m?.skipsAttendance;
+      if (m?.skipsAttendance) return false;
+      if (s.date > todayIso) return false;
+      if (s.date === todayIso) {
+        const startMin = parseTimeToMinutes(s.startTime);
+        if (nowMinutes < startMin) return false;
+      }
+      return true;
     })
     .slice(0, 3);
 
@@ -138,7 +163,7 @@ export function createDemoAttendanceRecords(
   const out: AttendanceRecord[] = [];
 
   activeSessions.forEach((session, sIdx) => {
-    const baseHour = session.startTime.slice(0, 2) || '08';
+    const startMinutes = parseTimeToMinutes(session.startTime);
     students.forEach((p, idx) => {
       const seed = (idx * 7 + sIdx * 13) % 20;
       let status: AttendanceStatus = 'PRESENT';
@@ -152,7 +177,12 @@ export function createDemoAttendanceRecords(
         status = 'ABSENT';
         method = 'MANUAL';
       }
-      const min = String((idx * 3 + sIdx * 5) % 25).padStart(2, '0');
+      // Realistic arrival window: 12 minutes before startTime to 10 minutes after startTime
+      const offset = ((idx * 3 + sIdx * 5) % 23) - 12;
+      let checkedMinutes = startMinutes + offset;
+      if (session.date === todayIso) {
+        checkedMinutes = Math.min(checkedMinutes, nowMinutes);
+      }
       out.push({
         id: `${session.id}__${p.id}`,
         sessionId: session.id,
@@ -160,7 +190,7 @@ export function createDemoAttendanceRecords(
         classId: p.classId,
         status,
         method,
-        checkedAt: status === 'PRESENT' ? `${baseHour}:${min}` : '',
+        checkedAt: status === 'PRESENT' ? formatMinutesToTime(checkedMinutes) : '',
         note,
       });
     });
