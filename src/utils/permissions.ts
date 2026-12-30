@@ -307,7 +307,7 @@ const ALL_TRUE_PERMS: Record<PermissionKey, boolean> = {
   createEditStudent: true,
   deleteStudent: true,
   viewUnmaskedPhone: true,
-  yearEndPromotion: true,
+  yearEndPromotion: false,
   takeAttendance: true,
   manageSchedules: true,
   manageHolidays: true,

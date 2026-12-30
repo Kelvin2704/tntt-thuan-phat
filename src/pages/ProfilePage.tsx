@@ -85,6 +85,7 @@ interface ProfilePageProps {
   canEdit?: boolean;
   canViewUnmaskedPhone?: boolean;
   canExport?: boolean;
+  canYearEnd?: boolean;
   onBack: () => void;
   onLongPressBack?: () => void;
   onSwitchPerson: (personId: string, keepTab: ProfileTabKey) => void;
@@ -121,6 +122,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   canEdit = true,
   canViewUnmaskedPhone = true,
   canExport = true,
+  canYearEnd = false,
   onBack,
   onLongPressBack,
   onSwitchPerson,
@@ -1030,7 +1032,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3 text-sm">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-[15px] font-bold clamp-1">{isStaff ? 'Lớp đang phụ trách' : 'Lịch sử lớp học'}</h2>
-                {!isStaff && (
+                {!isStaff && canYearEnd && (
                   <button
                     type="button"
                     onClick={onOpenYearEnd}

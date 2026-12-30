@@ -3020,6 +3020,7 @@ export function App() {
           canEdit={isTargetStaff ? access.can('manageStaff') : access.can('createEditStudent')}
           canViewUnmaskedPhone={access.can('viewUnmaskedPhone')}
           canExport={access.can('exportDataAndQr')}
+          canYearEnd={access.can('yearEndPromotion')}
           onBack={popSubView}
           onLongPressBack={openNavHistory}
           onSwitchPerson={handleSwitchProfilePerson}
