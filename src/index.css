@@ -429,7 +429,7 @@ body {
 .bs-header {
   flex: 0 0 auto;
   background-color: var(--p-surface);
-  touch-action: none;
+  touch-action: manipulation;
 }
 
 .bs-scroll {
@@ -446,7 +446,7 @@ body {
   background-color: var(--p-surface);
   border-top: 1px solid var(--p-divider);
   padding-bottom: max(18px, calc(env(safe-area-inset-bottom) + 12px));
-  touch-action: none;
+  touch-action: manipulation;
 }
 
 .bs-container.is-scrollable .bs-header {

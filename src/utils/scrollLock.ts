@@ -1,17 +1,13 @@
-// Ref-counted, iOS Safari-safe body scroll lock shared across BottomSheet & full-screen overlays.
-// Prevents the underlying page from scrolling or rubber-banding while preserving exact scrollY,
-// even when multiple sheets are stacked (e.g. SearchableSelect or ConfirmSheet inside a FormSheet).
+// Ref-counted body scroll lock shared across BottomSheet & full-screen overlays.
+// Uses overflow + overscroll-behavior lock (WITHOUT body position:fixed, which causes
+// iOS Safari visual-viewport hit-test misalignment when virtual keyboards open/close
+// inside fixed BottomSheets). Combined with BottomSheet's non-passive touchmove guard,
+// the underlying page stays locked on both mobile Safari and desktop.
 
 const lockStack: string[] = [];
-let savedScrollY = 0;
 let prevStyles: {
   htmlOverflow: string;
   htmlOverscroll: string;
-  bodyPosition: string;
-  bodyTop: string;
-  bodyLeft: string;
-  bodyRight: string;
-  bodyWidth: string;
   bodyOverflow: string;
   bodyOverscroll: string;
   bodyPaddingRight: string;
@@ -28,17 +24,11 @@ export function lockBodyScroll(token: string): void {
 
   const html = document.documentElement;
   const body = document.body;
-  savedScrollY = window.scrollY || html.scrollTop || body.scrollTop || 0;
   const scrollbarGap = window.innerWidth - html.clientWidth;
 
   prevStyles = {
     htmlOverflow: html.style.overflow,
     htmlOverscroll: html.style.overscrollBehavior,
-    bodyPosition: body.style.position,
-    bodyTop: body.style.top,
-    bodyLeft: body.style.left,
-    bodyRight: body.style.right,
-    bodyWidth: body.style.width,
     bodyOverflow: body.style.overflow,
     bodyOverscroll: body.style.overscrollBehavior,
     bodyPaddingRight: body.style.paddingRight,
@@ -47,11 +37,6 @@ export function lockBodyScroll(token: string): void {
   html.style.overflow = 'hidden';
   html.style.overscrollBehavior = 'none';
 
-  body.style.position = 'fixed';
-  body.style.top = `-${savedScrollY}px`;
-  body.style.left = '0';
-  body.style.right = '0';
-  body.style.width = '100%';
   body.style.overflow = 'hidden';
   body.style.overscrollBehavior = 'none';
   if (scrollbarGap > 0) {
@@ -68,21 +53,13 @@ export function unlockBodyScroll(token: string): void {
 
   const html = document.documentElement;
   const body = document.body;
-  const restoreY = savedScrollY;
   const styles = prevStyles;
   prevStyles = null;
 
   html.style.overflow = styles.htmlOverflow;
   html.style.overscrollBehavior = styles.htmlOverscroll;
 
-  body.style.position = styles.bodyPosition;
-  body.style.top = styles.bodyTop;
-  body.style.left = styles.bodyLeft;
-  body.style.right = styles.bodyRight;
-  body.style.width = styles.bodyWidth;
   body.style.overflow = styles.bodyOverflow;
   body.style.overscrollBehavior = styles.bodyOverscroll;
   body.style.paddingRight = styles.bodyPaddingRight;
-
-  window.scrollTo(0, restoreY);
 }

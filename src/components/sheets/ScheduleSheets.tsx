@@ -218,37 +218,28 @@ export const SessionFormSheet: React.FC<SessionFormSheetProps> = ({
         onClose={handleRequestClose}
         title={existing ? 'Sửa lịch học' : 'Thêm lịch học / Thánh lễ'}
         footer={
-          <div className="space-y-2">
-            <div className="grid grid-cols-2 gap-2.5">
-              <button type="button" onClick={handleRequestClose} className="btn-ghost w-full py-3 text-sm font-semibold cursor-pointer">
-                Hủy
-              </button>
-              <button type="submit" form="session-form" className="btn-primary w-full py-3 text-sm font-semibold cursor-pointer">
-                {existing
-                  ? 'Lưu thay đổi'
-                  : repeatWeekly && repeatWeeks > 1
-                    ? `Tạo ${repeatWeeks} buổi`
-                    : 'Tạo buổi học'}
-              </button>
-            </div>
-            {existing && onMarkAsHoliday && (
-              <button
-                type="button"
-                onClick={() => onMarkAsHoliday(existing)}
-                className="btn-secondary w-full py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <CalendarSlash size={16} /> Đánh dấu ngày này là ngày nghỉ / lễ
-              </button>
-            )}
-            {existing && (
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteOpen(true)}
-                className="btn-destructive-ghost w-full py-2 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Trash size={15} /> Xóa buổi học này
-              </button>
-            )}
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={handleRequestClose}
+              className="btn-ghost w-full py-3 text-sm font-semibold cursor-pointer"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              onClick={commitSave}
+              disabled={!title.trim() || !date}
+              className={`btn-primary w-full py-3 text-sm font-semibold cursor-pointer ${
+                !title.trim() || !date ? 'opacity-50' : ''
+              }`}
+            >
+              {existing
+                ? 'Lưu thay đổi'
+                : repeatWeekly && repeatWeeks > 1
+                  ? `Tạo ${repeatWeeks} buổi`
+                  : 'Tạo buổi học'}
+            </button>
           </div>
         }
       >
@@ -406,6 +397,34 @@ export const SessionFormSheet: React.FC<SessionFormSheetProps> = ({
             <label className="block p-muted mb-1.5">Ghi chú</label>
             <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} className="p-input" placeholder="Ghi chú buổi học / Thánh lễ..." />
           </div>
+
+          {existing && (
+            <div className="pt-4 space-y-2" style={{ borderTop: '1px solid var(--p-divider)' }}>
+              <div className="text-xs font-bold uppercase tracking-wider p-muted">Thao tác khác</div>
+              {onMarkAsHoliday && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+                    onMarkAsHoliday(existing);
+                  }}
+                  className="btn-secondary w-full py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <CalendarSlash size={16} /> Đánh dấu ngày này là ngày nghỉ / lễ
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+                  setConfirmDeleteOpen(true);
+                }}
+                className="btn-destructive-ghost w-full py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Trash size={15} /> Xóa buổi học này
+              </button>
+            </div>
+          )}
         </form>
       </BottomSheet>
 
@@ -493,24 +512,18 @@ export const HolidayTypeFormSheet: React.FC<HolidayTypeFormSheetProps> = ({
         onClose={onClose}
         title={existing ? 'Sửa loại ngày nghỉ' : 'Tạo loại ngày nghỉ'}
         footer={
-          <div className="space-y-2">
-            <div className="grid grid-cols-2 gap-2.5">
-              <button type="button" onClick={onClose} className="btn-ghost w-full py-3 text-sm font-semibold cursor-pointer">
-                Hủy
-              </button>
-              <button type="submit" form="holiday-type-form" className="btn-primary w-full py-3 text-sm font-semibold cursor-pointer">
-                {existing ? 'Lưu thay đổi' : 'Tạo loại nghỉ'}
-              </button>
-            </div>
-            {existing && (
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteOpen(true)}
-                className="btn-destructive-ghost w-full py-2 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Trash size={15} /> Xóa loại ngày nghỉ
-              </button>
-            )}
+          <div className="grid grid-cols-2 gap-2.5">
+            <button type="button" onClick={onClose} className="btn-ghost w-full py-3 text-sm font-semibold cursor-pointer">
+              Hủy
+            </button>
+            <button
+              type="submit"
+              form="holiday-type-form"
+              disabled={!name.trim()}
+              className={`btn-primary w-full py-3 text-sm font-semibold cursor-pointer ${!name.trim() ? 'opacity-50' : ''}`}
+            >
+              {existing ? 'Lưu thay đổi' : 'Tạo loại nghỉ'}
+            </button>
           </div>
         }
       >
@@ -561,6 +574,21 @@ export const HolidayTypeFormSheet: React.FC<HolidayTypeFormSheetProps> = ({
             <label className="block p-muted mb-1.5">Mô tả</label>
             <textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Mô tả ngắn..." className="p-input" />
           </div>
+
+          {existing && (
+            <div className="pt-4" style={{ borderTop: '1px solid var(--p-divider)' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+                  setConfirmDeleteOpen(true);
+                }}
+                className="btn-destructive-ghost w-full py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Trash size={15} /> Xóa loại ngày nghỉ
+              </button>
+            </div>
+          )}
         </form>
       </BottomSheet>
 
@@ -593,6 +621,7 @@ export interface HolidayPreset {
 interface HolidayEventFormSheetProps {
   open: boolean;
   onClose: () => void;
+  onBack?: () => void;
   existing: HolidayEvent | null;
   preset?: HolidayPreset | null;
   holidayTypes: HolidayType[];
@@ -605,6 +634,7 @@ interface HolidayEventFormSheetProps {
 export const HolidayEventFormSheet: React.FC<HolidayEventFormSheetProps> = ({
   open,
   onClose,
+  onBack,
   existing,
   preset = null,
   holidayTypes,
@@ -741,26 +771,27 @@ export const HolidayEventFormSheet: React.FC<HolidayEventFormSheetProps> = ({
       <BottomSheet
         open={open}
         onClose={handleRequestClose}
+        onBack={onBack}
         title={existing ? 'Sửa ngày nghỉ' : 'Thêm ngày nghỉ / lễ'}
         footer={
-          <div className="space-y-2">
-            <div className="grid grid-cols-2 gap-2.5">
-              <button type="button" onClick={handleRequestClose} className="btn-ghost w-full py-3 text-sm font-semibold cursor-pointer">
-                Hủy
-              </button>
-              <button type="submit" form="holiday-event-form" className="btn-primary w-full py-3 text-sm font-semibold cursor-pointer">
-                {existing ? 'Lưu thay đổi' : 'Lưu ngày nghỉ'}
-              </button>
-            </div>
-            {existing && (
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteOpen(true)}
-                className="btn-destructive-ghost w-full py-2 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Trash size={15} /> Xóa ngày nghỉ
-              </button>
-            )}
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={onBack || handleRequestClose}
+              className="btn-ghost w-full py-3 text-sm font-semibold cursor-pointer"
+            >
+              {onBack ? 'Quay lại' : 'Hủy'}
+            </button>
+            <button
+              type="button"
+              onClick={commitSave}
+              disabled={!title.trim() || !startDate}
+              className={`btn-primary w-full py-3 text-sm font-semibold cursor-pointer ${
+                !title.trim() || !startDate ? 'opacity-50' : ''
+              }`}
+            >
+              {existing ? 'Lưu thay đổi' : 'Lưu ngày nghỉ'}
+            </button>
           </div>
         }
       >
@@ -916,6 +947,21 @@ export const HolidayEventFormSheet: React.FC<HolidayEventFormSheetProps> = ({
             <label className="block p-muted mb-1.5">Ghi chú</label>
             <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Thông báo thêm cho phụ huynh / GLV..." className="p-input" />
           </div>
+
+          {existing && (
+            <div className="pt-4" style={{ borderTop: '1px solid var(--p-divider)' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+                  setConfirmDeleteOpen(true);
+                }}
+                className="btn-destructive-ghost w-full py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Trash size={15} /> Xóa ngày nghỉ
+              </button>
+            </div>
+          )}
         </form>
       </BottomSheet>
 

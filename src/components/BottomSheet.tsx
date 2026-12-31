@@ -34,12 +34,23 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const [scrollable, setScrollable] = useState(false);
+  const [vpStyle, setVpStyle] = useState<{ top?: string; height?: string }>({});
 
-  // Ref-counted iOS-safe body scroll lock & topmost-only Escape key close
+  // Ref-counted body scroll lock, stale-focus cleanup & topmost-only Escape key close
   useEffect(() => {
     if (!open) return;
     openSheetStack.push(sheetId);
     lockBodyScroll(sheetId);
+
+    // Dismiss any lingering keyboard focus from an underlying sheet before stacking
+    if (
+      typeof document !== 'undefined' &&
+      document.activeElement instanceof HTMLElement &&
+      overlayRef.current &&
+      !overlayRef.current.contains(document.activeElement)
+    ) {
+      document.activeElement.blur();
+    }
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && openSheetStack[openSheetStack.length - 1] === sheetId) {
@@ -56,20 +67,59 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     };
   }, [open, sheetId]);
 
+  // Keep overlay aligned with iOS Safari visualViewport when virtual keyboard opens/closes
+  useEffect(() => {
+    if (!open || typeof window === 'undefined' || !window.visualViewport) {
+      setVpStyle({});
+      return;
+    }
+    const vv = window.visualViewport;
+    const syncViewport = () => {
+      const keyboardOpen =
+        vv.height < window.innerHeight - 60 || Math.abs(vv.offsetTop) > 2;
+      if (keyboardOpen) {
+        setVpStyle({
+          top: `${Math.max(0, Math.round(vv.offsetTop))}px`,
+          height: `${Math.round(vv.height)}px`,
+        });
+      } else {
+        setVpStyle({});
+      }
+    };
+    syncViewport();
+    vv.addEventListener('resize', syncViewport);
+    vv.addEventListener('scroll', syncViewport);
+    return () => {
+      vv.removeEventListener('resize', syncViewport);
+      vv.removeEventListener('scroll', syncViewport);
+    };
+  }, [open]);
+
   // Block iOS Safari touch-drag overscroll / scroll-bleed onto the underlying page
+  // while preserving micro-jitter taps (< 6px) so header/footer buttons always click cleanly.
   useEffect(() => {
     if (!open) return;
     const overlay = overlayRef.current;
     if (!overlay) return;
 
+    let startX = 0;
+    let startY = 0;
     let lastY = 0;
+    let isDragging = false;
 
     const onTouchStart = (e: TouchEvent) => {
-      lastY = e.touches[0]?.clientY ?? 0;
+      const t = e.touches[0];
+      startX = t?.clientX ?? 0;
+      startY = t?.clientY ?? 0;
+      lastY = startY;
+      isDragging = false;
     };
 
     const onTouchMove = (e: TouchEvent) => {
       if (e.touches.length > 1) return;
+      const t = e.touches[0];
+      if (!t) return;
+
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -77,6 +127,13 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           (target.tagName === 'INPUT' && (target as HTMLInputElement).type === 'range'))
       ) {
         return;
+      }
+
+      if (!isDragging) {
+        const dx = Math.abs(t.clientX - startX);
+        const dy = Math.abs(t.clientY - startY);
+        if (dx < 6 && dy < 6) return;
+        isDragging = true;
       }
 
       const scrollEl = scrollRef.current;
@@ -92,7 +149,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         return;
       }
 
-      const currentY = e.touches[0]?.clientY ?? lastY;
+      const currentY = t.clientY;
       const deltaY = currentY - lastY;
       lastY = currentY;
 
@@ -133,7 +190,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     <div
       ref={overlayRef}
       className="bs-overlay bg-black/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4"
-      style={{ zIndex }}
+      style={{ zIndex, ...vpStyle }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

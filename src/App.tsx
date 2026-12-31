@@ -564,7 +564,8 @@ export function App() {
     open: boolean;
     existing: HolidayEvent | null;
     preset?: HolidayPreset | null;
-  }>({ open: false, existing: null, preset: null });
+    returnToSession?: ClassScheduleSession | null;
+  }>({ open: false, existing: null, preset: null, returnToSession: null });
 
   const [scannerState, setScannerState] = useState<{
     open: boolean;
@@ -2342,7 +2343,10 @@ export function App() {
     setSessionFormState({ open: false, existing: null });
   };
 
-  const openMarkSessionAsHoliday = (session: ClassScheduleSession) => {
+  const openMarkSessionAsHoliday = (
+    session: ClassScheduleSession,
+    fromSessionSheet = false,
+  ) => {
     setSessionFormState({ open: false, existing: null });
     setHolidayEventFormState({
       open: true,
@@ -2353,6 +2357,7 @@ export function App() {
         classIds: session.classIds,
         title: `Nghỉ lễ / Nghỉ học (${session.title})`,
       },
+      returnToSession: fromSessionSheet ? session : null,
     });
   };
 
@@ -4196,7 +4201,7 @@ export function App() {
             classes={scopedClasses}
             onSave={handleSaveSession}
             onDelete={handleDeleteSession}
-            onMarkAsHoliday={openMarkSessionAsHoliday}
+            onMarkAsHoliday={(s) => openMarkSessionAsHoliday(s, true)}
           />
         )}
 
@@ -4213,7 +4218,28 @@ export function App() {
         {holidayEventFormState.open && (
           <HolidayEventFormSheet
             open={holidayEventFormState.open}
-            onClose={() => setHolidayEventFormState({ open: false, existing: null, preset: null })}
+            onClose={() =>
+              setHolidayEventFormState({
+                open: false,
+                existing: null,
+                preset: null,
+                returnToSession: null,
+              })
+            }
+            onBack={
+              holidayEventFormState.returnToSession
+                ? () => {
+                    const prevSession = holidayEventFormState.returnToSession!;
+                    setHolidayEventFormState({
+                      open: false,
+                      existing: null,
+                      preset: null,
+                      returnToSession: null,
+                    });
+                    setSessionFormState({ open: true, existing: prevSession });
+                  }
+                : undefined
+            }
             existing={holidayEventFormState.existing}
             preset={holidayEventFormState.preset}
             holidayTypes={holidayTypes}
