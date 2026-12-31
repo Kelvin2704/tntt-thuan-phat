@@ -23,6 +23,7 @@ import {
 import { AssignedStaffSection } from '../components/AssignedStaffSection';
 import { BackButton } from '../components/BackButton';
 import { BottomSheet } from '../components/BottomSheet';
+import { CompactUnderlineTabs } from '../components/CompactUnderlineTabs';
 import { InlineQrSvg } from '../components/InlineQrSvg';
 import { DIVISIONS, PERSON_TYPES } from '../data/constants';
 import {
@@ -576,22 +577,13 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           </div>
         )}
 
-        <div className="px-4 py-2">
-          <div className={`grid ${tabs.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} p-1 rounded-full p-subtle`}>
-            {tabs.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => onTabChange(t.id)}
-                className={`py-1.5 px-2 rounded-full text-xs font-semibold transition cursor-pointer clamp-1 ${
-                  resolvedTab === t.id ? 'p-surface p-shadow' : 'p-muted'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        <CompactUnderlineTabs
+          tabs={tabs}
+          activeId={resolvedTab}
+          onChange={onTabChange}
+          sheetTitle="Mục hồ sơ"
+          sheetSubtitle={getFullName(p)}
+        />
       </div>
 
       <div

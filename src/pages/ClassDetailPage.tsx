@@ -17,6 +17,7 @@ import {
 import { AssignedStaffSection } from '../components/AssignedStaffSection';
 import { BackButton } from '../components/BackButton';
 import { BottomSheet } from '../components/BottomSheet';
+import { CompactUnderlineTabs } from '../components/CompactUnderlineTabs';
 import { InlineQrSvg } from '../components/InlineQrSvg';
 import { WeeklyCalendarStrip } from '../components/WeeklyCalendarStrip';
 import { DIVISIONS, GRADES, PERSON_TYPES } from '../data/constants';
@@ -395,40 +396,27 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
         )}
       </header>
 
-      {/* Sticky Content Tabs directly below Header */}
+      {/* Sticky Compact Underline Tabs directly below Header */}
       <div
-        className="sticky top-[57px] z-10 px-4 py-2 transition-shadow duration-200"
+        className="sticky top-[57px] z-10 transition-shadow duration-200"
         style={{
           background: 'var(--p-surface)',
           borderBottom: '1px solid var(--p-divider)',
           boxShadow: scrolled ? '0 4px 14px -6px rgba(0, 0, 0, 0.08)' : 'none',
         }}
       >
-        <div
-          className={`grid p-1 rounded-full p-subtle ${
-            canViewScores ? 'grid-cols-4' : 'grid-cols-3'
-          }`}
-        >
-          {(
-            [
-              { id: 'students', label: `Thiếu nhi (${allClassStudents.length})` },
-              { id: 'attendance', label: `Điểm danh (${allClassSessions.length})` },
-              ...(canViewScores ? [{ id: 'scores' as const, label: 'Điểm số' }] : []),
-              { id: 'info', label: 'Thông tin' },
-            ] as const
-          ).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => onTabChange(t.id)}
-              className={`py-1.5 px-1.5 rounded-full text-xs font-semibold transition cursor-pointer clamp-1 ${
-                activeTab === t.id ? 'p-surface p-shadow' : 'p-muted'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        <CompactUnderlineTabs
+          tabs={[
+            { id: 'students', label: 'Thiếu nhi', count: allClassStudents.length },
+            { id: 'attendance', label: 'Điểm danh', count: allClassSessions.length },
+            ...(canViewScores ? [{ id: 'scores' as const, label: 'Điểm số' }] : []),
+            { id: 'info', label: 'Thông tin' },
+          ]}
+          activeId={activeTab}
+          onChange={onTabChange}
+          sheetTitle="Mục chi tiết lớp học"
+          sheetSubtitle={cls.name}
+        />
       </div>
 
       {/* TAB 1: OVERVIEW CARD + STUDENTS ROSTER */}
