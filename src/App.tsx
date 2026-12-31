@@ -239,8 +239,14 @@ import {
   saveStoredSaintFeasts,
   saveStoredSchedules,
 } from './utils/storage';
-
-type ActiveSubView = Exclude<SubView, null>;
+import {
+  buildRouteUrl,
+  getDocumentTitleForRoute,
+  isHistoryNavState,
+  parseRouteFromLocation,
+  type ActiveSubView,
+  type HistoryNavState,
+} from './utils/router';
 
 function formatNowTime(): string {
   return new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
@@ -464,10 +470,37 @@ export function App() {
   const activeParishIdRef = useRef(activeParishId);
   activeParishIdRef.current = activeParishId;
 
-  // Navigation stack & scroll preservation
-  const [activeTab, setActiveTab] = useState<AppTab>(() =>
-    parseIncomingInviteFromUrl() ? 'account' : 'home',
-  );
+  // Navigation stack & scroll preservation (synced with browser URL & History API)
+  const initialRouteRef = useRef<{ activeTab: AppTab; viewStack: ActiveSubView[]; navIdx: number } | null>(null);
+  if (initialRouteRef.current === null) {
+    const locPath = typeof window !== 'undefined' ? window.location.pathname : '/';
+    const locSearch = typeof window !== 'undefined' ? window.location.search : '';
+    const hasInvite = Boolean(parseIncomingInviteFromUrl());
+    const parsed = parseRouteFromLocation(locPath, locSearch, hasInvite);
+    const hState = typeof window !== 'undefined' ? window.history.state : null;
+    if (isHistoryNavState(hState)) {
+      const stateUrl = buildRouteUrl(
+        hState.activeTab,
+        hState.viewStack[hState.viewStack.length - 1] ?? null,
+        locSearch,
+      );
+      const statePath = stateUrl.split('?')[0];
+      const normLocPath = locPath.replace(/\/+$/, '') || '/';
+      if (statePath === normLocPath) {
+        initialRouteRef.current = {
+          activeTab: hState.activeTab,
+          viewStack: hState.viewStack,
+          navIdx: typeof hState.navIdx === 'number' ? hState.navIdx : 0,
+        };
+      } else {
+        initialRouteRef.current = { ...parsed, navIdx: 0 };
+      }
+    } else {
+      initialRouteRef.current = { ...parsed, navIdx: 0 };
+    }
+  }
+
+  const [activeTab, setActiveTab] = useState<AppTab>(() => initialRouteRef.current!.activeTab);
 
   // Once an invited user signs in, clear the invite query params & banner cleanly
   useEffect(() => {
@@ -476,7 +509,10 @@ export function App() {
       clearInviteParamsFromUrl();
     }
   }, [userAccount, incomingInvite]);
-  const [viewStack, setViewStack] = useState<ActiveSubView[]>([]);
+  const [viewStack, setViewStack] = useState<ActiveSubView[]>(
+    () => initialRouteRef.current!.viewStack,
+  );
+  const navIdxRef = useRef<number>(initialRouteRef.current!.navIdx);
   const mainTabScrollRef = useRef<Record<AppTab, number>>({
     home: 0,
     classes: 0,
@@ -1268,6 +1304,14 @@ export function App() {
     if (nextParishId === activeParishId) return;
     setActiveParishId(nextParishId);
     setViewStack([]);
+    if (typeof window !== 'undefined') {
+      const nextUrl = buildRouteUrl(activeTab, null, window.location.search);
+      window.history.replaceState(
+        { __tnttNav: true, navIdx: navIdxRef.current, activeTab, viewStack: [] },
+        '',
+        nextUrl,
+      );
+    }
     setClassesDiv('ALL');
     setStudentDiv('ALL');
     setStudentGrade('ALL');
@@ -1502,6 +1546,14 @@ export function App() {
       persistAccountPatch({ linkedStaffId: rec.linkedStaffId });
     }
     setViewStack([]);
+    if (typeof window !== 'undefined') {
+      const nextUrl = buildRouteUrl(activeTab, null, window.location.search);
+      window.history.replaceState(
+        { __tnttNav: true, navIdx: navIdxRef.current, activeTab, viewStack: [] },
+        '',
+        nextUrl,
+      );
+    }
     setStudentDiv('NGHIA_SI');
     const sCount = nextPeople.filter((p) => !PERSON_TYPES[p.personType].isStaff).length;
     showToast(
@@ -1521,6 +1573,14 @@ export function App() {
     setAttendance([]);
     setHolidayTypes(DEFAULT_HOLIDAY_TYPES);
     setViewStack([]);
+    if (typeof window !== 'undefined') {
+      const nextUrl = buildRouteUrl(activeTab, null, window.location.search);
+      window.history.replaceState(
+        { __tnttNav: true, navIdx: navIdxRef.current, activeTab, viewStack: [] },
+        '',
+        nextUrl,
+      );
+    }
     setClassesDiv('ALL');
     setStudentDiv('ALL');
     setStudentGrade('ALL');
@@ -1622,6 +1682,14 @@ export function App() {
             setAttendance(nextAttendance);
             if (nextSaintFeasts) setSaintFeasts(nextSaintFeasts);
             setViewStack([]);
+            if (typeof window !== 'undefined') {
+              const nextUrl = buildRouteUrl(activeTab, null, window.location.search);
+              window.history.replaceState(
+                { __tnttNav: true, navIdx: navIdxRef.current, activeTab, viewStack: [] },
+                '',
+                nextUrl,
+              );
+            }
             showToast(`Đã khôi phục ${nextClasses.length} lớp & ${nextPeople.length} hồ sơ!`);
           },
         });
@@ -1766,95 +1834,208 @@ export function App() {
     showToast('Đã đặt lại điểm danh của buổi này.');
   };
 
-  // Navigation stack helpers with exact tab, date & scroll position restoration
+  // Navigation stack helpers synced with browser URL & History API
   const currentSubView: SubView = viewStack.length > 0 ? viewStack[viewStack.length - 1] : null;
   const viewStackRef = useRef(viewStack);
   viewStackRef.current = viewStack;
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
 
-  const selectMainTab = (tab: AppTab) => {
-    if (viewStackRef.current.length === 0) {
-      mainTabScrollRef.current[activeTabRef.current] = window.scrollY;
-    }
-    setActiveTab(tab);
-    setViewStack([]);
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  };
+  const syncHistory = useCallback(
+    (nextTab: AppTab, nextStack: ActiveSubView[], mode: 'push' | 'replace') => {
+      if (typeof window === 'undefined') return;
+      const top = nextStack.length > 0 ? nextStack[nextStack.length - 1] : null;
+      const nextUrl = buildRouteUrl(nextTab, top, window.location.search);
+      const currentFull = `${window.location.pathname}${window.location.search}`;
+      if (mode === 'push' && nextUrl !== currentFull) {
+        navIdxRef.current += 1;
+        const state: HistoryNavState = {
+          __tnttNav: true,
+          navIdx: navIdxRef.current,
+          activeTab: nextTab,
+          viewStack: nextStack,
+        };
+        window.history.pushState(state, '', nextUrl);
+      } else {
+        const state: HistoryNavState = {
+          __tnttNav: true,
+          navIdx: navIdxRef.current,
+          activeTab: nextTab,
+          viewStack: nextStack,
+        };
+        window.history.replaceState(state, '', nextUrl);
+      }
+    },
+    [],
+  );
 
-  const pushSubView = useCallback((view: ActiveSubView) => {
-    const currentY = window.scrollY;
-    setViewStack((prev) => {
+  // Normalize initial history entry and listen to browser Back / Forward (popstate)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    syncHistory(activeTabRef.current, viewStackRef.current, 'replace');
+
+    const handlePopState = (event: PopStateEvent) => {
+      let nextTab: AppTab;
+      let nextStack: ActiveSubView[];
+      if (isHistoryNavState(event.state)) {
+        navIdxRef.current = typeof event.state.navIdx === 'number' ? event.state.navIdx : 0;
+        nextTab = event.state.activeTab;
+        nextStack = event.state.viewStack;
+      } else {
+        const parsed = parseRouteFromLocation(
+          window.location.pathname,
+          window.location.search,
+          false,
+        );
+        navIdxRef.current = 0;
+        nextTab = parsed.activeTab;
+        nextStack = parsed.viewStack;
+      }
+      activeTabRef.current = nextTab;
+      viewStackRef.current = nextStack;
+      setActiveTab(nextTab);
+      setViewStack(nextStack);
+
+      const targetY =
+        nextStack.length > 0
+          ? nextStack[nextStack.length - 1].scrollY ?? 0
+          : mainTabScrollRef.current[nextTab] ?? 0;
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          window.scrollTo({ top: targetY, behavior: 'auto' });
+        });
+      });
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [syncHistory]);
+
+  // Keep browser tab title synced with current route
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.title = getDocumentTitleForRoute(activeTab, currentSubView, classes, people);
+  }, [activeTab, currentSubView, classes, people]);
+
+  const selectMainTab = useCallback(
+    (tab: AppTab) => {
+      if (viewStackRef.current.length === 0) {
+        mainTabScrollRef.current[activeTabRef.current] = window.scrollY;
+      }
+      const nextStack: ActiveSubView[] = [];
+      activeTabRef.current = tab;
+      viewStackRef.current = nextStack;
+      setActiveTab(tab);
+      setViewStack(nextStack);
+      syncHistory(tab, nextStack, 'push');
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    },
+    [syncHistory],
+  );
+
+  const pushSubView = useCallback(
+    (view: ActiveSubView) => {
+      const currentY = window.scrollY;
+      const prev = viewStackRef.current;
+      let nextStack: ActiveSubView[];
+      let isSameTarget = false;
+
       if (prev.length === 0) {
         mainTabScrollRef.current[activeTabRef.current] = currentY;
-        return [{ ...view, scrollY: 0 }];
-      }
-      const top = prev[prev.length - 1];
-      const sameTarget =
-        top.type === view.type &&
-        (top.type !== 'profile' || (view.type === 'profile' && top.personId === view.personId)) &&
-        (top.type !== 'classDetail' ||
-          (view.type === 'classDetail' && top.classId === view.classId)) &&
-        (top.type !== 'attendanceSession' ||
-          (view.type === 'attendanceSession' &&
-            top.sessionId === view.sessionId &&
-            (top.classId ?? null) === (view.classId ?? null)));
-      if (sameTarget) {
-        if (view.type === 'profile' && view.initialTab && top.type === 'profile') {
-          const next = [...prev];
-          next[next.length - 1] = { ...top, initialTab: view.initialTab };
-          return next;
+        nextStack = [{ ...view, scrollY: 0 }];
+      } else {
+        const top = prev[prev.length - 1];
+        isSameTarget =
+          top.type === view.type &&
+          (top.type !== 'profile' || (view.type === 'profile' && top.personId === view.personId)) &&
+          (top.type !== 'classDetail' ||
+            (view.type === 'classDetail' && top.classId === view.classId)) &&
+          (top.type !== 'attendanceSession' ||
+            (view.type === 'attendanceSession' &&
+              top.sessionId === view.sessionId &&
+              (top.classId ?? null) === (view.classId ?? null)));
+        if (isSameTarget) {
+          if (view.type === 'profile' && view.initialTab && top.type === 'profile') {
+            nextStack = [...prev];
+            nextStack[nextStack.length - 1] = { ...top, initialTab: view.initialTab };
+          } else {
+            return;
+          }
+        } else {
+          const updatedPrev = [...prev];
+          updatedPrev[updatedPrev.length - 1] = { ...top, scrollY: currentY };
+          // Persist scrollY of previous entry in history state before pushing
+          syncHistory(activeTabRef.current, updatedPrev, 'replace');
+          nextStack = [...updatedPrev, { ...view, scrollY: 0 }];
         }
-        return prev;
       }
-      const updatedPrev = [...prev];
-      updatedPrev[updatedPrev.length - 1] = { ...top, scrollY: currentY };
-      return [...updatedPrev, { ...view, scrollY: 0 }];
-    });
-    if (view.type === 'classDetail') setClassSearch('');
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  }, []);
+
+      viewStackRef.current = nextStack;
+      setViewStack(nextStack);
+      syncHistory(activeTabRef.current, nextStack, isSameTarget ? 'replace' : 'push');
+      if (view.type === 'classDetail') setClassSearch('');
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    },
+    [syncHistory],
+  );
 
   const popSubView = useCallback(() => {
     const stack = viewStackRef.current;
     if (stack.length === 0) return;
+    if (typeof window !== 'undefined' && navIdxRef.current > 0) {
+      window.history.back();
+      return;
+    }
     const targetY =
       stack.length > 1
         ? stack[stack.length - 2].scrollY ?? 0
         : mainTabScrollRef.current[activeTabRef.current] ?? 0;
-    setViewStack((prev) => prev.slice(0, -1));
+    const nextStack = stack.slice(0, -1);
+    viewStackRef.current = nextStack;
+    setViewStack(nextStack);
+    syncHistory(activeTabRef.current, nextStack, 'replace');
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         window.scrollTo({ top: targetY, behavior: 'auto' });
       });
     });
-  }, []);
+  }, [syncHistory]);
 
-  const updateTopSubView = useCallback((patch: Record<string, unknown>) => {
-    setViewStack((prev) => {
-      if (prev.length === 0) return prev;
+  const updateTopSubView = useCallback(
+    (patch: Record<string, unknown>) => {
+      const prev = viewStackRef.current;
+      if (prev.length === 0) return;
       const next = [...prev];
       next[next.length - 1] = { ...next[next.length - 1], ...patch } as ActiveSubView;
-      return next;
-    });
-  }, []);
+      viewStackRef.current = next;
+      setViewStack(next);
+      syncHistory(activeTabRef.current, next, 'replace');
+    },
+    [syncHistory],
+  );
 
-  const handleSwitchProfilePerson = useCallback((personId: string, keepTab: ProfileTabKey) => {
-    setViewStack((prev) => {
-      if (prev.length === 0) {
-        return [{ type: 'profile', personId, initialTab: keepTab, scrollY: 0 }];
-      }
-      const next = [...prev];
-      next[next.length - 1] = {
-        type: 'profile',
-        personId,
-        initialTab: keepTab,
-        scrollY: 0,
-      };
-      return next;
-    });
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  }, []);
+  const handleSwitchProfilePerson = useCallback(
+    (personId: string, keepTab: ProfileTabKey) => {
+      const prev = viewStackRef.current;
+      const next: ActiveSubView[] =
+        prev.length === 0
+          ? [{ type: 'profile', personId, initialTab: keepTab, scrollY: 0 }]
+          : [
+              ...prev.slice(0, -1),
+              {
+                type: 'profile',
+                personId,
+                initialTab: keepTab,
+                scrollY: 0,
+              },
+            ];
+      viewStackRef.current = next;
+      setViewStack(next);
+      syncHistory(activeTabRef.current, next, 'replace');
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    },
+    [syncHistory],
+  );
 
   const openClassDetail = (cid: string) => pushSubView({ type: 'classDetail', classId: cid });
   const openProfile = (pid: string, initialTab?: ProfileTabKey) =>
@@ -1896,27 +2077,34 @@ export function App() {
     navHistoryOpen ||
     dangerConfirm.open;
 
-  const jumpToStackDepth = useCallback((depth: number) => {
-    const stack = viewStackRef.current;
-    if (depth <= 0) {
-      const targetY = mainTabScrollRef.current[activeTabRef.current] ?? 0;
-      setViewStack([]);
+  const jumpToStackDepth = useCallback(
+    (depth: number) => {
+      const stack = viewStackRef.current;
+      const clamped = depth <= 0 ? 0 : Math.min(depth, stack.length);
+      const stepsBack = stack.length - clamped;
+      if (stepsBack <= 0) return;
+
+      if (typeof window !== 'undefined' && navIdxRef.current >= stepsBack) {
+        window.history.go(-stepsBack);
+        return;
+      }
+
+      const nextStack = clamped === 0 ? [] : stack.slice(0, clamped);
+      const targetY =
+        clamped === 0
+          ? mainTabScrollRef.current[activeTabRef.current] ?? 0
+          : stack[clamped - 1]?.scrollY ?? 0;
+      viewStackRef.current = nextStack;
+      setViewStack(nextStack);
+      syncHistory(activeTabRef.current, nextStack, 'replace');
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           window.scrollTo({ top: targetY, behavior: 'auto' });
         });
       });
-      return;
-    }
-    const clamped = Math.min(depth, stack.length);
-    const targetY = stack[clamped - 1]?.scrollY ?? 0;
-    setViewStack((prev) => prev.slice(0, clamped));
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        window.scrollTo({ top: targetY, behavior: 'auto' });
-      });
-    });
-  }, []);
+    },
+    [syncHistory],
+  );
 
   const [suppressEnterAnim, setSuppressEnterAnim] = useState(false);
 
@@ -1940,7 +2128,9 @@ export function App() {
     onChangeTab: (nextTab, dir) => {
       mainTabScrollRef.current[activeTabRef.current] = window.scrollY;
       setTabSlideDir(dir);
+      activeTabRef.current = nextTab;
       setActiveTab(nextTab);
+      syncHistory(nextTab, [], 'push');
       window.scrollTo({ top: 0, behavior: 'auto' });
       if (tabSlideTimerRef.current) window.clearTimeout(tabSlideTimerRef.current);
       tabSlideTimerRef.current = window.setTimeout(() => setTabSlideDir('none'), 340);
@@ -3285,9 +3475,45 @@ export function App() {
   const renderSubViewPage = (view: ActiveSubView, _depth: number) => {
     const openNavHistory = () => setNavHistoryOpen(true);
 
+    const renderMissingTarget = (title: string) => (
+      <div className="min-h-dvh flex items-center justify-center px-5">
+        <div className="p-surface rounded-[24px] p-6 p-shadow max-w-sm w-full text-center space-y-3">
+          {cloudSyncing ? (
+            <>
+              <div className="text-base font-bold">Đang đồng bộ dữ liệu...</div>
+              <p className="text-sm p-muted">Vui lòng đợi giây lát để tải {title.toLowerCase()}.</p>
+            </>
+          ) : (
+            <>
+              <div className="text-base font-bold">Không tìm thấy {title.toLowerCase()}</div>
+              <p className="text-sm p-muted">
+                Dữ liệu có thể đã bị xóa hoặc bạn chưa có quyền truy cập mục này.
+              </p>
+              <div className="grid grid-cols-2 gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={popSubView}
+                  className="btn-secondary w-full py-2.5 text-sm font-semibold cursor-pointer"
+                >
+                  Quay lại
+                </button>
+                <button
+                  type="button"
+                  onClick={() => selectMainTab('home')}
+                  className="btn-primary w-full py-2.5 text-sm font-semibold cursor-pointer"
+                >
+                  Về trang chủ
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    );
+
     if (view.type === 'profile') {
       const targetProfile = scopedPeople.find((p) => p.id === view.personId) ?? null;
-      if (!targetProfile) return null;
+      if (!targetProfile) return renderMissingTarget('Hồ sơ');
       const isTargetStaff = PERSON_TYPES[targetProfile.personType].isStaff;
       return (
         <ProfilePage
@@ -3336,7 +3562,7 @@ export function App() {
 
     if (view.type === 'attendanceSession') {
       const targetSession = scopedSchedules.find((s) => s.id === view.sessionId) ?? null;
-      if (!targetSession) return null;
+      if (!targetSession) return renderMissingTarget('Buổi điểm danh');
       return (
         <AttendanceSessionPage
           key={`${targetSession.id}-${view.classId || 'ALL'}`}
@@ -3364,7 +3590,7 @@ export function App() {
 
     if (view.type === 'classDetail') {
       const targetClass = scopedClasses.find((c) => c.id === view.classId) ?? null;
-      if (!targetClass) return null;
+      if (!targetClass) return renderMissingTarget('Lớp học');
       return (
         <ClassDetailPage
           key={targetClass.id}
