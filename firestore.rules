@@ -322,6 +322,18 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidScoreSheet(data) {
+      return data.keys().hasAll(['parishId', 'ownerId', 'sheetId', 'classId', 'academicYear', 'sheetJson', 'updatedAt'])
+        && data.keys().hasOnly(['parishId', 'ownerId', 'sheetId', 'classId', 'academicYear', 'sheetJson', 'updatedAt'])
+        && isValidParishId(data.parishId)
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.sheetId is string && data.sheetId.size() >= 1 && data.sheetId.size() <= 64
+        && data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 64
+        && data.academicYear is string && data.academicYear.size() >= 1 && data.academicYear.size() <= 24
+        && data.sheetJson is string && data.sheetJson.size() <= 350000
+        && data.updatedAt is timestamp;
+    }
+
     function canGetParishContentDoc(docId) {
       return (resource != null && 'parishId' in resource.data && isActiveParishMember(resource.data.parishId))
         || (resource == null && docId.split('__').size() >= 2 && isActiveParishMember(docId.split('__')[0]))
@@ -492,6 +504,20 @@ service cloud.firestore {
       allow update: if isAuthenticated()
         && isValidAttendanceBucket(request.resource.data)
         && areImmutableFieldsUnchanged(['parishId', 'sessionId'])
+        && canWriteParishContent(resource.data.parishId);
+      allow delete: if isAuthenticated() && resource != null && 'parishId' in resource.data && canWriteParishContent(resource.data.parishId);
+    }
+
+    match /parish_scores/{docId} {
+      allow get: if canGetParishContentDoc(docId);
+      allow list: if canListParishContentDoc();
+      allow create: if isAuthenticated()
+        && isValidScoreSheet(request.resource.data)
+        && docId == request.resource.data.parishId + '__' + request.resource.data.sheetId
+        && canWriteParishContent(request.resource.data.parishId);
+      allow update: if isAuthenticated()
+        && isValidScoreSheet(request.resource.data)
+        && areImmutableFieldsUnchanged(['parishId', 'sheetId'])
         && canWriteParishContent(resource.data.parishId);
       allow delete: if isAuthenticated() && resource != null && 'parishId' in resource.data && canWriteParishContent(resource.data.parishId);
     }

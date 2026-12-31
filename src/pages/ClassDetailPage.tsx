@@ -26,10 +26,12 @@ import {
   formatViDate,
   toIsoDate,
 } from '../data/scheduleDefaults';
+import { ClassScoresTab } from '../components/ClassScoresTab';
 import type {
   AttendanceRecord,
   ClassDetailTabKey,
   ClassScheduleSession,
+  ClassScoreSheet,
   HolidayEvent,
   HolidayType,
   ParishClass,
@@ -62,10 +64,13 @@ interface ClassDetailPageProps {
   holidays: HolidayEvent[];
   holidayTypes: HolidayType[];
   attendance: AttendanceRecord[];
+  scoreSheet: ClassScoreSheet;
   search: string;
   canAddStudent?: boolean;
   canManageSchedules?: boolean;
   canTakeAttendance?: boolean;
+  canViewScores?: boolean;
+  canManageScores?: boolean;
   canExport?: boolean;
   onSearchChange: (val: string) => void;
   onBack: () => void;
@@ -75,6 +80,7 @@ interface ClassDetailPageProps {
   onExportClass: () => void;
   onOpenAttendanceSession: (sessionId: string, classId: string) => void;
   onOpenScannerForSession: (sessionId: string, classId: string) => void;
+  onSaveScoreSheet: (updated: ClassScoreSheet) => void;
   onOpenMoreMenu: () => void;
   onOpenProfile: (personId: string, initialTab?: ProfileTabKey) => void;
   onCopy: (text: string, msg: string) => void;
@@ -93,10 +99,13 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
   holidays,
   holidayTypes,
   attendance,
+  scoreSheet,
   search,
   canAddStudent = true,
   canManageSchedules = true,
   canTakeAttendance = true,
+  canViewScores = true,
+  canManageScores = true,
   canExport = true,
   onSearchChange,
   onBack,
@@ -106,6 +115,7 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
   onExportClass,
   onOpenAttendanceSession,
   onOpenScannerForSession,
+  onSaveScoreSheet,
   onOpenMoreMenu,
   onOpenProfile,
   onCopy,
@@ -445,12 +455,17 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
           </button>
         </section>
 
-        {/* 3 Clean Content Tabs (State preserved in viewStack on Back!) */}
-        <div className="grid grid-cols-3 p-1 rounded-full p-subtle">
+        {/* Clean Content Tabs (State preserved in viewStack on Back!) */}
+        <div
+          className={`grid p-1 rounded-full p-subtle ${
+            canViewScores ? 'grid-cols-4' : 'grid-cols-3'
+          }`}
+        >
           {(
             [
               { id: 'students', label: `Thiếu nhi (${allClassStudents.length})` },
               { id: 'attendance', label: `Điểm danh (${allClassSessions.length})` },
+              ...(canViewScores ? [{ id: 'scores' as const, label: 'Điểm số' }] : []),
               { id: 'info', label: 'Thông tin' },
             ] as const
           ).map((t) => (
@@ -458,7 +473,7 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
               key={t.id}
               type="button"
               onClick={() => onTabChange(t.id)}
-              className={`py-2 px-2 rounded-full text-xs font-semibold transition cursor-pointer clamp-1 ${
+              className={`py-2 px-1.5 rounded-full text-xs font-semibold transition cursor-pointer clamp-1 ${
                 activeTab === t.id ? 'p-surface p-shadow' : 'p-muted'
               }`}
             >
@@ -716,7 +731,21 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
         </>
       )}
 
-      {/* TAB 3: CLASS INFO, CLASS QR CODE & ASSIGNED CATECHISTS */}
+      {/* TAB 3: CLASS SCORES */}
+      {activeTab === 'scores' && canViewScores && scoreSheet && (
+        <ClassScoresTab
+          cls={cls}
+          students={allClassStudents}
+          sheet={scoreSheet}
+          canManageScores={canManageScores}
+          canExport={canExport}
+          onSaveSheet={onSaveScoreSheet}
+          onOpenProfile={onOpenProfile}
+          onToast={onToast}
+        />
+      )}
+
+      {/* TAB 4: CLASS INFO, CLASS QR CODE & ASSIGNED CATECHISTS */}
       {activeTab === 'info' && (
         <div className="px-4 pb-12 space-y-4">
           {/* Class QR Code Card */}

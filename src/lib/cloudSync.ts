@@ -18,6 +18,7 @@ import type {
   AccessScopeType,
   AttendanceRecord,
   ClassScheduleSession,
+  ClassScoreSheet,
   EditableParishRole,
   HolidayEvent,
   HolidayType,
@@ -49,6 +50,7 @@ export interface CloudWorkspaceSnapshot {
   holidayTypes: HolidayType[];
   holidays: HolidayEvent[];
   attendance: AttendanceRecord[];
+  scores?: ClassScoreSheet[];
 }
 
 export function makeInviteDocId(parishId: string, email: string, phone: string): string {
@@ -675,13 +677,14 @@ async function fetchSnapshotByField(
   fieldName: 'parishId' | 'ownerId',
   fieldValue: string,
 ): Promise<CloudWorkspaceSnapshot> {
-  const [clsSnap, rosterSnap, schSnap, htSnap, holSnap, attSnap] = await Promise.all([
+  const [clsSnap, rosterSnap, schSnap, htSnap, holSnap, attSnap, scoreSnap] = await Promise.all([
     getDocs(query(collection(db, 'parish_classes'), where(fieldName, '==', fieldValue))),
     getDocs(query(collection(db, 'parish_rosters'), where(fieldName, '==', fieldValue))),
     getDocs(query(collection(db, 'parish_schedules'), where(fieldName, '==', fieldValue))),
     getDocs(query(collection(db, 'parish_holiday_types'), where(fieldName, '==', fieldValue))),
     getDocs(query(collection(db, 'parish_holidays'), where(fieldName, '==', fieldValue))),
     getDocs(query(collection(db, 'parish_attendance'), where(fieldName, '==', fieldValue))),
+    getDocs(query(collection(db, 'parish_scores'), where(fieldName, '==', fieldValue))),
   ]);
 
   if (fieldName === 'parishId') {
@@ -691,6 +694,7 @@ async function fetchSnapshotByField(
     recordRemoteCollectionDocs(fieldValue, 'parish_holiday_types', htSnap.docs);
     recordRemoteCollectionDocs(fieldValue, 'parish_holidays', holSnap.docs);
     recordRemoteCollectionDocs(fieldValue, 'parish_attendance', attSnap.docs);
+    recordRemoteCollectionDocs(fieldValue, 'parish_scores', scoreSnap.docs);
   }
 
   const classes: ParishClass[] = migrateLegacyClassNames(
@@ -770,7 +774,19 @@ async function fetchSnapshotByField(
     }
   });
 
-  return { classes, people, schedules, holidayTypes, holidays, attendance };
+  const scores: ClassScoreSheet[] = [];
+  scoreSnap.docs.forEach((d) => {
+    const raw = String(d.data().sheetJson || '');
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw) as ClassScoreSheet;
+      if (parsed && parsed.id && parsed.classId) scores.push(parsed);
+    } catch {
+      // ignore malformed score sheet
+    }
+  });
+
+  return { classes, people, schedules, holidayTypes, holidays, attendance, scores };
 }
 
 function hasWorkspaceData(s: CloudWorkspaceSnapshot): boolean {
@@ -996,12 +1012,34 @@ export function subscribeParishWorkspace(
     () => {},
   );
 
+  const unsubScores = onSnapshot(
+    query(collection(db, 'parish_scores'), where('parishId', '==', parishId)),
+    (snap) => {
+      if (snap.metadata.hasPendingWrites) return;
+      recordRemoteCollectionDocs(parishId, 'parish_scores', snap.docs);
+      const scores: ClassScoreSheet[] = [];
+      snap.docs.forEach((d) => {
+        const raw = String(d.data().sheetJson || '');
+        if (!raw) return;
+        try {
+          const parsed = JSON.parse(raw) as ClassScoreSheet;
+          if (parsed && parsed.id && parsed.classId) scores.push(parsed);
+        } catch {
+          // ignore malformed score sheet
+        }
+      });
+      onPatch({ scores });
+    },
+    () => {},
+  );
+
   return () => {
     unsubClasses();
     unsubRosters();
     unsubSchedules();
     unsubHolidays();
     unsubAttendance();
+    unsubScores();
   };
 }
 
@@ -1014,6 +1052,7 @@ export async function pushCloudWorkspace(
     canWriteHolidays: boolean;
     canWriteRosters: boolean;
     canWriteAttendance: boolean;
+    canWriteScores?: boolean;
     allowDeleteBuckets?: boolean;
     scopedClassIds?: string[] | null;
     forceWriteAll?: boolean;
@@ -1195,6 +1234,36 @@ export async function pushCloudWorkspace(
         ),
       );
     }
+
+    if (scopes.canWriteScores && Array.isArray(snapshot.scores)) {
+      const scoreItems = snapshot.scores
+        .filter((sc) => !scopedClassSet || scopedClassSet.has(sc.classId))
+        .map((sc) => ({
+          id: sc.id.slice(0, 64),
+          sheetId: sc.id.slice(0, 64),
+          classId: sc.classId.slice(0, 64),
+          academicYear: (sc.academicYear || '2025-2026').slice(0, 24),
+          sheetJson: JSON.stringify(sc).slice(0, 350000),
+        }));
+
+      acc(
+        await syncParishCollectionDocs(
+          parishId,
+          uid,
+          'parish_scores',
+          scoreItems,
+          (s) => ({
+            sheetId: s.sheetId,
+            classId: s.classId,
+            academicYear: s.academicYear,
+            sheetJson: s.sheetJson,
+          }),
+          allowDelete,
+          forceWriteAll,
+        ),
+      );
+    }
+
     return { writtenDocs, deletedDocs };
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `parish_workspace/${parishId}`);
@@ -1210,6 +1279,7 @@ export async function clearCloudWorkspace(parishId: string): Promise<void> {
       'parish_holiday_types',
       'parish_holidays',
       'parish_attendance',
+      'parish_scores',
     ];
     for (const colName of colNames) {
       const snap = await getDocs(

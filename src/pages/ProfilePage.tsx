@@ -36,6 +36,7 @@ import { resolvePersonFeastDay } from '../data/saintDefaults';
 import type {
   AttendanceRecord,
   ClassScheduleSession,
+  ClassScoreSheet,
   HolidayEvent,
   HolidayType,
   InfoKey,
@@ -50,6 +51,12 @@ import {
   ATTENDANCE_STATUS_META,
   doesSessionApplyToClass,
 } from '../utils/attendanceUtils';
+import {
+  calcTermAverage,
+  calcYearAverage,
+  formatScore,
+  resolveScoreRank,
+} from '../utils/scoreUtils';
 import {
   analyzeProfile,
   calcAge,
@@ -82,9 +89,11 @@ interface ProfilePageProps {
   holidays: HolidayEvent[];
   holidayTypes: HolidayType[];
   attendance: AttendanceRecord[];
+  scoreSheet?: ClassScoreSheet | null;
   saintFeasts?: SaintFeastConfig[];
   canEdit?: boolean;
   canViewUnmaskedPhone?: boolean;
+  canViewScores?: boolean;
   canExport?: boolean;
   canYearEnd?: boolean;
   onBack: () => void;
@@ -119,9 +128,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   holidays,
   holidayTypes,
   attendance,
+  scoreSheet = null,
   saintFeasts = [],
   canEdit = true,
   canViewUnmaskedPhone = true,
+  canViewScores = true,
   canExport = true,
   canYearEnd = false,
   onBack,
@@ -881,6 +892,48 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 )}
               </section>
             )}
+
+            {!isStaff && canViewScores && scoreSheet && (() => {
+              const pScores = scoreSheet.scores[p.id];
+              const hk1 = calcTermAverage(pScores, scoreSheet.columns, 'HK1');
+              const hk2 = calcTermAverage(pScores, scoreSheet.columns, 'HK2');
+              const yr = calcYearAverage(hk1, hk2, scoreSheet.hk1Weight);
+              const rank = resolveScoreRank(yr ?? hk2 ?? hk1, scoreSheet);
+              return (
+                <section className="p-surface rounded-[22px] p-4 p-shadow space-y-2.5 text-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-[15px] font-bold">
+                      Điểm số ({scoreSheet.academicYear.replace('-', '–')})
+                    </h2>
+                    {rank && <span className={`st-pill ${rank.pillClass}`}>{rank.label}</span>}
+                  </div>
+                  <div className="grid grid-cols-3 text-center pt-1">
+                    <div>
+                      <div className="text-base font-bold tabular-nums">{formatScore(hk1)}</div>
+                      <div className="text-xs p-muted">HK1</div>
+                    </div>
+                    <div
+                      style={{
+                        borderLeft: '1px solid var(--p-divider)',
+                        borderRight: '1px solid var(--p-divider)',
+                      }}
+                    >
+                      <div className="text-base font-bold tabular-nums">{formatScore(hk2)}</div>
+                      <div className="text-xs p-muted">HK2</div>
+                    </div>
+                    <div>
+                      <div
+                        className="text-base font-bold tabular-nums"
+                        style={{ color: yr !== null ? 'var(--p-brand-text)' : 'var(--p-fg)' }}
+                      >
+                        {formatScore(yr)}
+                      </div>
+                      <div className="text-xs p-muted">Cả năm</div>
+                    </div>
+                  </div>
+                </section>
+              );
+            })()}
 
             <section className="p-surface rounded-[22px] p-4 p-shadow space-y-2 text-sm">
               <h2 className="text-[15px] font-bold">Ghi chú mục vụ</h2>

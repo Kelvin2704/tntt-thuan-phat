@@ -1,6 +1,7 @@
 import type {
   AttendanceRecord,
   ClassScheduleSession,
+  ClassScoreSheet,
   HolidayEvent,
   HolidayType,
   ParishClass,
@@ -20,6 +21,7 @@ const STORAGE_SCHEDULES_KEY = 'tntt_tp_schedules_v1';
 const STORAGE_HOLIDAY_TYPES_KEY = 'tntt_tp_holiday_types_v1';
 const STORAGE_HOLIDAYS_KEY = 'tntt_tp_holidays_v1';
 const STORAGE_ATTENDANCE_KEY = 'tntt_tp_attendance_v1';
+const STORAGE_SCORES_KEY = 'tntt_tp_scores_v1';
 const STORAGE_SAINT_FEASTS_KEY = 'tntt_tp_saint_feasts_v1';
 const STORAGE_ACCOUNT_KEY = 'tntt_tp_account_local_v1';
 const STORAGE_THEME_KEY = 'tntt_tp_theme_v1';
@@ -146,6 +148,13 @@ export function loadStoredInvites(): ParishInvite[] {
 }
 export function saveStoredInvites(invites: ParishInvite[]): void {
   writeJson(STORAGE_INVITES_KEY, invites);
+}
+
+export function loadStoredScores(): ClassScoreSheet[] {
+  return readJsonArray<ClassScoreSheet>(STORAGE_SCORES_KEY);
+}
+export function saveStoredScores(scores: ClassScoreSheet[]): void {
+  writeJson(STORAGE_SCORES_KEY, scores);
 }
 
 export function loadStoredDarkTheme(): boolean {

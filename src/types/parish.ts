@@ -22,7 +22,7 @@ export type AppTab = 'home' | 'classes' | 'schedule' | 'account';
 export type FontScale = 'sm' | 'md' | 'lg';
 
 export type ProfileTabKey = 'overview' | 'attendance' | 'sacraments';
-export type ClassDetailTabKey = 'students' | 'attendance' | 'info';
+export type ClassDetailTabKey = 'students' | 'attendance' | 'scores' | 'info';
 
 export type SubView =
   | null
@@ -65,6 +65,8 @@ export type PermissionKey =
   | 'takeAttendance'
   | 'manageSchedules'
   | 'manageHolidays'
+  | 'viewScores'
+  | 'manageScores'
   | 'exportDataAndQr'
   | 'viewStaff'
   | 'manageStaff'
@@ -151,6 +153,38 @@ export interface AttendanceRecord {
   method: AttendanceMethod;
   checkedAt: string; // HH:MM
   note?: string;
+}
+
+export type ScoreTerm = 'HK1' | 'HK2';
+
+export type ScoreRankingMode = 'NONE' | 'DEFAULT' | 'CUSTOM';
+
+export type ScorePillClass = 'st-success' | 'st-info' | 'st-warning' | 'st-error' | 'st-purple';
+
+export interface ScoreRankRule {
+  id: string;
+  label: string;
+  minScore: number;
+  pillClass: ScorePillClass;
+}
+
+export interface ScoreColumnDef {
+  id: string;
+  term: ScoreTerm;
+  name: string;
+  weight: number; // percentage weight (e.g. 20, 30, 50)
+}
+
+export interface ClassScoreSheet {
+  id: string; // `${classId}__${academicYear}`
+  classId: string;
+  academicYear: string;
+  hk1Weight: number; // percentage (default 40 -> HK2 = 60)
+  rankingMode: ScoreRankingMode;
+  customRanks: ScoreRankRule[];
+  columns: ScoreColumnDef[];
+  scores: Record<string, Record<string, number>>; // personId -> columnId -> score (0..10)
+  updatedAt?: string;
 }
 
 export interface DivisionMeta {

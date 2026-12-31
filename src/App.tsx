@@ -178,6 +178,7 @@ import type {
   AttendanceRecord,
   AttendanceStatus,
   ClassScheduleSession,
+  ClassScoreSheet,
   DivisionCode,
   EnrichedImportData,
   FontScale,
@@ -210,6 +211,7 @@ import {
   ROLE_META,
 } from './utils/permissions';
 import { downloadSingleQrCardPng } from './utils/qrCardExporter';
+import { createDefaultClassScoreSheet, makeScoreSheetId } from './utils/scoreUtils';
 import {
   loadStoredActiveParishId,
   loadStoredAttendance,
@@ -225,6 +227,7 @@ import {
   loadStoredPeople,
   loadStoredSaintFeasts,
   loadStoredSchedules,
+  loadStoredScores,
   saveStoredActiveParishId,
   saveStoredAttendance,
   saveStoredClasses,
@@ -239,6 +242,7 @@ import {
   saveStoredPeople,
   saveStoredSaintFeasts,
   saveStoredSchedules,
+  saveStoredScores,
 } from './utils/storage';
 import {
   buildRouteUrl,
@@ -390,6 +394,7 @@ export function App() {
   });
   const [holidays, setHolidays] = useState<HolidayEvent[]>(() => loadStoredHolidays());
   const [attendance, setAttendance] = useState<AttendanceRecord[]>(() => loadStoredAttendance());
+  const [scores, setScores] = useState<ClassScoreSheet[]>(() => loadStoredScores());
   const [saintFeasts, setSaintFeasts] = useState<SaintFeastConfig[]>(() => {
     const stored = loadStoredSaintFeasts();
     return stored.length > 0 ? stored : DEFAULT_SAINT_FEASTS;
@@ -466,8 +471,8 @@ export function App() {
   const visibleDivisions = useMemo(() => access.getVisibleDivisions(classes), [access, classes]);
 
   // Latest workspace snapshot ref for clean initial cloud hydration
-  const workspaceRef = useRef({ classes, people, schedules, holidayTypes, holidays, attendance });
-  workspaceRef.current = { classes, people, schedules, holidayTypes, holidays, attendance };
+  const workspaceRef = useRef({ classes, people, schedules, holidayTypes, holidays, attendance, scores });
+  workspaceRef.current = { classes, people, schedules, holidayTypes, holidays, attendance, scores };
   const activeParishIdRef = useRef(activeParishId);
   activeParishIdRef.current = activeParishId;
 
@@ -645,6 +650,10 @@ export function App() {
   }, [attendance]);
 
   useEffect(() => {
+    saveStoredScores(scores);
+  }, [scores]);
+
+  useEffect(() => {
     saveStoredSaintFeasts(saintFeasts);
   }, [saintFeasts]);
 
@@ -689,6 +698,7 @@ export function App() {
       canWriteHolidays: isAdmin,
       canWriteRosters: isWriter,
       canWriteAttendance: isWriter,
+      canWriteScores: isWriter,
     };
   }, []);
 
@@ -713,7 +723,8 @@ export function App() {
           cloudData.people.length > 0 ||
           cloudData.schedules.length > 0 ||
           cloudData.holidays.length > 0 ||
-          cloudData.attendance.length > 0;
+          cloudData.attendance.length > 0 ||
+          (cloudData.scores?.length ?? 0) > 0;
 
         const effectiveProfile: UserAccountProfile =
           member.classIds.length > 0 && profile.assignedClassIds.length === 0
@@ -730,6 +741,7 @@ export function App() {
           if (cloudData.holidayTypes.length > 0) setHolidayTypes(cloudData.holidayTypes);
           setHolidays(cloudData.holidays);
           setAttendance(cloudData.attendance);
+          if (cloudData.scores) setScores(cloudData.scores);
           if (migratedFromLegacy) {
             const scopes = computeWriteScopes(isBootstrapSuperAdminEmail(fbEmail) ? 'SUPER_ADMIN' : member.role);
             if (scopes.canWriteStructure) {
@@ -759,7 +771,8 @@ export function App() {
             localSnap.people.length > 0 ||
             localSnap.schedules.length > 0 ||
             localSnap.holidays.length > 0 ||
-            localSnap.attendance.length > 0;
+            localSnap.attendance.length > 0 ||
+            (localSnap.scores?.length ?? 0) > 0;
 
           if (localHasData && parishId === DEFAULT_PARISH_ID && scopes.canWriteStructure) {
             const rec = reconcileAccountWithRoster(effectiveProfile, localSnap.people, localSnap.classes);
@@ -774,6 +787,7 @@ export function App() {
             setSchedules([]);
             setHolidays([]);
             setAttendance([]);
+            setScores([]);
             setHolidayTypes(DEFAULT_HOLIDAY_TYPES);
             setLastSyncedLabel(`Kho Giáo xứ mới sẵn sàng · ${formatNowTime()}`);
           } else {
@@ -886,6 +900,7 @@ export function App() {
             if (patch.schedules) setSchedules(patch.schedules);
             if (patch.holidays) setHolidays(patch.holidays);
             if (patch.attendance) setAttendance(patch.attendance);
+            if (patch.scores) setScores(patch.scores);
           });
         }
       } catch (err) {
@@ -928,7 +943,11 @@ export function App() {
 
     const baseScopes = computeWriteScopes(access.actualRole);
     const canWriteAnything =
-      baseScopes.canWriteStructure || baseScopes.canWriteHolidays || baseScopes.canWriteRosters || baseScopes.canWriteAttendance;
+      baseScopes.canWriteStructure ||
+      baseScopes.canWriteHolidays ||
+      baseScopes.canWriteRosters ||
+      baseScopes.canWriteAttendance ||
+      baseScopes.canWriteScores;
     if (!canWriteAnything) return;
 
     const allowDeleteBuckets =
@@ -960,6 +979,7 @@ export function App() {
             holidayTypes,
             holidays,
             attendance,
+            scores,
           },
           {
             ...baseScopes,
@@ -1000,6 +1020,7 @@ export function App() {
     holidayTypes,
     holidays,
     attendance,
+    scores,
   ]);
 
   const handleSignInGoogle = async () => {
@@ -1043,6 +1064,7 @@ export function App() {
           holidayTypes,
           holidays,
           attendance,
+          scores,
         },
         scopes,
       );
@@ -1081,6 +1103,7 @@ export function App() {
       if (cloudData.holidayTypes.length > 0) setHolidayTypes(cloudData.holidayTypes);
       setHolidays(cloudData.holidays);
       setAttendance(cloudData.attendance);
+      if (cloudData.scores) setScores(cloudData.scores);
       if (rec.changedLink) {
         persistAccountPatch({ linkedStaffId: rec.linkedStaffId });
       }
@@ -1623,6 +1646,7 @@ export function App() {
     setSchedules([]);
     setHolidays([]);
     setAttendance([]);
+    setScores([]);
     setHolidayTypes(DEFAULT_HOLIDAY_TYPES);
     setViewStack([]);
     if (typeof window !== 'undefined') {
@@ -1885,6 +1909,22 @@ export function App() {
     setAttendance((prev) => prev.filter((r) => !targetIds.has(r.id)));
     showToast('Đã đặt lại điểm danh của buổi này.');
   };
+
+  const handleSaveScoreSheet = useCallback((updated: ClassScoreSheet) => {
+    const stamped: ClassScoreSheet = {
+      ...updated,
+      updatedAt: new Date().toISOString(),
+    };
+    setScores((prev) => {
+      const idx = prev.findIndex((s) => s.id === stamped.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = stamped;
+        return next;
+      }
+      return [...prev, stamped];
+    });
+  }, []);
 
   // Navigation stack helpers synced with browser URL & History API
   const currentSubView: SubView = viewStack.length > 0 ? viewStack[viewStack.length - 1] : null;
@@ -3589,6 +3629,16 @@ export function App() {
       const targetProfile = scopedPeople.find((p) => p.id === view.personId) ?? null;
       if (!targetProfile) return renderMissingTarget('Hồ sơ');
       const isTargetStaff = PERSON_TYPES[targetProfile.personType].isStaff;
+      const profileClass = targetProfile.classId
+        ? scopedClasses.find((c) => c.id === targetProfile.classId) ?? null
+        : null;
+      const profileScoreSheet = profileClass
+        ? (scores.find(
+            (s) => s.id === makeScoreSheetId(profileClass.id, profileClass.academicYear || '2025-2026'),
+          ) ??
+            scores.find((s) => s.classId === profileClass.id) ??
+            null)
+        : null;
       return (
         <ProfilePage
           person={targetProfile}
@@ -3600,9 +3650,11 @@ export function App() {
           holidays={scopedHolidays}
           holidayTypes={holidayTypes}
           attendance={attendance}
+          scoreSheet={profileScoreSheet}
           saintFeasts={saintFeasts}
           canEdit={isTargetStaff ? access.can('manageStaff') : access.can('createEditStudent')}
           canViewUnmaskedPhone={access.can('viewUnmaskedPhone')}
+          canViewScores={access.can('viewScores')}
           canExport={access.can('exportDataAndQr')}
           canYearEnd={access.can('yearEndPromotion')}
           onBack={popSubView}
@@ -3665,6 +3717,12 @@ export function App() {
     if (view.type === 'classDetail') {
       const targetClass = scopedClasses.find((c) => c.id === view.classId) ?? null;
       if (!targetClass) return renderMissingTarget('Lớp học');
+      const classScoreSheet =
+        scores.find(
+          (s) => s.id === makeScoreSheetId(targetClass.id, targetClass.academicYear || '2025-2026'),
+        ) ??
+        scores.find((s) => s.classId === targetClass.id) ??
+        createDefaultClassScoreSheet(targetClass);
       return (
         <ClassDetailPage
           key={targetClass.id}
@@ -3685,10 +3743,13 @@ export function App() {
           holidays={scopedHolidays}
           holidayTypes={holidayTypes}
           attendance={attendance}
+          scoreSheet={classScoreSheet}
           search={classSearch}
           canAddStudent={access.can('createEditStudent')}
           canManageSchedules={access.can('manageSchedules')}
           canTakeAttendance={access.can('takeAttendance')}
+          canViewScores={access.can('viewScores')}
+          canManageScores={access.can('manageScores')}
           canExport={access.can('exportDataAndQr')}
           onSearchChange={setClassSearch}
           onBack={popSubView}
@@ -3698,6 +3759,7 @@ export function App() {
           onExportClass={() => setExportClassId(targetClass.id)}
           onOpenAttendanceSession={(sid, cid) => openAttendanceSession(sid, cid)}
           onOpenScannerForSession={(sid, cid) => openScannerForSession(sid, cid)}
+          onSaveScoreSheet={handleSaveScoreSheet}
           onOpenMoreMenu={() => openClassDetailMoreMenu(targetClass)}
           onOpenProfile={openProfile}
           onCopy={handleCopy}
