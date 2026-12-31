@@ -227,12 +227,14 @@ export function createDefaultParishTenant(
   name = 'Đoàn TNTT Thuận Phát',
   diocese = 'Tổng Giáo Phận TP.HCM',
   code = 'TP-01',
+  logoUrl = '',
 ): ParishTenant {
   return {
     id,
     name,
     diocese,
     code,
+    ...(logoUrl ? { logoUrl } : {}),
     roleMatrix: cloneRoleMatrix(DEFAULT_ROLE_MATRIX),
   };
 }

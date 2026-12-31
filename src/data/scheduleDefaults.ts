@@ -104,8 +104,8 @@ export function createDemoSchedulesAndHolidays(): {
   const sun1 = new Date(base);
   sun1.setDate(base.getDate() + diffToSun);
 
-  const wed1 = new Date(sun1);
-  wed1.setDate(sun1.getDate() + 3);
+  const thu1 = new Date(sun1);
+  thu1.setDate(sun1.getDate() + 4);
 
   const sun2 = new Date(sun1);
   sun2.setDate(sun1.getDate() + 7);
@@ -168,14 +168,14 @@ export function createDemoSchedulesAndHolidays(): {
     },
     {
       id: 'sch-demo-3',
-      title: 'Thánh lễ Thứ Tư (Khối Thêm Sức & Nghĩa Sĩ)',
-      date: toIsoDate(wed1),
+      title: 'Thánh lễ Thứ Năm (Khối Thêm Sức & Nghĩa Sĩ)',
+      date: toIsoDate(thu1),
       startTime: '17:30',
       endTime: '18:30',
       sessionType: 'WEEKDAY_MASS',
       scope: 'CLASSES',
       classIds: ['ts-1a', 'ts-1b', 'ts-2a', 'bd-2a', 'ns-2b'],
-      note: 'Tham dự Thánh lễ chiều Thứ Tư trong tuần.',
+      note: 'Tham dự Thánh lễ chiều Thứ Năm trong tuần.',
     },
     {
       id: 'sch-demo-4',

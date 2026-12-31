@@ -1349,12 +1349,30 @@ export function App() {
     showToast(`Đã chuyển sang ${targetName}!`);
   };
 
-  const handleCreateParish = async (draft: { id: string; name: string; diocese: string; code: string }) => {
-    const newTenant = createDefaultParishTenant(draft.id, draft.name, draft.diocese, draft.code);
+  const handleCreateParish = async (draft: {
+    id: string;
+    name: string;
+    diocese: string;
+    code: string;
+    logoUrl?: string;
+  }) => {
+    const newTenant = createDefaultParishTenant(
+      draft.id,
+      draft.name,
+      draft.diocese,
+      draft.code,
+      draft.logoUrl || '',
+    );
     if (userAccount) {
       try {
         await createParishTenantDoc(
-          { id: draft.id, name: draft.name, diocese: draft.diocese, code: draft.code },
+          {
+            id: draft.id,
+            name: draft.name,
+            diocese: draft.diocese,
+            code: draft.code,
+            ...(draft.logoUrl ? { logoUrl: draft.logoUrl } : {}),
+          },
           userAccount.uid,
         );
       } catch {
@@ -3421,6 +3439,7 @@ export function App() {
           assignedClassCount={myAssignedClasses.length}
           parishName={activeParish.name}
           parishDiocese={activeParish.diocese}
+          parishLogoUrl={activeParish.logoUrl}
           academicYear={currentAcademicYear}
           access={access}
           onLoadDemo={handleLoadDemo}
@@ -3773,6 +3792,7 @@ export function App() {
             access.can('manageSchedules')
           }
           parishName={activeParish.name}
+          parishLogoUrl={activeParish.logoUrl}
           onBack={popSubView}
           onLongPressBack={openNavHistory}
           onToggleTheme={() => setDark((d) => !d)}
@@ -4087,6 +4107,7 @@ export function App() {
                       activeTab={activeTab}
                       userAccount={userAccount}
                       parishName={activeParish.name}
+                      parishLogoUrl={activeParish.logoUrl}
                       notificationCount={notifications.length}
                       canCreateClass={access.can('createEditClass')}
                       canBulkImport={access.can('bulkImport')}
@@ -4141,6 +4162,7 @@ export function App() {
                 activeTab={activeTab}
                 userAccount={userAccount}
                 parishName={activeParish.name}
+                parishLogoUrl={activeParish.logoUrl}
                 notificationCount={notifications.length}
                 canCreateClass={access.can('createEditClass')}
                 canBulkImport={access.can('bulkImport')}

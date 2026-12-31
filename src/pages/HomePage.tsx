@@ -24,6 +24,7 @@ interface HomePageProps {
   assignedClassCount: number;
   parishName?: string;
   parishDiocese?: string;
+  parishLogoUrl?: string;
   academicYear?: string;
   access?: EffectiveAccess;
   onLoadDemo: () => void;
@@ -48,6 +49,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   assignedClassCount,
   parishName = 'Đoàn TNTT Thuận Phát',
   parishDiocese = 'Liên Đoàn Anrê Phú Yên · TGP Sài Gòn',
+  parishLogoUrl,
   academicYear = '2025-2026',
   access,
   onLoadDemo,
@@ -197,7 +199,12 @@ export const HomePage: React.FC<HomePageProps> = ({
       <div className="page-enter px-4 pt-4 pb-6 space-y-4">
         <section className="p-surface rounded-[24px] p-5 p-shadow text-center space-y-4">
           <div className="flex justify-center">
-            <BrandLogo size={76} className="shadow-md ring-2 ring-black/5 dark:ring-white/10" />
+            <BrandLogo
+              size={76}
+              src={parishLogoUrl}
+              alt={`Logo ${parishName}`}
+              className="shadow-md ring-2 ring-black/5 dark:ring-white/10"
+            />
           </div>
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold tabular-nums" style={{ background: 'var(--p-brand-soft)', color: 'var(--p-brand-text)' }}>

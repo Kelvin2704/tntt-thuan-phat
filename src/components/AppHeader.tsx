@@ -17,6 +17,7 @@ interface AppHeaderProps {
   activeTab: AppTab;
   userAccount: UserAccountProfile | null;
   parishName?: string;
+  parishLogoUrl?: string;
   notificationCount?: number;
   canCreateClass?: boolean;
   canBulkImport?: boolean;
@@ -45,8 +46,9 @@ const TAB_ICONS: Record<Exclude<AppTab, 'home'>, typeof Books> = {
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
   activeTab,
-  userAccount,
+  userAccount: _userAccount,
   parishName = 'Đoàn TNTT Thuận Phát',
+  parishLogoUrl,
   notificationCount = 0,
   canCreateClass = true,
   canBulkImport = true,
@@ -77,7 +79,12 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           onClick={onGoHome}
           className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
         >
-          <BrandLogo size={36} className="shadow-sm ring-1 ring-black/5 dark:ring-white/10" />
+          <BrandLogo
+            size={36}
+            src={parishLogoUrl}
+            alt={`Logo ${parishName}`}
+            className="shadow-sm ring-1 ring-black/5 dark:ring-white/10"
+          />
           <div className="min-w-0">
             <div className="font-bold text-[16px] leading-tight clamp-1">{parishName}</div>
           </div>
@@ -124,21 +131,13 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       style={headerStyle}
     >
       <div className="flex items-center gap-2.5 min-w-0">
-        {activeTab === 'account' && userAccount?.photoURL ? (
-          <img
-            src={userAccount.photoURL}
-            alt={userAccount.displayName}
-            className="w-9 h-9 rounded-full object-cover ring-1 ring-black/10 shrink-0"
-          />
-        ) : (
-          <span
-            className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
-            style={{ background: 'var(--p-brand-soft)', color: 'var(--p-brand-text)' }}
-            aria-hidden="true"
-          >
-            <SectionIcon size={20} weight="fill" />
-          </span>
-        )}
+        <span
+          className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+          style={{ background: 'var(--p-brand-soft)', color: 'var(--p-brand-text)' }}
+          aria-hidden="true"
+        >
+          <SectionIcon size={20} weight="fill" />
+        </span>
         <h1 className="text-xl font-bold tracking-tight clamp-1">{title}</h1>
       </div>
 

@@ -143,12 +143,13 @@ service cloud.firestore {
 
     function isValidParish(data, pid) {
       return data.keys().hasAll(['parishId', 'updatedAt'])
-        && data.keys().hasOnly(['parishId', 'name', 'diocese', 'code', 'roleMatrixJson', 'createdByUid', 'updatedAt'])
+        && data.keys().hasOnly(['parishId', 'name', 'diocese', 'code', 'logoUrl', 'roleMatrixJson', 'createdByUid', 'updatedAt'])
         && isValidParishId(data.parishId) && data.parishId == pid
         && (!('name' in data) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 120))
         && (!('diocese' in data) || (data.diocese is string && data.diocese.size() <= 120))
         && (!('code' in data) || (data.code is string && data.code.size() <= 24))
-        && (!('roleMatrixJson' in data) || (data.roleMatrixJson is string && data.roleMatrixJson.size() <= 16000))
+        && (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 150000))
+        && (!('roleMatrixJson' in data) || (data.roleMatrixJson is string && data.roleMatrixJson.size() <= 160000))
         && (!('createdByUid' in data) || (data.createdByUid is string && data.createdByUid.size() <= 128))
         && data.updatedAt is timestamp;
     }

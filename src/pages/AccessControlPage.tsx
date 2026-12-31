@@ -16,6 +16,7 @@ import {
   SlidersHorizontal,
   Table,
   Trash,
+  UploadSimple,
   UserCheck,
   UserPlus,
   UsersThree,
@@ -23,6 +24,7 @@ import {
 } from '@phosphor-icons/react';
 import { BackButton } from '../components/BackButton';
 import { BottomSheet } from '../components/BottomSheet';
+import { BrandLogo } from '../components/BrandLogo';
 import { ConfirmSheet } from '../components/ConfirmSheet';
 import { SearchableSelect } from '../components/SearchableSelect';
 import { DIVISIONS, PERSON_TYPES, STUDENT_DIV_CODES } from '../data/constants';
@@ -75,7 +77,13 @@ interface AccessControlPageProps {
   onDeleteInvite: (inviteId: string) => Promise<void>;
   onSaveRoleMatrix: (matrix: RolePermissionMatrix) => Promise<void>;
   onSwitchParish: (parishId: string) => void;
-  onCreateParish: (draft: { id: string; name: string; diocese: string; code: string }) => Promise<void>;
+  onCreateParish: (draft: {
+    id: string;
+    name: string;
+    diocese: string;
+    code: string;
+    logoUrl?: string;
+  }) => Promise<void>;
 }
 
 function slugifyParishId(name: string): string {
@@ -153,6 +161,7 @@ export const AccessControlPage: React.FC<AccessControlPageProps> = ({
   const [pName, setPName] = useState('');
   const [pDiocese, setPDiocese] = useState('Tổng Giáo Phận TP.HCM');
   const [pCode, setPCode] = useState('');
+  const [pLogoUrl, setPLogoUrl] = useState('');
 
   useEffect(() => {
     setMatrixDraft(cloneRoleMatrix(activeParish.roleMatrix));
@@ -373,6 +382,39 @@ export const AccessControlPage: React.FC<AccessControlPageProps> = ({
     }
   };
 
+  const handleParishLogoFile = (file: File | undefined) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!dataUrl) return;
+      const img = new Image();
+      img.onload = () => {
+        const size = 256;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          setPLogoUrl(dataUrl.slice(0, 140000));
+          return;
+        }
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        const webp = canvas.toDataURL('image/webp', 0.86);
+        const compressed =
+          webp.startsWith('data:image/webp') && webp.length < 140000
+            ? webp
+            : canvas.toDataURL('image/jpeg', 0.85);
+        setPLogoUrl(compressed.slice(0, 140000));
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleCreateParishSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pName.trim()) return;
@@ -382,10 +424,12 @@ export const AccessControlPage: React.FC<AccessControlPageProps> = ({
       name: pName.trim(),
       diocese: pDiocese.trim() || 'Tổng Giáo Phận TP.HCM',
       code: pCode.trim().toUpperCase() || slug.slice(0, 6).toUpperCase(),
+      logoUrl: pLogoUrl || undefined,
     });
     setParishSheetOpen(false);
     setPName('');
     setPCode('');
+    setPLogoUrl('');
   };
 
   const availableTabs: Array<{ id: AccessTab; label: string; badge?: number }> = [
@@ -1364,6 +1408,42 @@ export const AccessControlPage: React.FC<AccessControlPageProps> = ({
         }
       >
         <form id="create-parish-form" onSubmit={handleCreateParishSubmit} className="space-y-3.5 text-sm pb-2">
+          <div className="rounded-[18px] p-3.5 flex items-center gap-3.5" style={{ border: '1px solid var(--p-border)' }}>
+            <BrandLogo
+              size={60}
+              src={pLogoUrl || undefined}
+              alt="Logo Giáo xứ"
+              className="shadow-sm ring-2 ring-black/5 dark:ring-white/10"
+            />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="font-semibold text-[14px]">Logo Giáo xứ (tùy chọn)</div>
+              <div className="text-xs p-muted leading-snug">
+                Mặc định dùng logo Xứ Đoàn hiện tại nếu không tải ảnh riêng.
+              </div>
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                <label className="btn-secondary px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
+                  <UploadSimple size={14} weight="bold" />
+                  <span>{pLogoUrl ? 'Đổi ảnh khác' : 'Chọn ảnh logo'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => handleParishLogoFile(e.target.files?.[0])}
+                  />
+                </label>
+                {pLogoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setPLogoUrl('')}
+                    className="btn-ghost px-2.5 py-1.5 text-xs font-semibold p-muted cursor-pointer"
+                  >
+                    Dùng logo mặc định
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
           <div>
             <label className="block p-muted mb-1">Tên Xứ Đoàn / Giáo Xứ *</label>
             <input

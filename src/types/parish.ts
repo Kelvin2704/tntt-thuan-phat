@@ -79,6 +79,7 @@ export interface ParishTenant {
   name: string;
   diocese: string;
   code: string;
+  logoUrl?: string;
   roleMatrix: RolePermissionMatrix;
   createdByUid?: string;
 }

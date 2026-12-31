@@ -131,7 +131,12 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
           }}
         >
           <div className="flex justify-center">
-            <BrandLogo size={80} className="shadow-md ring-4 ring-white/80 dark:ring-white/10" />
+            <BrandLogo
+              size={80}
+              src={parish.logoUrl}
+              alt={`Logo ${parish.name}`}
+              className="shadow-md ring-4 ring-white/80 dark:ring-white/10"
+            />
           </div>
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold p-subtle p-muted">

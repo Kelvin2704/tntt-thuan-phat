@@ -35,6 +35,7 @@ interface SettingsPageProps {
   canManageHolidays?: boolean;
   canPushCloud?: boolean;
   parishName?: string;
+  parishLogoUrl?: string;
   onBack: () => void;
   onLongPressBack?: () => void;
   onToggleTheme: () => void;
@@ -66,6 +67,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   canManageHolidays = true,
   canPushCloud = true,
   parishName = 'Đoàn TNTT Thuận Phát',
+  parishLogoUrl,
   onBack,
   onLongPressBack,
   onToggleTheme,
@@ -332,9 +334,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
         {/* Section 4: About Xứ Đoàn */}
         <section className="p-surface rounded-[22px] p-4 p-shadow flex items-center gap-3">
-          <BrandLogo size={46} />
+          <BrandLogo size={46} src={parishLogoUrl} alt={`Logo ${parishName}`} />
           <div className="min-w-0">
-            <div className="text-sm font-bold clamp-1">Đoàn Thiếu Nhi Thánh Thể Thuận Phát</div>
+            <div className="text-sm font-bold clamp-1">{parishName}</div>
             <div className="text-xs p-muted clamp-2">
               Liên Đoàn Anrê Phú Yên · TGP Sài Gòn · React + TypeScript + Google Cloud Firestore
             </div>

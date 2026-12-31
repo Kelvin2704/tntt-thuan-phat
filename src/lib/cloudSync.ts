@@ -219,6 +219,7 @@ export async function ensureParishTenant(
         name: String(d.name || 'Đoàn TNTT Thuận Phát'),
         diocese: String(d.diocese || 'Tổng Giáo Phận TP.HCM'),
         code: String(d.code || 'TP-01'),
+        logoUrl: String(d.logoUrl || ''),
         roleMatrix: parseRoleMatrixJson(d.roleMatrixJson),
         createdByUid: String(d.createdByUid || ''),
       };
@@ -252,6 +253,7 @@ export async function listParishesForUser(isSuperAdmin: boolean, uid: string): P
           name: String(x.name || d.id),
           diocese: String(x.diocese || ''),
           code: String(x.code || ''),
+          logoUrl: String(x.logoUrl || ''),
           roleMatrix: parseRoleMatrixJson(x.roleMatrixJson),
           createdByUid: String(x.createdByUid || ''),
         };
@@ -275,6 +277,7 @@ export async function listParishesForUser(isSuperAdmin: boolean, uid: string): P
             name: String(x.name || pid),
             diocese: String(x.diocese || ''),
             code: String(x.code || ''),
+            logoUrl: String(x.logoUrl || ''),
             roleMatrix: parseRoleMatrixJson(x.roleMatrixJson),
             createdByUid: String(x.createdByUid || ''),
           });
@@ -304,6 +307,7 @@ export async function createParishTenantDoc(
       name: full.name.slice(0, 120),
       diocese: full.diocese.slice(0, 120),
       code: full.code.slice(0, 24),
+      ...(full.logoUrl ? { logoUrl: full.logoUrl.slice(0, 150000) } : {}),
       roleMatrixJson: JSON.stringify(full.roleMatrix),
       createdByUid: uid,
       updatedAt: serverTimestamp(),
@@ -347,6 +351,7 @@ export function subscribeParishTenant(
         name: String(d.name || 'Đoàn TNTT Thuận Phát'),
         diocese: String(d.diocese || 'Tổng Giáo Phận TP.HCM'),
         code: String(d.code || 'TP-01'),
+        logoUrl: String(d.logoUrl || ''),
         roleMatrix: parseRoleMatrixJson(d.roleMatrixJson),
         createdByUid: String(d.createdByUid || ''),
       });
