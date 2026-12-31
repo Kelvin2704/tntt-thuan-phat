@@ -57,7 +57,7 @@ export function CompactUnderlineTabs<T extends string>({
                 aria-selected={active}
                 data-tab-id={t.id}
                 onClick={() => onChange(t.id)}
-                className={`relative shrink-0 px-3 py-2.5 text-[13px] whitespace-nowrap transition-colors cursor-pointer ${
+                className={`relative shrink-0 px-3.5 py-3 text-[14.5px] whitespace-nowrap transition-colors cursor-pointer ${
                   active ? 'font-bold' : 'font-medium p-muted'
                 }`}
                 style={active ? { color: 'var(--p-fg)' } : undefined}
@@ -65,7 +65,7 @@ export function CompactUnderlineTabs<T extends string>({
                 <span>{t.label}</span>
                 {active && (
                   <span
-                    className="absolute left-2.5 right-2.5 bottom-0 h-[2.5px] rounded-full"
+                    className="absolute left-3 right-3 bottom-0 h-[3px] rounded-full"
                     style={{ background: 'var(--d-pri, var(--p-brand))' }}
                   />
                 )}
@@ -75,17 +75,17 @@ export function CompactUnderlineTabs<T extends string>({
         </div>
 
         <div
-          className="shrink-0 pr-2 pl-1 flex items-center"
+          className="shrink-0 pr-2.5 pl-1.5 flex items-center"
           style={{ borderLeft: '1px solid var(--p-divider)' }}
         >
           <button
             type="button"
             onClick={() => setPickerOpen(true)}
-            className="btn-ghost w-8 h-8 flex items-center justify-center p-muted cursor-pointer"
+            className="btn-ghost w-9 h-9 flex items-center justify-center p-muted cursor-pointer"
             title="Chọn nhanh mục hiển thị"
             aria-label="Chọn nhanh mục hiển thị"
           >
-            <CaretDown size={15} weight="bold" />
+            <CaretDown size={17} weight="bold" />
           </button>
         </div>
       </div>

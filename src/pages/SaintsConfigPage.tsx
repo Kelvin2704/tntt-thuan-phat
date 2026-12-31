@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   ArrowCounterClockwise,
-  ArrowLeft,
   CalendarHeart,
   MagnifyingGlass,
   PencilSimple,
@@ -136,6 +136,22 @@ export const SaintsConfigPage: React.FC<SaintsConfigPageProps> = ({
       >
         {searchOpen ? (
           <div className="flex items-center gap-2 w-full h-9">
+            <div className="relative flex-1 min-w-0">
+              <MagnifyingGlass
+                size={16}
+                className="p-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
+              <input
+                ref={searchInputRef}
+                type="text"
+                autoFocus
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={`Tìm trong ${saintFeasts.length} Tên Thánh...`}
+                className="w-full h-9 pl-9 pr-3 rounded-full p-subtle text-sm outline-none"
+                style={{ color: 'var(--p-fg)' }}
+              />
+            </div>
             <button
               type="button"
               onClick={() => {
@@ -146,36 +162,8 @@ export const SaintsConfigPage: React.FC<SaintsConfigPageProps> = ({
               title="Đóng tìm kiếm"
               aria-label="Đóng tìm kiếm"
             >
-              <ArrowLeft size={20} weight="bold" />
+              <X size={20} weight="bold" />
             </button>
-            <div className="relative flex-1 min-w-0">
-              <MagnifyingGlass
-                size={16}
-                className="p-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              />
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={`Tìm trong ${saintFeasts.length} Tên Thánh...`}
-                className="w-full h-9 pl-9 pr-8 rounded-full p-subtle text-sm outline-none"
-                style={{ color: 'var(--p-fg)' }}
-              />
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearch('');
-                    searchInputRef.current?.focus();
-                  }}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center p-muted cursor-pointer"
-                  aria-label="Xóa từ khóa"
-                >
-                  <X size={14} weight="bold" />
-                </button>
-              )}
-            </div>
           </div>
         ) : (
           <>
@@ -187,8 +175,8 @@ export const SaintsConfigPage: React.FC<SaintsConfigPageProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  setSearchOpen(true);
-                  window.setTimeout(() => searchInputRef.current?.focus(), 40);
+                  flushSync(() => setSearchOpen(true));
+                  searchInputRef.current?.focus();
                 }}
                 className="btn-ghost w-9 h-9 relative flex items-center justify-center cursor-pointer"
                 title="Tìm Tên Thánh"

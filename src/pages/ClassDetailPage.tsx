@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
-  ArrowLeft,
   CalendarCheck,
   CalendarSlash,
   CaretRight,
@@ -254,6 +254,22 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
       >
         {searchOpen && canSearchTab ? (
           <div className="flex items-center gap-2 w-full h-9">
+            <div className="relative flex-1 min-w-0">
+              <MagnifyingGlass
+                size={16}
+                className="p-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
+              <input
+                ref={searchInputRef}
+                type="text"
+                autoFocus
+                value={search}
+                onChange={(e) => onSearchChange(e.target.value)}
+                placeholder={`Tìm trong ${allClassStudents.length} em...`}
+                className="w-full h-9 pl-9 pr-3 rounded-full p-subtle text-sm outline-none"
+                style={{ color: 'var(--p-fg)' }}
+              />
+            </div>
             <button
               type="button"
               onClick={() => {
@@ -264,36 +280,8 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
               title="Đóng tìm kiếm"
               aria-label="Đóng tìm kiếm"
             >
-              <ArrowLeft size={20} weight="bold" />
+              <X size={20} weight="bold" />
             </button>
-            <div className="relative flex-1 min-w-0">
-              <MagnifyingGlass
-                size={16}
-                className="p-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              />
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={search}
-                onChange={(e) => onSearchChange(e.target.value)}
-                placeholder={`Tìm trong ${allClassStudents.length} em...`}
-                className="w-full h-9 pl-9 pr-8 rounded-full p-subtle text-sm outline-none"
-                style={{ color: 'var(--p-fg)' }}
-              />
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSearchChange('');
-                    searchInputRef.current?.focus();
-                  }}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center p-muted cursor-pointer"
-                  aria-label="Xóa từ khóa"
-                >
-                  <X size={14} weight="bold" />
-                </button>
-              )}
-            </div>
           </div>
         ) : (
           <>
@@ -333,8 +321,8 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setSearchOpen(true);
-                    window.setTimeout(() => searchInputRef.current?.focus(), 40);
+                    flushSync(() => setSearchOpen(true));
+                    searchInputRef.current?.focus();
                   }}
                   className="btn-ghost w-9 h-9 relative flex items-center justify-center cursor-pointer"
                   title="Tìm thiếu nhi trong lớp"
@@ -632,7 +620,7 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
       {/* TAB 2: WEEKLY 7-DAY CALENDAR + ATTENDANCE CATEGORIES */}
       {activeTab === 'attendance' && (
         <>
-          <div className="px-4 pb-3 space-y-2.5">
+          <div className="px-4 pt-3 pb-3 space-y-2.5">
             <WeeklyCalendarStrip
               selectedDate={selectedDate}
               weekAnchor={weekAnchor}
@@ -818,7 +806,7 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
 
       {/* TAB 4: CLASS INFO, CLASS QR CODE & ASSIGNED CATECHISTS */}
       {activeTab === 'info' && (
-        <div className="px-4 pb-12 space-y-4">
+        <div className="px-4 pt-3.5 pb-12 space-y-4">
           {/* Class QR Code Card */}
           <section className="p-surface rounded-[22px] p-4 p-shadow flex items-center gap-4">
             <InlineQrSvg value={classQrCode} size={108} />

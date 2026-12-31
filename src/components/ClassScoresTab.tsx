@@ -102,76 +102,94 @@ export const ClassScoresTab: React.FC<ClassScoresTabProps> = ({
     });
   }, [entryMode, activeColId, students, sheet.scores, draftInputs]);
 
-  const handleSaveEntryColumn = () => {
-    if (!activeColId) return;
-    const nextScores: Record<string, Record<string, number>> = { ...sheet.scores };
-    students.forEach((s) => {
-      const parsed = clampScoreInput(draftInputs[s.id] ?? '');
-      const cur = { ...(nextScores[s.id] || {}) };
-      if (parsed === null) {
-        delete cur[activeColId];
-      } else {
-        cur[activeColId] = parsed;
-      }
-      if (Object.keys(cur).length === 0) {
-        delete nextScores[s.id];
-      } else {
-        nextScores[s.id] = cur;
-      }
-    });
-    onSaveSheet({
-      ...sheet,
-      scores: nextScores,
-      updatedAt: new Date().toISOString(),
-    });
-    const colName = termColumns.find((c) => c.id === activeColId)?.name || 'cột điểm';
-    onToast(`Đã lưu điểm "${colName}" (${cls.name})!`);
+  const handleSaveAndExit = () => {
+    if (activeColId && isEntryDirty) {
+      const nextScores: Record<string, Record<string, number>> = { ...sheet.scores };
+      students.forEach((s) => {
+        const parsed = clampScoreInput(draftInputs[s.id] ?? '');
+        const cur = { ...(nextScores[s.id] || {}) };
+        if (parsed === null) {
+          delete cur[activeColId];
+        } else {
+          cur[activeColId] = parsed;
+        }
+        if (Object.keys(cur).length === 0) {
+          delete nextScores[s.id];
+        } else {
+          nextScores[s.id] = cur;
+        }
+      });
+      onSaveSheet({
+        ...sheet,
+        scores: nextScores,
+        updatedAt: new Date().toISOString(),
+      });
+      const colName = termColumns.find((c) => c.id === activeColId)?.name || 'cột điểm';
+      onToast(`Đã lưu điểm "${colName}" (${cls.name})!`);
+    }
+    setEntryMode('SUMMARY');
   };
 
   return (
-    <div className="flex-1 flex flex-col pb-12">
-      {/* Compact 1-Line Controls Bar */}
+    <div className="flex-1 flex flex-col">
+      {/* Compact 1-Line High-Contrast Controls Bar */}
       <div className="px-4 pt-3 pb-2.5 space-y-2">
         <div className="flex items-center gap-1.5">
-          <div className="flex-1 min-w-0 grid grid-cols-3 p-1 rounded-full p-subtle">
+          <div
+            className="flex-1 min-w-0 grid grid-cols-3 p-1 rounded-full p-surface p-shadow"
+            style={{ border: '1px solid var(--p-border)' }}
+          >
             {(
               [
                 { id: 'HK1', label: 'HK1' },
                 { id: 'HK2', label: 'HK2' },
                 { id: 'YEAR', label: 'Năm' },
               ] as const
-            ).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setTermView(t.id)}
-                className={`py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
-                  termView === t.id ? 'p-surface p-shadow' : 'p-muted'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
+            ).map((t) => {
+              const active = termView === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTermView(t.id)}
+                  className={`py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+                    active ? 'shadow-sm' : 'p-muted'
+                  }`}
+                  style={
+                    active
+                      ? { background: 'var(--p-fg)', color: 'var(--p-surface)' }
+                      : undefined
+                  }
+                >
+                  {t.label}
+                </button>
+              );
+            })}
           </div>
 
           {canManageScores && termView !== 'YEAR' && (
             <button
               type="button"
-              onClick={() => setEntryMode((m) => (m === 'ENTRY' ? 'SUMMARY' : 'ENTRY'))}
-              className={`${
-                entryMode === 'ENTRY' ? 'btn-primary' : 'btn-secondary'
-              } h-9 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1 shrink-0 cursor-pointer`}
-              title={entryMode === 'ENTRY' ? 'Xem bảng tổng hợp' : 'Nhập điểm nhanh theo cột'}
+              onClick={() => {
+                if (entryMode === 'ENTRY') {
+                  handleSaveAndExit();
+                } else {
+                  setEntryMode('ENTRY');
+                }
+              }}
+              className="btn-primary h-9 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1 shrink-0 cursor-pointer"
+              title={entryMode === 'ENTRY' ? 'Lưu điểm và quay lại bảng tổng hợp' : 'Nhập điểm nhanh theo cột'}
             >
-              <PencilSimple size={14} weight="bold" />
-              <span>{entryMode === 'ENTRY' ? 'Xong' : 'Nhập'}</span>
+              {entryMode === 'ENTRY' ? <Check size={14} weight="bold" /> : <PencilSimple size={14} weight="bold" />}
+              <span>{entryMode === 'ENTRY' ? (isEntryDirty ? 'Lưu' : 'Xong') : 'Nhập'}</span>
             </button>
           )}
           {canManageScores && (
             <button
               type="button"
               onClick={() => setConfigOpen(true)}
-              className="btn-secondary w-9 h-9 flex items-center justify-center shrink-0 cursor-pointer"
+              className="w-9 h-9 rounded-full p-surface p-shadow flex items-center justify-center shrink-0 cursor-pointer"
+              style={{ border: '1px solid var(--p-border)', color: 'var(--p-fg)' }}
               title="Cấu hình cột điểm & xếp loại"
               aria-label="Cấu hình cột điểm"
             >
@@ -185,7 +203,8 @@ export const ClassScoresTab: React.FC<ClassScoresTabProps> = ({
                 exportClassScoresCsv(cls, students, sheet);
                 onToast(`Đã xuất bảng điểm lớp ${cls.name} (.csv)!`);
               }}
-              className="btn-secondary w-9 h-9 flex items-center justify-center shrink-0 cursor-pointer"
+              className="w-9 h-9 rounded-full p-surface p-shadow flex items-center justify-center shrink-0 cursor-pointer"
+              style={{ border: '1px solid var(--p-border)', color: 'var(--p-fg)' }}
               title="Xuất bảng điểm .csv"
               aria-label="Xuất bảng điểm .csv"
             >
@@ -340,20 +359,26 @@ export const ClassScoresTab: React.FC<ClassScoresTabProps> = ({
             })
           )}
         </div>
-
-        {entryMode === 'ENTRY' && canManageScores && activeColId && (
-          <div className="px-4 pt-4">
-            <button
-              type="button"
-              onClick={handleSaveEntryColumn}
-              className="btn-primary w-full py-3 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Check size={17} weight="bold" />
-              <span>{isEntryDirty ? 'Lưu điểm vừa nhập' : 'Lưu bảng điểm'}</span>
-            </button>
-          </div>
-        )}
       </div>
+
+      {entryMode === 'ENTRY' && canManageScores && activeColId && (
+        <div
+          className="sticky bottom-0 z-10 px-4 py-3 p-surface"
+          style={{
+            borderTop: '1px solid var(--p-divider)',
+            boxShadow: '0 -6px 20px -10px rgba(0, 0, 0, 0.12)',
+          }}
+        >
+          <button
+            type="button"
+            onClick={handleSaveAndExit}
+            className="btn-primary w-full py-3 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <Check size={17} weight="bold" />
+            <span>{isEntryDirty ? 'Lưu & Xong' : 'Xong'}</span>
+          </button>
+        </div>
+      )}
 
       <ScoreConfigSheet
         open={configOpen}
