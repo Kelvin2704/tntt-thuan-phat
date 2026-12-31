@@ -36,11 +36,11 @@ export const STAFF_TABS: StaffTabKey[] = [
 
 export const DIVISIONS: Record<DivisionCode, DivisionMeta> = {
   ALL:          { code: 'ALL',          abbr: 'TC', shortName: 'Tất cả',          colorLabel: 'Trung tính', desc: 'Toàn bộ 5 ngành · các lớp giáo lý' },
-  CHIEN_CON:    { code: 'CHIEN_CON',    abbr: 'CC', shortName: 'Chiên Con',       colorLabel: 'Hồng',       desc: 'Ngành Chiên Con · Khai Tâm' },
-  AU_NHI:       { code: 'AU_NHI',       abbr: 'AN', shortName: 'Ấu Nhi',          colorLabel: 'Xanh lá',    desc: 'Ngành Ấu Nhi · Xưng Tội / Rước Lễ' },
-  THIEU_NHI:    { code: 'THIEU_NHI',    abbr: 'TN', shortName: 'Thiếu Nhi',       colorLabel: 'Xanh dương', desc: 'Ngành Thiếu Nhi · Thêm Sức' },
-  NGHIA_SI:     { code: 'NGHIA_SI',     abbr: 'NS', shortName: 'Nghĩa Sĩ',        colorLabel: 'Vàng',       desc: 'Ngành Nghĩa Sĩ · Bao Đồng' },
-  HIEP_SI:      { code: 'HIEP_SI',      abbr: 'HS', shortName: 'Hiệp Sĩ',         colorLabel: 'Nâu',        desc: 'Ngành Hiệp Sĩ · Vào Đời' },
+  CHIEN_CON:    { code: 'CHIEN_CON',    abbr: 'CC', shortName: 'Chiên Con',       colorLabel: 'Hồng',       desc: 'Ngành Chiên Con · Lớp Khai Tâm' },
+  AU_NHI:       { code: 'AU_NHI',       abbr: 'AN', shortName: 'Ấu Nhi',          colorLabel: 'Xanh lá',    desc: 'Ngành Ấu Nhi · Lớp Rước Lễ' },
+  THIEU_NHI:    { code: 'THIEU_NHI',    abbr: 'TN', shortName: 'Thiếu Nhi',       colorLabel: 'Xanh dương', desc: 'Ngành Thiếu Nhi · Lớp Thêm Sức' },
+  NGHIA_SI:     { code: 'NGHIA_SI',     abbr: 'NS', shortName: 'Nghĩa Sĩ',        colorLabel: 'Vàng',       desc: 'Ngành Nghĩa Sĩ · Lớp Bao Đồng' },
+  HIEP_SI:      { code: 'HIEP_SI',      abbr: 'HS', shortName: 'Hiệp Sĩ',         colorLabel: 'Nâu',        desc: 'Ngành Hiệp Sĩ · Lớp Vào Đời' },
   HUYNH_TRUONG: { code: 'HUYNH_TRUONG', abbr: 'HT', shortName: 'Huynh Trưởng',    colorLabel: 'Đỏ',         desc: 'Ban Điều Hành & Huynh Trưởng / GLV' },
   CLERGY:       { code: 'CLERGY',       abbr: 'GX', shortName: 'Cha · Sơ · Thầy', colorLabel: 'Đen trầm',   desc: 'Cha Xứ, Quý Sơ và Quý Thầy' },
 };
@@ -54,48 +54,52 @@ export const STAFF_GROUPS: Record<StaffTabKey, { code: StaffTabKey; label: strin
 };
 
 export const GRADES: GradeMeta[] = [
-  { id: 'g-cc1', division: 'CHIEN_CON', name: 'Chiên Con 1', birthYear: 2020, prevLabel: 'Mới vào' },
-  { id: 'g-cc2', division: 'CHIEN_CON', name: 'Chiên Con 2', birthYear: 2019, prevLabel: 'Chiên Con 1' },
-  { id: 'g-au1', division: 'AU_NHI',    name: 'Ấu 1',        birthYear: 2018, prevLabel: 'Chiên Con 2' },
-  { id: 'g-au2', division: 'AU_NHI',    name: 'Ấu 2',        birthYear: 2017, prevLabel: 'Ấu 1' },
-  { id: 'g-ts1', division: 'THIEU_NHI', name: 'Thêm Sức 1',  birthYear: 2015, prevLabel: 'Ấu 2' },
-  { id: 'g-ts2', division: 'THIEU_NHI', name: 'Thêm Sức 2',  birthYear: 2014, prevLabel: 'Thêm Sức 1' },
-  { id: 'g-ns1', division: 'NGHIA_SI',  name: 'Nghĩa Sĩ 1',  birthYear: 2013, prevLabel: 'Thêm Sức 2' },
-  { id: 'g-ns2', division: 'NGHIA_SI',  name: 'Nghĩa Sĩ 2',  birthYear: 2012, prevLabel: 'Nghĩa Sĩ 1' },
-  { id: 'g-ns3', division: 'NGHIA_SI',  name: 'Nghĩa Sĩ 3',  birthYear: 2011, prevLabel: 'Nghĩa Sĩ 2' },
-  { id: 'g-hs1', division: 'HIEP_SI',   name: 'Hiệp Sĩ 1',   birthYear: 2010, prevLabel: 'Nghĩa Sĩ 3' },
-  { id: 'g-hs2', division: 'HIEP_SI',   name: 'Hiệp Sĩ 2',   birthYear: 2009, prevLabel: 'Hiệp Sĩ 1' },
+  { id: 'g-cc1', division: 'CHIEN_CON', name: 'Khai Tâm 1', birthYear: 2020, prevLabel: 'Mới vào' },
+  { id: 'g-cc2', division: 'CHIEN_CON', name: 'Khai Tâm 2', birthYear: 2019, prevLabel: 'Khai Tâm 1' },
+  { id: 'g-cc3', division: 'CHIEN_CON', name: 'Khai Tâm 3', birthYear: 2018, prevLabel: 'Khai Tâm 2' },
+  { id: 'g-au1', division: 'AU_NHI',    name: 'Rước Lễ 1',  birthYear: 2018, prevLabel: 'Khai Tâm' },
+  { id: 'g-au2', division: 'AU_NHI',    name: 'Rước Lễ 2',  birthYear: 2017, prevLabel: 'Rước Lễ 1' },
+  { id: 'g-au3', division: 'AU_NHI',    name: 'Rước Lễ 3',  birthYear: 2016, prevLabel: 'Rước Lễ 2' },
+  { id: 'g-ts1', division: 'THIEU_NHI', name: 'Thêm Sức 1', birthYear: 2015, prevLabel: 'Rước Lễ' },
+  { id: 'g-ts2', division: 'THIEU_NHI', name: 'Thêm Sức 2', birthYear: 2014, prevLabel: 'Thêm Sức 1' },
+  { id: 'g-ts3', division: 'THIEU_NHI', name: 'Thêm Sức 3', birthYear: 2013, prevLabel: 'Thêm Sức 2' },
+  { id: 'g-ns1', division: 'NGHIA_SI',  name: 'Bao Đồng 1', birthYear: 2013, prevLabel: 'Thêm Sức' },
+  { id: 'g-ns2', division: 'NGHIA_SI',  name: 'Bao Đồng 2', birthYear: 2012, prevLabel: 'Bao Đồng 1' },
+  { id: 'g-ns3', division: 'NGHIA_SI',  name: 'Bao Đồng 3', birthYear: 2011, prevLabel: 'Bao Đồng 2' },
+  { id: 'g-hs1', division: 'HIEP_SI',   name: 'Vào Đời 1',  birthYear: 2010, prevLabel: 'Bao Đồng' },
+  { id: 'g-hs2', division: 'HIEP_SI',   name: 'Vào Đời 2',  birthYear: 2009, prevLabel: 'Vào Đời 1' },
+  { id: 'g-hs3', division: 'HIEP_SI',   name: 'Vào Đời 3',  birthYear: 2008, prevLabel: 'Vào Đời 2' },
 ];
 
 export const DEFAULT_CLASSES: ParishClass[] = [
-  // Chiên Con (4 lớp)
-  { id: 'cc-1a', gradeId: 'g-cc1', division: 'CHIEN_CON', name: 'Chiên Con 1A',      short: '1A', room: 'Khai Tâm · P.101', targetCount: 30 },
-  { id: 'cc-1b', gradeId: 'g-cc1', division: 'CHIEN_CON', name: 'Chiên Con 1B',      short: '1B', room: 'Khai Tâm · P.102', targetCount: 29 },
-  { id: 'cc-2a', gradeId: 'g-cc2', division: 'CHIEN_CON', name: 'Chiên Con 2A',      short: '2A', room: 'Khai Tâm · P.103', targetCount: 31 },
-  { id: 'cc-2b', gradeId: 'g-cc2', division: 'CHIEN_CON', name: 'Chiên Con 2B',      short: '2B', room: 'Khai Tâm · P.104', targetCount: 28 },
-  // Ấu Nhi (4 lớp)
-  { id: 'au-1a', gradeId: 'g-au1', division: 'AU_NHI',    name: 'Ấu 1A',             short: '1A', room: 'Lầu 1 · P.105', targetCount: 31 },
-  { id: 'au-1b', gradeId: 'g-au1', division: 'AU_NHI',    name: 'Ấu 1B',             short: '1B', room: 'Lầu 1 · P.106', targetCount: 30 },
-  { id: 'au-2a', gradeId: 'g-au2', division: 'AU_NHI',    name: 'Ấu 2A',             short: '2A', room: 'Lầu 1 · P.107', targetCount: 32 },
-  { id: 'au-2b', gradeId: 'g-au2', division: 'AU_NHI',    name: 'Ấu 2B',             short: '2B', room: 'Lầu 1 · P.108', targetCount: 29 },
-  // Thiếu Nhi / Thêm Sức (6 lớp)
+  // Chiên Con — Khai Tâm (4 lớp)
+  { id: 'cc-1a', gradeId: 'g-cc1', division: 'CHIEN_CON', name: 'Khai Tâm 1A',       short: '1A', room: 'Nhà Mục Vụ · P.101', targetCount: 30 },
+  { id: 'cc-1b', gradeId: 'g-cc1', division: 'CHIEN_CON', name: 'Khai Tâm 1B',       short: '1B', room: 'Nhà Mục Vụ · P.102', targetCount: 29 },
+  { id: 'cc-2a', gradeId: 'g-cc2', division: 'CHIEN_CON', name: 'Khai Tâm 2A',       short: '2A', room: 'Nhà Mục Vụ · P.103', targetCount: 31 },
+  { id: 'cc-2b', gradeId: 'g-cc2', division: 'CHIEN_CON', name: 'Khai Tâm 2B',       short: '2B', room: 'Nhà Mục Vụ · P.104', targetCount: 28 },
+  // Ấu Nhi — Rước Lễ (4 lớp)
+  { id: 'au-1a', gradeId: 'g-au1', division: 'AU_NHI',    name: 'Rước Lễ 1A',        short: '1A', room: 'Lầu 1 · P.105', targetCount: 31 },
+  { id: 'au-1b', gradeId: 'g-au1', division: 'AU_NHI',    name: 'Rước Lễ 1B',        short: '1B', room: 'Lầu 1 · P.106', targetCount: 30 },
+  { id: 'au-2a', gradeId: 'g-au2', division: 'AU_NHI',    name: 'Rước Lễ 2A',        short: '2A', room: 'Lầu 1 · P.107', targetCount: 32 },
+  { id: 'au-2b', gradeId: 'g-au2', division: 'AU_NHI',    name: 'Rước Lễ 2B',        short: '2B', room: 'Lầu 1 · P.108', targetCount: 29 },
+  // Thiếu Nhi — Thêm Sức (6 lớp)
   { id: 'ts-1a', gradeId: 'g-ts1', division: 'THIEU_NHI', name: 'Thêm Sức 1A',       short: '1A', room: 'Lầu 2 · P.201', targetCount: 31 },
   { id: 'ts-1b', gradeId: 'g-ts1', division: 'THIEU_NHI', name: 'Thêm Sức 1B',       short: '1B', room: 'Lầu 2 · P.202', targetCount: 30 },
   { id: 'ts-db', gradeId: 'g-ts1', division: 'THIEU_NHI', name: 'Thêm Sức Đặc Biệt', short: 'ĐB', room: 'Lầu 2 · P.203', targetCount: 28 },
   { id: 'ts-2a', gradeId: 'g-ts2', division: 'THIEU_NHI', name: 'Thêm Sức 2A',       short: '2A', room: 'Lầu 2 · P.204', targetCount: 32 },
   { id: 'ts-2b', gradeId: 'g-ts2', division: 'THIEU_NHI', name: 'Thêm Sức 2B',       short: '2B', room: 'Lầu 2 · P.205', targetCount: 30 },
   { id: 'ts-2c', gradeId: 'g-ts2', division: 'THIEU_NHI', name: 'Thêm Sức 2C',       short: '2C', room: 'Lầu 2 · P.206', targetCount: 29 },
-  // Nghĩa Sĩ (5 lớp)
-  { id: 'ns-1a', gradeId: 'g-ns1', division: 'NGHIA_SI',  name: 'Nghĩa Sĩ 1A',       short: '1A', room: 'Nhà Mục Vụ · P.301', targetCount: 31 },
-  { id: 'ns-1b', gradeId: 'g-ns1', division: 'NGHIA_SI',  name: 'Nghĩa Sĩ 1B',       short: '1B', room: 'Nhà Mục Vụ · P.302', targetCount: 29 },
-  { id: 'bd-2a', gradeId: 'g-ns2', division: 'NGHIA_SI',  name: 'Nghĩa Sĩ 2A',       short: '2A', room: 'Nhà Mục Vụ · P.303', targetCount: 30 },
-  { id: 'ns-2b', gradeId: 'g-ns2', division: 'NGHIA_SI',  name: 'Nghĩa Sĩ 2B',       short: '2B', room: 'Nhà Mục Vụ · P.304', targetCount: 30 },
-  { id: 'ns-3',  gradeId: 'g-ns3', division: 'NGHIA_SI',  name: 'Nghĩa Sĩ 3',        short: '3',  room: 'Nhà Mục Vụ · P.305', targetCount: 29 },
-  // Hiệp Sĩ (4 lớp)
-  { id: 'hs-1a', gradeId: 'g-hs1', division: 'HIEP_SI',   name: 'Hiệp Sĩ 1A',        short: '1A', room: 'Hội Trường · P.401', targetCount: 30 },
-  { id: 'hs-1b', gradeId: 'g-hs1', division: 'HIEP_SI',   name: 'Hiệp Sĩ 1B',        short: '1B', room: 'Hội Trường · P.402', targetCount: 29 },
-  { id: 'hs-2a', gradeId: 'g-hs2', division: 'HIEP_SI',   name: 'Hiệp Sĩ 2A',        short: '2A', room: 'Hội Trường · P.403', targetCount: 28 },
-  { id: 'hs-2b', gradeId: 'g-hs2', division: 'HIEP_SI',   name: 'Hiệp Sĩ 2B',        short: '2B', room: 'Hội Trường · P.404', targetCount: 28 },
+  // Nghĩa Sĩ — Bao Đồng (5 lớp)
+  { id: 'ns-1a', gradeId: 'g-ns1', division: 'NGHIA_SI',  name: 'Bao Đồng 1A',       short: '1A', room: 'Nhà Mục Vụ · P.301', targetCount: 31 },
+  { id: 'ns-1b', gradeId: 'g-ns1', division: 'NGHIA_SI',  name: 'Bao Đồng 1B',       short: '1B', room: 'Nhà Mục Vụ · P.302', targetCount: 29 },
+  { id: 'bd-2a', gradeId: 'g-ns2', division: 'NGHIA_SI',  name: 'Bao Đồng 2A',       short: '2A', room: 'Nhà Mục Vụ · P.303', targetCount: 30 },
+  { id: 'ns-2b', gradeId: 'g-ns2', division: 'NGHIA_SI',  name: 'Bao Đồng 2B',       short: '2B', room: 'Nhà Mục Vụ · P.304', targetCount: 30 },
+  { id: 'ns-3',  gradeId: 'g-ns3', division: 'NGHIA_SI',  name: 'Bao Đồng 3',        short: '3',  room: 'Nhà Mục Vụ · P.305', targetCount: 29 },
+  // Hiệp Sĩ — Vào Đời (4 lớp)
+  { id: 'hs-1a', gradeId: 'g-hs1', division: 'HIEP_SI',   name: 'Vào Đời 1A',        short: '1A', room: 'Hội Trường · P.401', targetCount: 30 },
+  { id: 'hs-1b', gradeId: 'g-hs1', division: 'HIEP_SI',   name: 'Vào Đời 1B',        short: '1B', room: 'Hội Trường · P.402', targetCount: 29 },
+  { id: 'hs-2a', gradeId: 'g-hs2', division: 'HIEP_SI',   name: 'Vào Đời 2A',        short: '2A', room: 'Hội Trường · P.403', targetCount: 28 },
+  { id: 'hs-2b', gradeId: 'g-hs2', division: 'HIEP_SI',   name: 'Vào Đời 2B',        short: '2B', room: 'Hội Trường · P.404', targetCount: 28 },
 ];
 
 export const PERSON_TYPES: Record<PersonType, { label: string; isStaff: boolean }> = {

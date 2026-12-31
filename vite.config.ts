@@ -13,6 +13,7 @@ export default defineConfig({
           if (id.includes('firebase')) return 'vendor-firebase';
           if (id.includes('@phosphor-icons')) return 'vendor-icons';
           if (id.includes('jsqr')) return 'vendor-qr';
+          if (id.includes('xlsx')) return 'vendor-xlsx';
         },
       },
     },

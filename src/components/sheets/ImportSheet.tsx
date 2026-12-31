@@ -16,6 +16,7 @@ import {
   fetchAndParseRosterUrl,
   getSampleImportRaw,
   parseParishCsv,
+  parseParishExcel,
   parseParishPdf,
 } from '../../utils/importers';
 
@@ -84,13 +85,16 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
     setLoading(true);
     setStatus(`Đang phân tích file "${file.name}"...`);
     try {
-      const parsed = file.name.toLowerCase().endsWith('.csv')
+      const lower = file.name.toLowerCase();
+      const parsed = lower.endsWith('.csv')
         ? parseParishCsv(await file.text(), file.name)
-        : await parseParishPdf(await file.arrayBuffer(), file.name);
+        : lower.endsWith('.xlsx') || lower.endsWith('.xls')
+          ? await parseParishExcel(await file.arrayBuffer(), file.name)
+          : await parseParishPdf(await file.arrayBuffer(), file.name);
       if (!parsed.students.length) {
         setLoading(false);
         setStatus(
-          'Không tìm thấy dòng danh sách thiếu nhi hợp lệ trong file này. Hãy tải Template Mẫu chuẩn (.csv) hoặc dùng file PDF bảng chữ nhé.',
+          'Không tìm thấy dòng danh sách thiếu nhi hợp lệ trong file này. Hãy kiểm tra lại bảng dữ liệu hoặc tải Template Mẫu chuẩn (.csv).',
         );
         return;
       }
@@ -98,7 +102,7 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
     } catch (err) {
       setLoading(false);
       const msg = err instanceof Error ? err.message : 'định dạng chưa hỗ trợ';
-      setStatus(`Không thể đọc file (${msg}). Hãy tải Template Mẫu chuẩn (.csv) để nhập chính xác 100%.`);
+      setStatus(`Không thể đọc file (${msg}). Hãy thử lưu lại dạng .xlsx/.csv hoặc dùng Template chuẩn.`);
     }
   };
 
@@ -140,7 +144,7 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
         open={open}
         onClose={onClose}
         title="Nhập danh sách lớp học"
-        subtitle="Từ file PDF/CSV hoặc dán đường dẫn Google Sheets / Drive"
+        subtitle="Từ file Excel (.xlsx), CSV, PDF hoặc Google Drive / Sheets"
         footer={
           <div className="space-y-2">
             {sourceMode === 'url' ? (
@@ -212,16 +216,16 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
             >
               <input
                 type="file"
-                accept=".pdf,.csv,application/pdf,text/csv"
+                accept=".xlsx,.xls,.csv,.pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/pdf,text/csv"
                 className="hidden"
                 onChange={(e) => handleFile(e.target.files?.[0])}
               />
               <div className="flex justify-center" style={{ color: 'var(--p-brand-text)' }}>
                 <UploadSimple size={30} />
               </div>
-              <div className="text-base font-bold">Chọn file PDF hoặc CSV từ máy</div>
+              <div className="text-base font-bold">Chọn file Excel, CSV hoặc PDF</div>
               <div className="p-muted leading-relaxed">
-                Hỗ trợ đọc trực tiếp danh sách PDF bảng chữ của Giáo xứ hoặc file Template CSV chuẩn 19 cột.
+                Tự động nhận diện cột từ file Excel (.xlsx/.xls), CSV, Google Sheets hoặc PDF — kể cả khi chưa đúng thứ tự Template chuẩn.
               </div>
             </label>
           ) : (

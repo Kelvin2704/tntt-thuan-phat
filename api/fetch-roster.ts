@@ -10,7 +10,7 @@ function isBlockedHost(hostname: string): boolean {
 
 function normalizeFetchTarget(rawUrl: string): {
   targetUrl: string;
-  hintExt: 'pdf' | 'csv' | null;
+  hintExt: 'pdf' | 'csv' | 'xlsx' | null;
   defaultName: string;
 } {
   const trimmed = rawUrl.trim();
@@ -46,9 +46,10 @@ function normalizeFetchTarget(rawUrl: string): {
   if (parsed.hostname.includes('dropbox.com')) {
     parsed.searchParams.set('dl', '1');
     const base = decodeURIComponent(parsed.pathname.split('/').pop() || 'Danh_sach_Dropbox');
+    const low = base.toLowerCase();
     return {
       targetUrl: parsed.toString(),
-      hintExt: base.toLowerCase().endsWith('.pdf') ? 'pdf' : base.toLowerCase().endsWith('.csv') ? 'csv' : null,
+      hintExt: low.endsWith('.pdf') ? 'pdf' : low.endsWith('.xlsx') || low.endsWith('.xls') ? 'xlsx' : low.endsWith('.csv') ? 'csv' : null,
       defaultName: base,
     };
   }
@@ -57,7 +58,7 @@ function normalizeFetchTarget(rawUrl: string): {
   const lower = pathBase.toLowerCase();
   return {
     targetUrl: parsed.toString(),
-    hintExt: lower.endsWith('.pdf') ? 'pdf' : lower.endsWith('.csv') ? 'csv' : null,
+    hintExt: lower.endsWith('.pdf') ? 'pdf' : lower.endsWith('.xlsx') || lower.endsWith('.xls') ? 'xlsx' : lower.endsWith('.csv') ? 'csv' : null,
     defaultName: pathBase,
   };
 }
@@ -138,26 +139,43 @@ export async function GET(request: Request): Promise<Response> {
     const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
     const isPdfMagic =
       bytes.length >= 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
+    const isZipMagic =
+      bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
+    const isOleMagic =
+      bytes.length >= 4 && bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
 
     const headText = new TextDecoder('utf-8', { fatal: false }).decode(bytes.subarray(0, 512)).trim().toLowerCase();
     if (
       !isPdfMagic &&
+      !isZipMagic &&
+      !isOleMagic &&
       (contentType.includes('text/html') || headText.startsWith('<!doctype html') || headText.startsWith('<html'))
     ) {
       return jsonError(
-        'Đường dẫn trả về trang web/đăng nhập thay vì file PDF/CSV. Nếu dùng Google Drive hoặc Google Sheets, hãy bật chia sẻ công khai ("Bất kỳ ai có đường liên kết đều xem được").',
+        'Đường dẫn trả về trang web/đăng nhập thay vì file Excel/PDF/CSV. Nếu dùng Google Drive hoặc Google Sheets, hãy bật chia sẻ công khai ("Bất kỳ ai có đường liên kết đều xem được").',
         403,
       );
     }
 
     const isPdf = isPdfMagic || contentType.includes('application/pdf') || hintExt === 'pdf';
-    const format: 'pdf' | 'csv' = isPdf ? 'pdf' : 'csv';
+    const isExcel =
+      !isPdf &&
+      (isZipMagic ||
+        isOleMagic ||
+        hintExt === 'xlsx' ||
+        contentType.includes('spreadsheetml') ||
+        contentType.includes('ms-excel'));
+    const format: 'pdf' | 'xlsx' | 'csv' = isPdf ? 'pdf' : isExcel ? 'xlsx' : 'csv';
     const filename = extractFilenameFromDisposition(upstream.headers.get('content-disposition'), defaultName);
 
     return new Response(bytes, {
       status: 200,
       headers: {
-        'Content-Type': isPdf ? 'application/pdf' : 'text/csv; charset=utf-8',
+        'Content-Type': isPdf
+          ? 'application/pdf'
+          : isExcel
+            ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            : 'text/csv; charset=utf-8',
         'X-Roster-Format': format,
         'X-Roster-Filename': encodeURIComponent(filename),
         'Cache-Control': 'no-store',

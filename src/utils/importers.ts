@@ -99,11 +99,27 @@ export async function fetchAndParseRosterUrl(rawUrl: string): Promise<ParsedImpo
   const bytes = new Uint8Array(buf);
   const isPdfMagic =
     bytes.length >= 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
+  const isZipMagic =
+    bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
+  const isOleMagic =
+    bytes.length >= 4 && bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
   const ct = (response.headers.get('content-type') || '').toLowerCase();
+  const lowerName = filename.toLowerCase();
   const isPdf = isPdfMagic || formatHint === 'pdf' || ct.includes('application/pdf') || norm.hintPdf;
+  const isExcel =
+    isZipMagic ||
+    isOleMagic ||
+    formatHint === 'xlsx' ||
+    ct.includes('spreadsheetml') ||
+    ct.includes('ms-excel') ||
+    lowerName.endsWith('.xlsx') ||
+    lowerName.endsWith('.xls');
 
   if (isPdf) {
     return parseParishPdf(buf, filename);
+  }
+  if (isExcel) {
+    return parseParishExcel(buf, filename);
   }
   const text = new TextDecoder('utf-8').decode(bytes);
   if (/^\s*<!doctype\s+html|^\s*<html/i.test(text)) {
@@ -210,19 +226,20 @@ export function inferDivisionGrade(className: string): {
   const n = normalizeVi(className);
   let division: StudentDivisionCode = 'NGHIA_SI';
   let gradeId = 'g-ns2';
-  if (n.includes('chien con')) {
+  const lvl = n.includes('3') ? '3' : n.includes('2') ? '2' : '1';
+  if (n.includes('khai tam') || n.includes('chien con')) {
     division = 'CHIEN_CON';
-    gradeId = n.includes('2') ? 'g-cc2' : 'g-cc1';
-  } else if (n.includes('au')) {
+    gradeId = `g-cc${lvl}`;
+  } else if (n.includes('ruoc le') || n.includes('xung toi') || n.includes('au nhi') || /\bau\s*\d/.test(n)) {
     division = 'AU_NHI';
-    gradeId = n.includes('2') ? 'g-au2' : 'g-au1';
+    gradeId = `g-au${lvl}`;
   } else if (n.includes('them suc') || n.includes('thieu nhi')) {
     division = 'THIEU_NHI';
-    gradeId = n.includes('2') ? 'g-ts2' : 'g-ts1';
-  } else if (n.includes('hiep si')) {
+    gradeId = `g-ts${lvl}`;
+  } else if (n.includes('vao doi') || n.includes('hiep si')) {
     division = 'HIEP_SI';
-    gradeId = n.includes('2') ? 'g-hs2' : 'g-hs1';
-  } else if (n.includes('nghia si') || n.includes('bao dong')) {
+    gradeId = `g-hs${lvl}`;
+  } else if (n.includes('bao dong') || n.includes('nghia si')) {
     division = 'NGHIA_SI';
     gradeId = n.includes('1') ? 'g-ns1' : n.includes('3') ? 'g-ns3' : 'g-ns2';
   }
@@ -547,6 +564,415 @@ export async function parseParishPdf(arrayBuffer: ArrayBuffer, fileName = ''): P
   return { sourceFile: fileName, className, ...inferred, room: 'Nhà Mục Vụ', staffRaw, students };
 }
 
+interface SheetMergeRange {
+  s: { r: number; c: number };
+  e: { r: number; c: number };
+}
+
+function splitDateAndPlace(raw: string | undefined): { date: string; parish: string } {
+  const txt = String(raw || '').trim();
+  if (!txt) return { date: '', parish: '' };
+  const lines = txt
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length >= 2) {
+    return {
+      date: lines[0].replace(/\./g, '/'),
+      parish: lines.slice(1).join(', '),
+    };
+  }
+  const m = txt.match(/^(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4})\s*[-–,]?\s*(.*)$/);
+  if (m) {
+    return {
+      date: m[1].replace(/\./g, '/'),
+      parish: (m[2] || '').trim(),
+    };
+  }
+  return { date: '', parish: txt };
+}
+
+function splitParentsCell(raw: string | undefined): { father: string; mother: string } {
+  const txt = String(raw || '').trim();
+  if (!txt) return { father: '', mother: '' };
+  const lines = txt
+    .split(/\r?\n|;|(?<=,)\s*(?=[A-ZÀ-Ỹ])/)
+    .map((l) => l.replace(/,\s*$/, '').trim())
+    .filter(Boolean);
+  return {
+    father: lines[0] || '',
+    mother: lines[1] || '',
+  };
+}
+
+function extractPhonesFromCell(raw: string | undefined): string[] {
+  const txt = String(raw || '').trim();
+  if (!txt) return [];
+  const out: string[] = [];
+  const parts = txt.split(/[\r\n,;/]+/).map((p) => p.trim()).filter(Boolean);
+  for (const p of parts) {
+    const digits = p.replace(/\D/g, '');
+    if (digits.length >= 9 && digits.length <= 12) {
+      out.push(digits);
+    } else {
+      const matches = digits.match(/0\d{8,10}/g);
+      if (matches) out.push(...matches);
+    }
+  }
+  return Array.from(new Set(out));
+}
+
+function splitCombinedFullName(raw: string): {
+  saintName: string;
+  lastMiddleName: string;
+  firstName: string;
+} {
+  const parts = raw.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return { saintName: '', lastMiddleName: '', firstName: '' };
+  if (parts.length === 1) return { saintName: '', lastMiddleName: '', firstName: parts[0] };
+  const firstName = parts.pop() || '';
+  return { saintName: '', lastMiddleName: parts.join(' '), firstName };
+}
+
+const HEADER_HINT_TOKENS = [
+  'stt',
+  'ten thanh',
+  'ho & ten',
+  'ho va ten',
+  'ho ten',
+  'gioi tinh',
+  'ngay sinh',
+  'nam sinh',
+  'noi sinh',
+  'rua toi',
+  'ruoc le',
+  'them suc',
+  'cha me',
+  'phu huynh',
+  'dia chi',
+  'dien thoai',
+  'sdt',
+  'lop cu',
+  'user id',
+  'ghi chu',
+];
+
+function scoreHeaderRow(row: string[]): number {
+  let score = 0;
+  for (const cell of row) {
+    const n = normalizeVi(cell);
+    if (!n || n.length > 60) continue;
+    if (HEADER_HINT_TOKENS.some((tok) => n.includes(tok))) score++;
+  }
+  return score;
+}
+
+export function parseSmartTableRows(
+  rows: string[][],
+  merges: SheetMergeRange[] = [],
+  sheetName = '',
+  fileName = '',
+): ParsedImportRaw {
+  const cleanFileTitle = titleCaseVi(
+    fileName
+      .replace(/\.(xlsx|xls|csv|pdf)$/i, '')
+      .replace(/^\d+[._\s-]*/i, '')
+      .replace(/template[_\s]*/i, '')
+      .replace(/danh[_\s]*sach[_\s]*(lop[_\s]*)?/i, '')
+      .replace(/gx[_\s]*thuan[_\s]*phat/i, '')
+      .replace(/20\d{2}[_\s-]*20\d{2}/i, '')
+      .replace(/[_-]+/g, ' ')
+      .trim(),
+  );
+
+  if (rows.length < 2) {
+    const fallbackName = cleanFileTitle || sheetName || 'Lớp nhập từ file';
+    return {
+      sourceFile: fileName,
+      className: fallbackName,
+      ...inferDivisionGrade(fallbackName),
+      room: 'Nhà Mục Vụ',
+      staffRaw: [],
+      students: [],
+    };
+  }
+
+  // 1. Auto-detect header row (scans first 15 non-empty rows)
+  let headerRowIdx = 0;
+  let bestScore = -1;
+  const scanLimit = Math.min(rows.length - 1, 15);
+  for (let i = 0; i < scanLimit; i++) {
+    const sc = scoreHeaderRow(rows[i]);
+    if (sc > bestScore) {
+      bestScore = sc;
+      headerRowIdx = i;
+    }
+  }
+
+  // 2. Extract class name & staff metadata from rows above header
+  let detectedClassName = '';
+  const staffRaw: string[] = [];
+  for (let i = 0; i < headerRowIdx; i++) {
+    for (const cell of rows[i]) {
+      const txt = String(cell || '').trim();
+      if (!txt) continue;
+      const n = normalizeVi(txt);
+      if (!detectedClassName && (n.includes('danh sach lop') || /^lop\s+/.test(n))) {
+        const cleaned = txt
+          .replace(/^danh\s*s[áa]ch\s*(l[ớo]p\s*)?/i, '')
+          .replace(/^l[ớo]p\s+/i, '')
+          .trim();
+        if (cleaned) detectedClassName = titleCaseVi(cleaned);
+      }
+      if (n.includes('phu trach') || n.includes('giao ly vien') || /^glv\s*:/.test(n)) {
+        const afterColon = txt.split(/:/).slice(1).join(':').trim();
+        if (afterColon) {
+          afterColon
+            .split(/[,;\r\n]+/)
+            .map((s) => s.trim())
+            .filter((s) => s.length >= 4)
+            .forEach((s) => staffRaw.push(s));
+        }
+      }
+    }
+  }
+
+  const hdr = rows[headerRowIdx].map((h) => normalizeVi(h));
+  const findCol = (...keys: string[]) => hdr.findIndex((h) => keys.some((k) => h.includes(k)));
+
+  const cUid = findCol('user id', 'ma dinh danh', 'userid', 'ma em');
+  const cStt = hdr.findIndex((h) => h === 'stt' || h === 'tt' || h === 'so tt');
+  let cSaint = hdr.findIndex((h) => h.includes('ten thanh') && !h.includes('ho') && !h.includes('cha me'));
+  let cLast = findCol('ho & ten dem', 'ho ten dem', 'ho va ten dem', 'ho dem', 'ho lot');
+  let cFirst = hdr.findIndex(
+    (h, i) =>
+      i !== cSaint &&
+      i !== cLast &&
+      !h.includes('cha') &&
+      !h.includes('me') &&
+      !h.includes('thanh') &&
+      (h === 'ten' || h === 'ten rieng'),
+  );
+  let cFull = -1;
+
+  // Check for combined / merged "Tên Thánh, Họ & Tên" or "Họ và Tên" header
+  const cNameBlock = hdr.findIndex(
+    (h) =>
+      !h.includes('cha') &&
+      !h.includes('me') &&
+      !h.includes('phu huynh') &&
+      (h.includes('ho & ten') || h.includes('ho va ten') || h.includes('ho ten')),
+  );
+  if (cNameBlock >= 0 && (cSaint < 0 || cFirst < 0)) {
+    const mergeInfo = merges.find(
+      (m) => m.s.r <= headerRowIdx && m.e.r >= headerRowIdx && m.s.c === cNameBlock,
+    );
+    let span = mergeInfo ? mergeInfo.e.c - mergeInfo.s.c + 1 : 1;
+    // Also detect unmerged empty adjacent header cells (e.g. from CSV exported from merged Excel)
+    if (span === 1 && cNameBlock + 2 < hdr.length && !hdr[cNameBlock + 1] && !hdr[cNameBlock + 2]) {
+      span = 3;
+    } else if (span === 1 && cNameBlock + 1 < hdr.length && !hdr[cNameBlock + 1]) {
+      span = 2;
+    }
+    if (span >= 3) {
+      cSaint = cNameBlock;
+      cLast = cNameBlock + 1;
+      cFirst = cNameBlock + 2;
+    } else if (span === 2) {
+      cSaint = cNameBlock;
+      cFull = cNameBlock + 1;
+    } else {
+      cFull = cNameBlock;
+    }
+  }
+
+  let cGender = findCol('gioi tinh', 'phai');
+  let cDob = findCol('ngay sinh', 'nam sinh', 'ngay & noi sinh', 'nam & noi sinh', 'sinh nhat');
+  const cBirth = hdr.findIndex((h, i) => i !== cDob && h.includes('noi sinh'));
+  const cBapDate = findCol('ngay rua toi');
+  const cBapPlace = findCol('noi rua toi');
+  const cBapBoth = cBapDate < 0 ? findCol('rua toi') : -1;
+  const cFcDate = findCol('ngay ruoc le');
+  const cFcPlace = findCol('noi ruoc le');
+  const cFcBoth = cFcDate < 0 ? findCol('ruoc le') : -1;
+  const cCfDate = findCol('ngay them suc');
+  const cCfPlace = findCol('noi them suc');
+  const cCfBoth = cCfDate < 0 ? findCol('them suc') : -1;
+  const cFather = hdr.findIndex((h) => (h.includes('ho ten cha') || h === 'cha') && !h.includes('cha me'));
+  const cMother = hdr.findIndex((h) => (h.includes('ho ten me') || h === 'me') && !h.includes('cha me'));
+  const cParentsBoth = cFather < 0 && cMother < 0 ? findCol('cha me', 'phu huynh') : -1;
+  let cPhone = findCol('dien thoai', 'sdt', 'so dt', 'lien he');
+  const cAddr = findCol('dia chi', 'cho o');
+  const cPrev = findCol('lop cu', 'nien khoa truoc');
+
+  // 3. Content-based fallback auto-detection if key columns weren't matched by header text
+  const sampleRows = rows.slice(headerRowIdx + 1, headerRowIdx + 15);
+  const maxCols = Math.max(hdr.length, ...sampleRows.map((r) => r.length), 0);
+  if (cPhone < 0) {
+    for (let c = 0; c < maxCols; c++) {
+      const hits = sampleRows.filter((r) => /0\d[\d\s.-]{7,11}/.test(String(r[c] || ''))).length;
+      if (hits >= 2) {
+        cPhone = c;
+        break;
+      }
+    }
+  }
+  if (cGender < 0) {
+    for (let c = 0; c < maxCols; c++) {
+      const hits = sampleRows.filter((r) => /^(nam|nu|nữ)$/i.test(String(r[c] || '').trim())).length;
+      if (hits >= 2) {
+        cGender = c;
+        break;
+      }
+    }
+  }
+  if (cDob < 0) {
+    for (let c = 0; c < maxCols; c++) {
+      if (c === cBapDate || c === cBapBoth || c === cFcDate || c === cFcBoth || c === cCfDate || c === cCfBoth) continue;
+      const hits = sampleRows.filter((r) => /\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}/.test(String(r[c] || ''))).length;
+      if (hits >= 2) {
+        cDob = c;
+        break;
+      }
+    }
+  }
+
+  const splitBoth = (v: string | undefined) => splitDateAndPlace(v);
+
+  const students: RawImportedStudent[] = rows
+    .slice(headerRowIdx + 1)
+    .map((r): RawImportedStudent | null => {
+      // Skip summary/total rows (e.g. "Tổng cộng", "Sỉ số")
+      const rowJoined = normalizeVi(r.join(' '));
+      if (!rowJoined || rowJoined.startsWith('tong cong') || rowJoined.startsWith('ghi chu:')) {
+        return null;
+      }
+
+      let saintName = cSaint >= 0 ? String(r[cSaint] || '').trim() : '';
+      let lastMiddleName = cLast >= 0 ? String(r[cLast] || '').trim() : '';
+      let firstName = cFirst >= 0 ? String(r[cFirst] || '').trim() : '';
+
+      if (cFull >= 0 && (!lastMiddleName || !firstName)) {
+        const split = splitCombinedFullName(String(r[cFull] || ''));
+        if (!lastMiddleName) lastMiddleName = split.lastMiddleName;
+        if (!firstName) firstName = split.firstName;
+      } else if (cSaint < 0 && cLast < 0 && cFirst < 0 && cFull < 0) {
+        // Ultra-fallback: find first non-numeric text cell after STT
+        const startCol = cStt >= 0 ? cStt + 1 : 0;
+        const candidate = String(r[startCol] || '').trim();
+        if (candidate && !/^\d+$/.test(candidate)) {
+          const split = splitCombinedFullName(candidate);
+          lastMiddleName = split.lastMiddleName;
+          firstName = split.firstName;
+        }
+      }
+
+      if (!firstName && !lastMiddleName) return null;
+
+      const phones = cPhone >= 0 ? extractPhonesFromCell(r[cPhone]) : [];
+
+      let dob = '';
+      let birthPlace = cBirth >= 0 ? String(r[cBirth] || '').trim() : '';
+      if (cDob >= 0) {
+        const rawDob = String(r[cDob] || '').trim();
+        if (cBirth < 0 || rawDob.includes('\n')) {
+          const parsedDob = splitDateAndPlace(rawDob);
+          dob = parsedDob.date || rawDob;
+          if (!birthPlace && parsedDob.parish) birthPlace = parsedDob.parish;
+        } else {
+          dob = rawDob.replace(/\./g, '/');
+        }
+      }
+
+      const baptism =
+        cBapDate >= 0
+          ? { date: String(r[cBapDate] || '').trim(), parish: cBapPlace >= 0 ? String(r[cBapPlace] || '').trim() : '' }
+          : cBapBoth >= 0
+            ? splitBoth(r[cBapBoth])
+            : { date: '', parish: '' };
+      const firstCommunion =
+        cFcDate >= 0
+          ? { date: String(r[cFcDate] || '').trim(), parish: cFcPlace >= 0 ? String(r[cFcPlace] || '').trim() : '' }
+          : cFcBoth >= 0
+            ? splitBoth(r[cFcBoth])
+            : { date: '', parish: '' };
+      const confirmation =
+        cCfDate >= 0
+          ? { date: String(r[cCfDate] || '').trim(), parish: cCfPlace >= 0 ? String(r[cCfPlace] || '').trim() : '' }
+          : cCfBoth >= 0
+            ? splitBoth(r[cCfBoth])
+            : { date: '', parish: '' };
+
+      let father = cFather >= 0 ? String(r[cFather] || '').trim() : '';
+      let mother = cMother >= 0 ? String(r[cMother] || '').trim() : '';
+      if (cParentsBoth >= 0 && !father && !mother) {
+        const p = splitParentsCell(r[cParentsBoth]);
+        father = p.father;
+        mother = p.mother;
+      }
+
+      return {
+        explicitUserId: cUid >= 0 ? String(r[cUid] || '').trim() : '',
+        saintName,
+        lastMiddleName,
+        firstName,
+        gender: (cGender >= 0 && /nu/i.test(normalizeVi(r[cGender])) ? 'Nữ' : 'Nam') as 'Nam' | 'Nữ',
+        dob,
+        birthPlace,
+        sacraments: { baptism, firstCommunion, confirmation },
+        guardians: { father, mother, phones },
+        address: cAddr >= 0 ? String(r[cAddr] || '').trim() : '',
+        previousClass: cPrev >= 0 ? String(r[cPrev] || '').trim() : '',
+      };
+    })
+    .filter((s): s is RawImportedStudent => Boolean(s));
+
+  const className =
+    detectedClassName || cleanFileTitle || titleCaseVi(sheetName) || 'Lớp nhập từ danh sách';
+  return {
+    sourceFile: fileName,
+    className,
+    ...inferDivisionGrade(className),
+    room: 'Nhà Mục Vụ',
+    staffRaw,
+    students,
+  };
+}
+
+export async function parseParishExcel(buffer: ArrayBuffer, fileName = ''): Promise<ParsedImportRaw> {
+  const XLSX = await import('xlsx');
+  const wb = XLSX.read(buffer, { type: 'array' });
+  let bestResult: ParsedImportRaw | null = null;
+  for (const sheetName of wb.SheetNames) {
+    const ws = wb.Sheets[sheetName];
+    if (!ws) continue;
+    const rawRows = XLSX.utils.sheet_to_json<unknown[]>(ws, {
+      header: 1,
+      raw: false,
+      defval: '',
+    });
+    const rows = rawRows
+      .map((r) => (Array.isArray(r) ? r.map((c) => String(c ?? '').trim()) : []))
+      .filter((r) => r.some(Boolean));
+    const merges = (ws['!merges'] || []) as SheetMergeRange[];
+    const parsed = parseSmartTableRows(rows, merges, sheetName, fileName);
+    if (parsed.students.length > 0) {
+      return parsed;
+    }
+    if (!bestResult) bestResult = parsed;
+  }
+  return (
+    bestResult || {
+      sourceFile: fileName,
+      className: fileName.replace(/\.(xlsx|xls)$/i, '') || 'Lớp nhập từ Excel',
+      ...inferDivisionGrade(fileName),
+      room: 'Nhà Mục Vụ',
+      staffRaw: [],
+      students: [],
+    }
+  );
+}
+
 export function parseParishCsv(csvText: string, fileName = ''): ParsedImportRaw {
   const rows: string[][] = [];
   let row: string[] = [];
@@ -580,102 +1006,7 @@ export function parseParishCsv(csvText: string, fileName = ''): ParsedImportRaw 
     row.push(cell.trim());
     if (row.some(Boolean)) rows.push(row);
   }
-  if (rows.length < 2) {
-    return {
-      sourceFile: fileName,
-      className: fileName.replace(/\.csv$/i, ''),
-      division: 'NGHIA_SI',
-      gradeId: 'g-ns2',
-      short: 'NEW',
-      room: 'Nhà Mục Vụ',
-      staffRaw: [],
-      students: [],
-    };
-  }
-
-  const hdr = rows[0].map((h) => normalizeVi(h));
-  const findCol = (...keys: string[]) => hdr.findIndex((h) => keys.some((k) => h.includes(k)));
-  const cUid = findCol('user id', 'ma dinh danh', 'userid');
-  const cSaint = findCol('ten thanh');
-  const cLast = findCol('ho & ten', 'ho va ten', 'ho ten dem');
-  const cFirst = hdr.findIndex((h, i) => i !== cSaint && i !== cLast && (h === 'ten' || h === 'ten rieng'));
-  const cGender = findCol('gioi tinh');
-  const cDob = findCol('ngay sinh');
-  const cBirth = findCol('noi sinh');
-  const cBapDate = findCol('ngay rua toi');
-  const cBapPlace = findCol('noi rua toi');
-  const cBapBoth = cBapDate < 0 ? findCol('rua toi') : -1;
-  const cFcDate = findCol('ngay ruoc le');
-  const cFcPlace = findCol('noi ruoc le');
-  const cFcBoth = cFcDate < 0 ? findCol('ruoc le') : -1;
-  const cCfDate = findCol('ngay them suc');
-  const cCfPlace = findCol('noi them suc');
-  const cCfBoth = cCfDate < 0 ? findCol('them suc') : -1;
-  const cFather = findCol('ho ten cha', 'cha');
-  const cMother = findCol('ho ten me', 'me');
-  const cPhone = findCol('dien thoai', 'sdt');
-  const cAddr = findCol('dia chi');
-  const cPrev = findCol('lop cu');
-
-  const splitBoth = (v: string | undefined) => {
-    const parts = String(v || '').split(/\s*-\s*/);
-    return { date: (parts[0] || '').trim(), parish: (parts.slice(1).join(' - ') || '').trim() };
-  };
-
-  const students: RawImportedStudent[] = rows
-    .slice(1)
-    .map((r) => {
-      const phones = cPhone >= 0 ? r[cPhone]?.match(/0\d{8,11}/g) || [] : [];
-      const baptism =
-        cBapDate >= 0
-          ? { date: r[cBapDate] || '', parish: cBapPlace >= 0 ? r[cBapPlace] || '' : '' }
-          : cBapBoth >= 0
-            ? splitBoth(r[cBapBoth])
-            : { date: '', parish: '' };
-      const firstCommunion =
-        cFcDate >= 0
-          ? { date: r[cFcDate] || '', parish: cFcPlace >= 0 ? r[cFcPlace] || '' : '' }
-          : cFcBoth >= 0
-            ? splitBoth(r[cFcBoth])
-            : { date: '', parish: '' };
-      const confirmation =
-        cCfDate >= 0
-          ? { date: r[cCfDate] || '', parish: cCfPlace >= 0 ? r[cCfPlace] || '' : '' }
-          : cCfBoth >= 0
-            ? splitBoth(r[cCfBoth])
-            : { date: '', parish: '' };
-      return {
-        explicitUserId: cUid >= 0 ? (r[cUid] || '').trim() : '',
-        saintName: cSaint >= 0 ? r[cSaint] || '' : '',
-        lastMiddleName: cLast >= 0 ? r[cLast] || '' : '',
-        firstName: cFirst >= 0 ? r[cFirst] || '' : r[4] || '',
-        gender: (cGender >= 0 && /nu/i.test(normalizeVi(r[cGender])) ? 'Nữ' : 'Nam') as 'Nam' | 'Nữ',
-        dob: cDob >= 0 ? r[cDob] || '' : '',
-        birthPlace: cBirth >= 0 ? r[cBirth] || '' : '',
-        sacraments: { baptism, firstCommunion, confirmation },
-        guardians: {
-          father: cFather >= 0 ? r[cFather] || '' : '',
-          mother: cMother >= 0 ? r[cMother] || '' : '',
-          phones,
-        },
-        address: cAddr >= 0 ? r[cAddr] || '' : '',
-        previousClass: cPrev >= 0 ? r[cPrev] || '' : '',
-      };
-    })
-    .filter((s) => s.firstName || s.lastMiddleName);
-
-  const className =
-    titleCaseVi(
-      fileName
-        .replace(/\.csv$/i, '')
-        .replace(/template[_\s]*/i, '')
-        .replace(/danh[_\s]*sach[_\s]*(lop[_\s]*)?/i, '')
-        .replace(/gx[_\s]*thuan[_\s]*phat/i, '')
-        .replace(/2026[_\s]*2027/i, '')
-        .replace(/[_-]+/g, ' ')
-        .trim(),
-    ) || 'Lớp nhập từ Template';
-  return { sourceFile: fileName, className, ...inferDivisionGrade(className), room: 'Nhà Mục Vụ', staffRaw: [], students };
+  return parseSmartTableRows(rows, [], '', fileName);
 }
 
 function parseStaffRawEntry(raw: string): {
