@@ -915,12 +915,16 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Debounced auto-push to Firestore whenever workspace data changes (strictly gated by actual RBAC write role & scope!)
+  const quotaPausedUntilRef = useRef<number>(0);
+  const scopedClassKey = access.classIds.join(',');
+
+  // Debounced diff-only auto-push to Firestore whenever workspace data changes
   useEffect(() => {
     const uid = userAccount?.uid;
     const expectedKey = uid ? `${uid}::${activeParishId}` : null;
     if (!uid || !expectedKey || cloudHydratedKeyRef.current !== expectedKey) return;
     if (!access.isActive || access.isPreviewing) return;
+    if (Date.now() < quotaPausedUntilRef.current) return;
 
     const baseScopes = computeWriteScopes(access.actualRole);
     const canWriteAnything =
@@ -930,7 +934,11 @@ export function App() {
     const allowDeleteBuckets =
       access.actualRole === 'SUPER_ADMIN' || access.actualRole === 'ADMIN';
     const scopedClassIds =
-      access.scopeType === 'CLASSES' ? access.classIds : null;
+      access.scopeType === 'CLASSES'
+        ? scopedClassKey
+          ? scopedClassKey.split(',')
+          : []
+        : null;
 
     if (skipNextAutoPushRef.current) {
       skipNextAutoPushRef.current = false;
@@ -939,9 +947,10 @@ export function App() {
 
     if (autoPushTimerRef.current) window.clearTimeout(autoPushTimerRef.current);
     autoPushTimerRef.current = window.setTimeout(async () => {
+      if (Date.now() < quotaPausedUntilRef.current) return;
       setCloudSyncing(true);
       try {
-        await pushCloudWorkspace(
+        const res = await pushCloudWorkspace(
           activeParishId,
           uid,
           {
@@ -958,13 +967,20 @@ export function App() {
             scopedClassIds,
           },
         );
-        setLastSyncedLabel(`Đã đồng bộ · ${formatNowTime()}`);
+        if (res.writtenDocs + res.deletedDocs > 0) {
+          setLastSyncedLabel(`Đã đồng bộ · ${formatNowTime()}`);
+        }
       } catch (err) {
         console.error(err);
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/resource-exhausted|quota|429/i.test(msg)) {
+          quotaPausedUntilRef.current = Date.now() + 5 * 60 * 1000;
+          setLastSyncedLabel('Tạm dừng đồng bộ (hết hạn mức ghi miễn phí trong ngày)');
+        }
       } finally {
         setCloudSyncing(false);
       }
-    }, 1100);
+    }, 1800);
 
     return () => {
       if (autoPushTimerRef.current) window.clearTimeout(autoPushTimerRef.current);
@@ -976,7 +992,7 @@ export function App() {
     access.isPreviewing,
     access.actualRole,
     access.scopeType,
-    access.classIds,
+    scopedClassKey,
     computeWriteScopes,
     classes,
     people,

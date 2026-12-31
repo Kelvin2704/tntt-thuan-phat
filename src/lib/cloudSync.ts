@@ -618,8 +618,53 @@ export function subscribeParishInvites(
 }
 
 /* ============================================================
- * SHARED MULTI-PARISH WORKSPACE SYNC (with legacy migration)
+ * SHARED MULTI-PARISH WORKSPACE SYNC (with legacy migration & diff-only writes)
  * ============================================================ */
+
+// Tracks last known server payload per doc so auto-sync ONLY writes documents that actually changed
+// (prevents full-workspace write amplification and onSnapshot echo loops).
+const syncedDocFingerprints = new Map<string, string>();
+const knownParishDocIds = new Map<string, Set<string>>();
+
+function canonicalPayloadFingerprint(payload: Record<string, unknown>): string {
+  const keys = Object.keys(payload)
+    .filter((k) => k !== 'updatedAt' && k !== 'ownerId' && k !== 'parishId')
+    .sort();
+  const normalized: Record<string, unknown> = {};
+  keys.forEach((k) => {
+    normalized[k] = payload[k];
+  });
+  return JSON.stringify(normalized);
+}
+
+function recordRemoteCollectionDocs(
+  parishId: string,
+  colName: string,
+  docs: Array<{ id: string; data: () => Record<string, unknown> }>,
+): void {
+  const ids = new Set<string>();
+  docs.forEach((d) => {
+    ids.add(d.id);
+    syncedDocFingerprints.set(`${colName}/${d.id}`, canonicalPayloadFingerprint(d.data()));
+  });
+  knownParishDocIds.set(`${parishId}::${colName}`, ids);
+}
+
+export function resetCloudSyncCache(parishId?: string): void {
+  if (!parishId) {
+    syncedDocFingerprints.clear();
+    knownParishDocIds.clear();
+    return;
+  }
+  const prefix = `${parishId}::`;
+  Array.from(knownParishDocIds.keys()).forEach((k) => {
+    if (k.startsWith(prefix)) knownParishDocIds.delete(k);
+  });
+  const docPrefix = `${parishId}__`;
+  Array.from(syncedDocFingerprints.keys()).forEach((k) => {
+    if (k.includes(`/${docPrefix}`)) syncedDocFingerprints.delete(k);
+  });
+}
 
 async function fetchSnapshotByField(
   fieldName: 'parishId' | 'ownerId',
@@ -633,6 +678,15 @@ async function fetchSnapshotByField(
     getDocs(query(collection(db, 'parish_holidays'), where(fieldName, '==', fieldValue))),
     getDocs(query(collection(db, 'parish_attendance'), where(fieldName, '==', fieldValue))),
   ]);
+
+  if (fieldName === 'parishId') {
+    recordRemoteCollectionDocs(fieldValue, 'parish_classes', clsSnap.docs);
+    recordRemoteCollectionDocs(fieldValue, 'parish_rosters', rosterSnap.docs);
+    recordRemoteCollectionDocs(fieldValue, 'parish_schedules', schSnap.docs);
+    recordRemoteCollectionDocs(fieldValue, 'parish_holiday_types', htSnap.docs);
+    recordRemoteCollectionDocs(fieldValue, 'parish_holidays', holSnap.docs);
+    recordRemoteCollectionDocs(fieldValue, 'parish_attendance', attSnap.docs);
+  }
 
   const classes: ParishClass[] = migrateLegacyClassNames(
     clsSnap.docs.map((d) => {
@@ -757,36 +811,69 @@ async function syncParishCollectionDocs<T extends { id: string }>(
   items: T[],
   serialize: (item: T) => Record<string, unknown>,
   allowDelete = true,
-): Promise<void> {
+  forceWriteAll = false,
+): Promise<{ written: number; deleted: number }> {
+  const cacheKey = `${parishId}::${colName}`;
   const keepDocIds = new Set(items.map((item) => `${parishId}__${item.id.slice(0, 64)}`));
 
   const batch = writeBatch(db);
-  let ops = 0;
+  let written = 0;
+  let deleted = 0;
+  const pendingFingerprints: Array<[string, string]> = [];
+  const deletedDocIds: string[] = [];
 
   if (allowDelete) {
-    const existingSnap = await getDocs(
-      query(collection(db, colName), where('parishId', '==', parishId)),
-    );
-    existingSnap.docs.forEach((d) => {
-      if (!keepDocIds.has(d.id)) {
-        batch.delete(d.ref);
-        ops++;
+    let knownIds = knownParishDocIds.get(cacheKey);
+    if (!knownIds) {
+      const existingSnap = await getDocs(
+        query(collection(db, colName), where('parishId', '==', parishId)),
+      );
+      recordRemoteCollectionDocs(parishId, colName, existingSnap.docs);
+      knownIds = knownParishDocIds.get(cacheKey) || new Set<string>();
+    }
+    knownIds.forEach((docId) => {
+      if (!keepDocIds.has(docId)) {
+        batch.delete(doc(db, colName, docId));
+        deletedDocIds.push(docId);
+        deleted++;
       }
     });
   }
 
   items.forEach((item) => {
     const docId = `${parishId}__${item.id.slice(0, 64)}`;
+    const payload = serialize(item);
+    const fp = canonicalPayloadFingerprint(payload);
+    const fpKey = `${colName}/${docId}`;
+    if (!forceWriteAll && syncedDocFingerprints.get(fpKey) === fp) {
+      return;
+    }
     batch.set(doc(db, colName, docId), {
-      ...serialize(item),
+      ...payload,
       parishId: parishId.slice(0, 64),
       ownerId: uid,
       updatedAt: serverTimestamp(),
     });
-    ops++;
+    pendingFingerprints.push([fpKey, fp]);
+    written++;
   });
 
-  if (ops > 0) await batch.commit();
+  if (written + deleted > 0) {
+    await batch.commit();
+    const updatedKnown = new Set(knownParishDocIds.get(cacheKey) || []);
+    deletedDocIds.forEach((id) => {
+      updatedKnown.delete(id);
+      syncedDocFingerprints.delete(`${colName}/${id}`);
+    });
+    pendingFingerprints.forEach(([fpKey, fp]) => {
+      syncedDocFingerprints.set(fpKey, fp);
+      const id = fpKey.slice(colName.length + 1);
+      updatedKnown.add(id);
+    });
+    knownParishDocIds.set(cacheKey, updatedKnown);
+  }
+
+  return { written, deleted };
 }
 
 export function subscribeParishWorkspace(
@@ -796,6 +883,8 @@ export function subscribeParishWorkspace(
   const unsubClasses = onSnapshot(
     query(collection(db, 'parish_classes'), where('parishId', '==', parishId)),
     (snap) => {
+      if (snap.metadata.hasPendingWrites) return;
+      recordRemoteCollectionDocs(parishId, 'parish_classes', snap.docs);
       const classes: ParishClass[] = migrateLegacyClassNames(
         snap.docs.map((d) => {
           const x = d.data();
@@ -817,6 +906,8 @@ export function subscribeParishWorkspace(
   const unsubRosters = onSnapshot(
     query(collection(db, 'parish_rosters'), where('parishId', '==', parishId)),
     (snap) => {
+      if (snap.metadata.hasPendingWrites) return;
+      recordRemoteCollectionDocs(parishId, 'parish_rosters', snap.docs);
       const people: Person[] = [];
       snap.docs.forEach((d) => {
         const raw = String(d.data().recordsJson || '[]');
@@ -835,6 +926,8 @@ export function subscribeParishWorkspace(
   const unsubSchedules = onSnapshot(
     query(collection(db, 'parish_schedules'), where('parishId', '==', parishId)),
     (snap) => {
+      if (snap.metadata.hasPendingWrites) return;
+      recordRemoteCollectionDocs(parishId, 'parish_schedules', snap.docs);
       const schedules: ClassScheduleSession[] = snap.docs.map((d) => {
         const x = d.data();
         return {
@@ -857,6 +950,8 @@ export function subscribeParishWorkspace(
   const unsubHolidays = onSnapshot(
     query(collection(db, 'parish_holidays'), where('parishId', '==', parishId)),
     (snap) => {
+      if (snap.metadata.hasPendingWrites) return;
+      recordRemoteCollectionDocs(parishId, 'parish_holidays', snap.docs);
       const holidays: HolidayEvent[] = snap.docs.map((d) => {
         const x = d.data();
         return {
@@ -879,6 +974,8 @@ export function subscribeParishWorkspace(
   const unsubAttendance = onSnapshot(
     query(collection(db, 'parish_attendance'), where('parishId', '==', parishId)),
     (snap) => {
+      if (snap.metadata.hasPendingWrites) return;
+      recordRemoteCollectionDocs(parishId, 'parish_attendance', snap.docs);
       const attendance: AttendanceRecord[] = [];
       snap.docs.forEach((d) => {
         const raw = String(d.data().recordsJson || '[]');
@@ -914,8 +1011,9 @@ export async function pushCloudWorkspace(
     canWriteAttendance: boolean;
     allowDeleteBuckets?: boolean;
     scopedClassIds?: string[] | null;
+    forceWriteAll?: boolean;
   },
-): Promise<void> {
+): Promise<{ writtenDocs: number; deletedDocs: number }> {
   const scopes = allowedScopes || {
     canWriteStructure: true,
     canWriteHolidays: true,
@@ -923,48 +1021,63 @@ export async function pushCloudWorkspace(
     canWriteAttendance: true,
     allowDeleteBuckets: true,
     scopedClassIds: null,
+    forceWriteAll: false,
   };
   const allowDelete = scopes.allowDeleteBuckets !== false;
+  const forceWriteAll = Boolean(scopes.forceWriteAll);
   const scopedClassSet =
     Array.isArray(scopes.scopedClassIds) && scopes.scopedClassIds.length > 0
       ? new Set(scopes.scopedClassIds)
       : null;
 
+  let writtenDocs = 0;
+  let deletedDocs = 0;
+  const acc = (res: { written: number; deleted: number }) => {
+    writtenDocs += res.written;
+    deletedDocs += res.deleted;
+  };
+
   try {
     if (scopes.canWriteStructure) {
-      await syncParishCollectionDocs(
-        parishId,
-        uid,
-        'parish_classes',
-        snapshot.classes,
-        (c) => ({
-          classId: c.id.slice(0, 64),
-          gradeId: c.gradeId.slice(0, 64),
-          division: c.division,
-          name: c.name.slice(0, 100),
-          short: c.short.slice(0, 12),
-          room: (c.room || '').slice(0, 120),
-        }),
-        allowDelete,
+      acc(
+        await syncParishCollectionDocs(
+          parishId,
+          uid,
+          'parish_classes',
+          snapshot.classes,
+          (c) => ({
+            classId: c.id.slice(0, 64),
+            gradeId: c.gradeId.slice(0, 64),
+            division: c.division,
+            name: c.name.slice(0, 100),
+            short: c.short.slice(0, 12),
+            room: (c.room || '').slice(0, 120),
+          }),
+          allowDelete,
+          forceWriteAll,
+        ),
       );
 
-      await syncParishCollectionDocs(
-        parishId,
-        uid,
-        'parish_schedules',
-        snapshot.schedules,
-        (s) => ({
-          sessionId: s.id.slice(0, 64),
-          title: s.title.slice(0, 160),
-          date: s.date,
-          startTime: s.startTime.slice(0, 10),
-          endTime: s.endTime.slice(0, 10),
-          sessionType: s.sessionType,
-          scope: s.scope,
-          classIds: Array.from(new Set(s.classIds)).slice(0, 50),
-          note: (s.note || '').slice(0, 500),
-        }),
-        allowDelete,
+      acc(
+        await syncParishCollectionDocs(
+          parishId,
+          uid,
+          'parish_schedules',
+          snapshot.schedules,
+          (s) => ({
+            sessionId: s.id.slice(0, 64),
+            title: s.title.slice(0, 160),
+            date: s.date,
+            startTime: s.startTime.slice(0, 10),
+            endTime: s.endTime.slice(0, 10),
+            sessionType: s.sessionType,
+            scope: s.scope,
+            classIds: Array.from(new Set(s.classIds)).slice(0, 50),
+            note: (s.note || '').slice(0, 500),
+          }),
+          allowDelete,
+          forceWriteAll,
+        ),
       );
     }
 
@@ -984,53 +1097,62 @@ export async function pushCloudWorkspace(
         recordCount: Math.min(300, records.length),
       }));
 
-      await syncParishCollectionDocs(
-        parishId,
-        uid,
-        'parish_rosters',
-        bucketItems,
-        (b) => ({
-          bucketId: b.bucketId,
-          recordsJson: b.recordsJson,
-          recordCount: b.recordCount,
-        }),
-        allowDelete,
+      acc(
+        await syncParishCollectionDocs(
+          parishId,
+          uid,
+          'parish_rosters',
+          bucketItems,
+          (b) => ({
+            bucketId: b.bucketId,
+            recordsJson: b.recordsJson,
+            recordCount: b.recordCount,
+          }),
+          allowDelete,
+          forceWriteAll,
+        ),
       );
     }
 
     if (scopes.canWriteHolidays) {
-      await syncParishCollectionDocs(
-        parishId,
-        uid,
-        'parish_holiday_types',
-        snapshot.holidayTypes,
-        (t) => ({
-          typeId: t.id.slice(0, 64),
-          name: t.name.slice(0, 100),
-          color: t.color,
-          skipAttendance: Boolean(t.skipAttendance),
-          description: (t.description || '').slice(0, 300),
-        }),
-        allowDelete,
+      acc(
+        await syncParishCollectionDocs(
+          parishId,
+          uid,
+          'parish_holiday_types',
+          snapshot.holidayTypes,
+          (t) => ({
+            typeId: t.id.slice(0, 64),
+            name: t.name.slice(0, 100),
+            color: t.color,
+            skipAttendance: Boolean(t.skipAttendance),
+            description: (t.description || '').slice(0, 300),
+          }),
+          allowDelete,
+          forceWriteAll,
+        ),
       );
 
-      await syncParishCollectionDocs(
-        parishId,
-        uid,
-        'parish_holidays',
-        snapshot.holidays,
-        (h) => ({
-          holidayId: h.id.slice(0, 64),
-          title: h.title.slice(0, 160),
-          typeId: h.typeId.slice(0, 64),
-          startDate: h.startDate,
-          endDate: h.endDate >= h.startDate ? h.endDate : h.startDate,
-          scope: h.scope,
-          classIds: Array.from(new Set(h.classIds)).slice(0, 50),
-          skipAttendance: Boolean(h.skipAttendance),
-          note: (h.note || '').slice(0, 500),
-        }),
-        allowDelete,
+      acc(
+        await syncParishCollectionDocs(
+          parishId,
+          uid,
+          'parish_holidays',
+          snapshot.holidays,
+          (h) => ({
+            holidayId: h.id.slice(0, 64),
+            title: h.title.slice(0, 160),
+            typeId: h.typeId.slice(0, 64),
+            startDate: h.startDate,
+            endDate: h.endDate >= h.startDate ? h.endDate : h.startDate,
+            scope: h.scope,
+            classIds: Array.from(new Set(h.classIds)).slice(0, 50),
+            skipAttendance: Boolean(h.skipAttendance),
+            note: (h.note || '').slice(0, 500),
+          }),
+          allowDelete,
+          forceWriteAll,
+        ),
       );
     }
 
@@ -1052,19 +1174,23 @@ export async function pushCloudWorkspace(
         recordCount: Math.min(1500, records.length),
       }));
 
-      await syncParishCollectionDocs(
-        parishId,
-        uid,
-        'parish_attendance',
-        attItems,
-        (a) => ({
-          sessionId: a.sessionId,
-          recordsJson: a.recordsJson,
-          recordCount: a.recordCount,
-        }),
-        allowDelete,
+      acc(
+        await syncParishCollectionDocs(
+          parishId,
+          uid,
+          'parish_attendance',
+          attItems,
+          (a) => ({
+            sessionId: a.sessionId,
+            recordsJson: a.recordsJson,
+            recordCount: a.recordCount,
+          }),
+          allowDelete,
+          forceWriteAll,
+        ),
       );
     }
+    return { writtenDocs, deletedDocs };
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `parish_workspace/${parishId}`);
   }
@@ -1088,6 +1214,7 @@ export async function clearCloudWorkspace(parishId: string): Promise<void> {
         await deleteDoc(d.ref);
       }
     }
+    resetCloudSyncCache(parishId);
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `parish_workspace/${parishId}`);
   }
