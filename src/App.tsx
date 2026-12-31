@@ -2207,23 +2207,23 @@ export function App() {
     window.setTimeout(() => setSuppressEnterAnim(false), 450);
   }, [popSubView]);
 
-  const isIosSafariBrowser = useMemo(() => {
+  // Both iOS Safari and iOS Add-to-Home-Screen Standalone PWAs run WebKit with native left-edge
+  // history swipe-back when pushState entries exist; disable custom JS edge swipe on iOS whenever
+  // browser history can go back natively to prevent double-layer ghost overlap.
+  const isIosDevice = useMemo(() => {
     if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
     const ua = navigator.userAgent;
-    const isIos =
+    return (
       /iPad|iPhone|iPod/.test(ua) ||
-      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    const isStandalone =
-      Boolean(window.matchMedia?.('(display-mode: standalone)').matches) ||
-      Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
-    return isIos && !isStandalone;
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+    );
   }, []);
 
   const swipe = useEdgeSwipeBack({
     enabled:
       viewStack.length > 0 &&
       !anySheetOpen &&
-      !(isIosSafariBrowser && navIdxRef.current > 0),
+      !(isIosDevice && navIdxRef.current > 0),
     onBack: popSubViewFromSwipe,
   });
 

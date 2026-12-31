@@ -140,28 +140,52 @@ export const ScoreConfigSheet: React.FC<ScoreConfigSheetProps> = ({
     >
       <div className="space-y-4 text-sm pb-2">
         {/* 1. Quick Presets */}
-        <div className="rounded-[18px] p-3.5 space-y-2.5" style={{ border: '1px solid var(--p-border)' }}>
+        <div className="rounded-[18px] p-3.5 space-y-2" style={{ border: '1px solid var(--p-border)' }}>
           <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider p-muted">
             <Sparkle size={14} weight="bold" style={{ color: 'var(--p-brand-text)' }} />
             <span>1. Áp nhanh mẫu cột điểm</span>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => setColumns(buildPresetColumns('JUNIOR'))}
-              className="btn-secondary py-2 px-3 text-xs font-semibold cursor-pointer text-left"
-            >
-              <div>Khối nhỏ (Khai Tâm / Rước Lễ)</div>
-              <div className="text-[11px] p-muted font-normal mt-0.5">Kinh 40% · CC 30% · Thi 30%</div>
-            </button>
-            <button
-              type="button"
-              onClick={() => setColumns(buildPresetColumns('SENIOR'))}
-              className="btn-secondary py-2 px-3 text-xs font-semibold cursor-pointer text-left"
-            >
-              <div>Khối lớn (Thêm Sức → Vào Đời)</div>
-              <div className="text-[11px] p-muted font-normal mt-0.5">15p 20% · GK 30% · Thi 50%</div>
-            </button>
+          <div className="space-y-1.5">
+            {(
+              [
+                {
+                  key: 'JUNIOR' as const,
+                  title: 'Khối nhỏ',
+                  scope: 'Khai Tâm · Rước Lễ',
+                  formula: 'Đọc kinh 40% · Chuyên cần 30% · Thi 30%',
+                },
+                {
+                  key: 'SENIOR' as const,
+                  title: 'Khối lớn',
+                  scope: 'Thêm Sức → Vào Đời',
+                  formula: '15p 20% · Giữa kỳ 30% · Thi 50%',
+                },
+              ] as const
+            ).map((preset) => (
+              <button
+                key={preset.key}
+                type="button"
+                onClick={() => setColumns(buildPresetColumns(preset.key))}
+                className="w-full rounded-[14px] px-3 py-2.5 flex items-center justify-between gap-2 text-left transition active:scale-[0.99] cursor-pointer p-subtle"
+                style={{ border: '1px solid var(--p-border)' }}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 text-xs">
+                    <span className="font-bold shrink-0">{preset.title}</span>
+                    <span className="p-muted clamp-1">· {preset.scope}</span>
+                  </div>
+                  <div className="text-[11px] p-muted mt-0.5 tabular-nums clamp-1">
+                    {preset.formula}
+                  </div>
+                </div>
+                <span
+                  className="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 p-surface"
+                  style={{ border: '1px solid var(--p-border)', color: 'var(--p-brand-text)' }}
+                >
+                  Áp dụng
+                </span>
+              </button>
+            ))}
           </div>
         </div>
 
