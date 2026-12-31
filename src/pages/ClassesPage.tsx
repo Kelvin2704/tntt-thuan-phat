@@ -13,6 +13,7 @@ interface ClassesPageProps {
   classes: ParishClass[];
   people: Person[];
   currentUserStaffId?: string;
+  academicYear?: string;
   visibleDivisions?: DivisionCode[];
   canLoadDemo?: boolean;
   canBulkImport?: boolean;
@@ -29,6 +30,7 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
   classes,
   people,
   currentUserStaffId,
+  academicYear = '2025-2026',
   visibleDivisions,
   canLoadDemo = true,
   canBulkImport = true,
@@ -133,11 +135,13 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
           style={{ backgroundColor: 'var(--d-pri)', color: 'var(--d-on-pri)' }}
         >
           <span className="clamp-1">{activeDiv.desc}</span>
-          <span className="shrink-0 tabular-nums">{filteredClasses.length} lớp</span>
+          <span className="shrink-0 tabular-nums">
+            Niên khóa {academicYear.replace('-', '–')} · {filteredClasses.length} lớp
+          </span>
         </div>
 
         {/* Zero-Radius Edge-to-Edge Class List */}
-        <div className="flex-1 p-surface pb-28">
+        <div className="flex-1 p-surface pb-6">
           {filteredClasses.length === 0 ? (
             isEmpty ? (
               <div className="py-12 px-4 text-center space-y-3">

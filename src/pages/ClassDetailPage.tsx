@@ -302,10 +302,15 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
               {cls.short}
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-xs p-muted clamp-1">
-                {div.shortName} {grade ? `· Khối ${grade.name}` : ''}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-xs p-muted clamp-1">
+                  {div.shortName} {grade ? `· Khối ${grade.name}` : ''}
+                </span>
+                <span className="d-pill px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0">
+                  Niên khóa {(cls.academicYear || '2025-2026').replace('-', '–')}
+                </span>
               </div>
-              <h1 className="text-lg font-bold leading-snug clamp-1">{cls.name}</h1>
+              <h1 className="text-lg font-bold leading-snug clamp-1 mt-0.5">{cls.name}</h1>
               <div className="text-xs p-muted mt-0.5 clamp-1">
                 Phòng: <span className="font-medium" style={{ color: 'var(--p-fg)' }}>{cls.room || 'Chưa cập nhật'}</span>
               </div>

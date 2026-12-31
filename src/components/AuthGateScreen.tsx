@@ -212,6 +212,10 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
           </div>
         </div>
       </section>
+
+      <footer className="text-center text-[11.5px] p-muted pt-1 pb-2">
+        © 2026 Bản quyền thuộc về Ban Giáo lý Giáo xứ Thuận Phát
+      </footer>
     </div>
   );
 };

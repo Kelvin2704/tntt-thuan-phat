@@ -129,6 +129,30 @@ export function formatDateTimeVi(iso?: string): string {
   return `${dd}/${mm}/${yyyy} ${hh}:${mi}`;
 }
 
+export function resolveAcademicYear(
+  classes: Array<{ academicYear?: string }>,
+  people: Array<{ academicYear?: string }>,
+  fallback = '2025-2026',
+): string {
+  const counts = new Map<string, number>();
+  const tally = (yr?: string) => {
+    const clean = (yr || '').trim();
+    if (!clean) return;
+    counts.set(clean, (counts.get(clean) || 0) + 1);
+  };
+  classes.forEach((c) => tally(c.academicYear));
+  people.forEach((p) => tally(p.academicYear));
+  let best = fallback;
+  let max = 0;
+  counts.forEach((count, yr) => {
+    if (count > max) {
+      max = count;
+      best = yr;
+    }
+  });
+  return best;
+}
+
 export function generateNextUserId(
   personType: PersonType,
   existingList: Array<Pick<Person, 'userId' | 'id'>>,

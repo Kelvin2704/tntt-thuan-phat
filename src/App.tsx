@@ -55,6 +55,7 @@ import {
   toIsoDate,
 } from './data/scheduleDefaults';
 import { DEFAULT_SAINT_FEASTS } from './data/saintDefaults';
+import { useContentProtection } from './hooks/useContentProtection';
 import { useEdgeSwipeBack } from './hooks/useEdgeSwipeBack';
 import { useMainTabSwipe } from './hooks/useMainTabSwipe';
 import {
@@ -200,7 +201,7 @@ import type {
   YearEndOutcome,
 } from './types/parish';
 import { createDemoAttendanceRecords } from './utils/attendanceUtils';
-import { generateNextUserId, getFullName } from './utils/formatters';
+import { generateNextUserId, getFullName, resolveAcademicYear } from './utils/formatters';
 import {
   createDefaultParishTenant,
   DEFAULT_PARISH_ID,
@@ -1514,7 +1515,23 @@ export function App() {
     }
   }, [classesDiv, studentDiv, visibleDivisions]);
 
+  const isPrivilegedAdmin =
+    Boolean(userAccount) &&
+    !access.isPreviewing &&
+    (access.isSuperAdmin || access.role === 'ADMIN');
+
+  useContentProtection(!isPrivilegedAdmin);
+
+  const currentAcademicYear = useMemo(
+    () => resolveAcademicYear(scopedClasses, scopedPeople),
+    [scopedClasses, scopedPeople],
+  );
+
   const handleCopy = (text: string, msg: string) => {
+    if (!isPrivilegedAdmin) {
+      showToast('Tính năng sao chép chỉ dành cho Ban Quản trị.');
+      return;
+    }
     navigator.clipboard?.writeText(text).catch(() => {});
     showToast(msg);
   };
@@ -2115,8 +2132,23 @@ export function App() {
     window.setTimeout(() => setSuppressEnterAnim(false), 450);
   }, [popSubView]);
 
+  const isIosSafariBrowser = useMemo(() => {
+    if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+    const ua = navigator.userAgent;
+    const isIos =
+      /iPad|iPhone|iPod/.test(ua) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isStandalone =
+      Boolean(window.matchMedia?.('(display-mode: standalone)').matches) ||
+      Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+    return isIos && !isStandalone;
+  }, []);
+
   const swipe = useEdgeSwipeBack({
-    enabled: viewStack.length > 0 && !anySheetOpen,
+    enabled:
+      viewStack.length > 0 &&
+      !anySheetOpen &&
+      !(isIosSafariBrowser && navIdxRef.current > 0),
     onBack: popSubViewFromSwipe,
   });
 
@@ -3373,6 +3405,7 @@ export function App() {
           assignedClassCount={myAssignedClasses.length}
           parishName={activeParish.name}
           parishDiocese={activeParish.diocese}
+          academicYear={currentAcademicYear}
           access={access}
           onLoadDemo={handleLoadDemo}
           onOpenImport={() => setImportOpen(true)}
@@ -3408,6 +3441,7 @@ export function App() {
           classes={scopedClasses}
           people={scopedPeople}
           currentUserStaffId={currentUserStaffId}
+          academicYear={currentAcademicYear}
           visibleDivisions={visibleDivisions}
           canLoadDemo={access.can('manageSystemData')}
           canBulkImport={access.can('bulkImport')}
@@ -3916,7 +3950,12 @@ export function App() {
   // Strict authentication gate: require Google Sign-In before entering the app
   if (!userAccount) {
     return (
-      <div id="app-shell" className={`flex flex-col ${dark ? 'theme-dark' : ''}`}>
+      <div
+        id="app-shell"
+        className={`flex flex-col ${dark ? 'theme-dark' : ''} ${
+          !isPrivilegedAdmin ? 'content-protected' : ''
+        }`}
+      >
         <AuthGateScreen
           parish={activeParish}
           authLoading={authLoading}
@@ -3937,7 +3976,12 @@ export function App() {
   // Strict security gate: Pending or Suspended accounts cannot view any parish student PII or UI
   if (userAccount && (access.isPending || access.isSuspended)) {
     return (
-      <div id="app-shell" className={`flex flex-col ${dark ? 'theme-dark' : ''}`}>
+      <div
+        id="app-shell"
+        className={`flex flex-col ${dark ? 'theme-dark' : ''} ${
+          !isPrivilegedAdmin ? 'content-protected' : ''
+        }`}
+      >
         <PendingApprovalScreen
           member={ownMembership}
           parish={activeParish}
@@ -3965,7 +4009,7 @@ export function App() {
       id="app-shell"
       className={`flex flex-col ${dark ? 'theme-dark' : ''} ${
         suppressEnterAnim ? 'suppress-page-enter' : ''
-      }`}
+      } ${!isPrivilegedAdmin ? 'content-protected' : ''}`}
     >
       {/* SuperAdmin Role Preview Indicator Banner */}
       {access.isPreviewing && (
@@ -4120,6 +4164,14 @@ export function App() {
                 )}
               </Suspense>
             </main>
+
+            <footer
+              className={`px-4 pt-3 text-center text-[11.5px] p-muted ${
+                showMainNav ? 'pb-24' : 'pb-8'
+              }`}
+            >
+              <div>© 2026 Bản quyền thuộc về Ban Giáo lý Giáo xứ Thuận Phát</div>
+            </footer>
           </div>
         </div>
       </div>

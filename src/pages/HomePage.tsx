@@ -24,6 +24,7 @@ interface HomePageProps {
   assignedClassCount: number;
   parishName?: string;
   parishDiocese?: string;
+  academicYear?: string;
   access?: EffectiveAccess;
   onLoadDemo: () => void;
   onOpenImport: () => void;
@@ -47,6 +48,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   assignedClassCount,
   parishName = 'Đoàn TNTT Thuận Phát',
   parishDiocese = 'Liên Đoàn Anrê Phú Yên · TGP Sài Gòn',
+  academicYear = '2025-2026',
   access,
   onLoadDemo,
   onOpenImport,
@@ -189,12 +191,16 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   if (isEmpty) {
     return (
-      <div className="page-enter px-4 pt-4 pb-28 space-y-4">
+      <div className="page-enter px-4 pt-4 pb-6 space-y-4">
         <section className="p-surface rounded-[24px] p-5 p-shadow text-center space-y-4">
           <div className="flex justify-center">
             <BrandLogo size={76} className="shadow-md ring-2 ring-black/5 dark:ring-white/10" />
           </div>
           <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold tabular-nums" style={{ background: 'var(--p-brand-soft)', color: 'var(--p-brand-text)' }}>
+              <GraduationCap size={14} weight="bold" />
+              <span>Niên khóa {academicYear.replace('-', '–')}</span>
+            </div>
             <div className="text-xs font-bold uppercase tracking-wider p-muted clamp-1">
               {parishDiocese}
             </div>
@@ -296,34 +302,62 @@ export const HomePage: React.FC<HomePageProps> = ({
   }
 
   return (
-    <div className="page-enter px-4 pt-4 pb-28 space-y-4">
-      {/* KPI Summary Card */}
-      <section className="p-surface rounded-[22px] p-4 p-shadow grid grid-cols-3 text-center">
-        <button type="button" onClick={() => onGoClasses('ALL')} className="cursor-pointer py-1">
-          <div className="text-xl font-bold tabular-nums" style={{ color: 'var(--p-brand-text)' }}>
-            {classes.length}
-          </div>
-          <div className="text-xs p-muted mt-0.5 clamp-1">
-            {access && access.scopeType === 'CLASSES' ? 'Lớp của bạn' : 'Lớp học'}
-          </div>
-        </button>
-        <button
-          type="button"
-          onClick={onGoStudents}
-          className="cursor-pointer py-1"
-          style={{ borderLeft: '1px solid var(--p-divider)', borderRight: '1px solid var(--p-divider)' }}
+    <div className="page-enter px-4 pt-4 pb-6 space-y-4">
+      {/* KPI Summary Card with Academic Year (Niên khóa) Header */}
+      <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3">
+        <div
+          className="flex items-center justify-between gap-2 pb-2.5"
+          style={{ borderBottom: '1px solid var(--p-divider)' }}
         >
-          <div className="text-xl font-bold tabular-nums">{students.length}</div>
-          <div className="text-xs p-muted mt-0.5 clamp-1">Thiếu nhi</div>
-        </button>
-        <button
-          type="button"
-          onClick={can('viewStaff') ? onGoStaff : undefined}
-          className={can('viewStaff') ? 'cursor-pointer py-1' : 'py-1'}
-        >
-          <div className="text-xl font-bold tabular-nums">{staff.length}</div>
-          <div className="text-xs p-muted mt-0.5 clamp-1">Ban Giáo Lý</div>
-        </button>
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className="w-7 h-7 rounded-full flex items-center justify-center shrink-0"
+              style={{ background: 'var(--p-brand-soft)', color: 'var(--p-brand-text)' }}
+            >
+              <GraduationCap size={15} weight="bold" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-bold leading-tight clamp-1">
+                Niên khóa {academicYear.replace('-', '–')}
+              </div>
+              <div className="text-[11px] p-muted leading-tight clamp-1">{parishName}</div>
+            </div>
+          </div>
+          <span
+            className="px-2.5 py-1 rounded-full text-[11px] font-bold tabular-nums shrink-0"
+            style={{ background: 'var(--p-brand-soft)', color: 'var(--p-brand-text)' }}
+          >
+            Năm học hiện tại
+          </span>
+        </div>
+
+        <div className="grid grid-cols-3 text-center">
+          <button type="button" onClick={() => onGoClasses('ALL')} className="cursor-pointer py-1">
+            <div className="text-xl font-bold tabular-nums" style={{ color: 'var(--p-brand-text)' }}>
+              {classes.length}
+            </div>
+            <div className="text-xs p-muted mt-0.5 clamp-1">
+              {access && access.scopeType === 'CLASSES' ? 'Lớp của bạn' : 'Lớp học'}
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={onGoStudents}
+            className="cursor-pointer py-1"
+            style={{ borderLeft: '1px solid var(--p-divider)', borderRight: '1px solid var(--p-divider)' }}
+          >
+            <div className="text-xl font-bold tabular-nums">{students.length}</div>
+            <div className="text-xs p-muted mt-0.5 clamp-1">Thiếu nhi</div>
+          </button>
+          <button
+            type="button"
+            onClick={can('viewStaff') ? onGoStaff : undefined}
+            className={can('viewStaff') ? 'cursor-pointer py-1' : 'py-1'}
+          >
+            <div className="text-xl font-bold tabular-nums">{staff.length}</div>
+            <div className="text-xs p-muted mt-0.5 clamp-1">Ban Giáo Lý</div>
+          </button>
+        </div>
       </section>
 
       {/* Borderless Quick Access Icon Grid */}
