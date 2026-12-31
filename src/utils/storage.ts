@@ -11,6 +11,7 @@ import type {
   SaintFeastConfig,
   UserAccountProfile,
 } from '../types/parish';
+import { migrateLegacyClassNames } from '../data/constants';
 import { createDefaultParishTenant, DEFAULT_PARISH_ID } from './permissions';
 
 const STORAGE_PEOPLE_KEY = 'tntt_tp_people_v1';
@@ -49,7 +50,7 @@ function writeJson(key: string, value: unknown): void {
 }
 
 export function loadStoredClasses(): ParishClass[] {
-  return readJsonArray<ParishClass>(STORAGE_CLASSES_KEY);
+  return migrateLegacyClassNames(readJsonArray<ParishClass>(STORAGE_CLASSES_KEY));
 }
 export function saveStoredClasses(classes: ParishClass[]): void {
   writeJson(STORAGE_CLASSES_KEY, classes);

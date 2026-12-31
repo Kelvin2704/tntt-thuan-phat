@@ -31,7 +31,7 @@ const ROLE_PLACEHOLDER: Record<PersonType, string> = {
   RELIGIOUS_SISTER: 'VD: Sơ Đồng Hành Khối Ấu Nhi',
   SEMINARIAN: 'VD: Thầy Giúp Xứ / Phụ trách Khối Thêm Sức',
   EXECUTIVE_LEADER: 'VD: Xứ Đoàn Trưởng / Ban Điều Hành',
-  CATECHIST: 'VD: GLV Phụ trách Nghĩa Sĩ 2A',
+  CATECHIST: 'VD: GLV Phụ trách Bao Đồng 2A',
   STUDENT: '',
 };
 
@@ -687,7 +687,7 @@ export const PersonFormSheet: React.FC<PersonFormSheetProps> = ({
                   </div>
                   <div>
                     <label className="block p-muted mb-1.5">Lớp cũ (năm trước)</label>
-                    <input value={previousClass} onChange={(e) => setPreviousClass(e.target.value)} placeholder="Nghĩa Sĩ 1A" className="p-input" />
+                    <input value={previousClass} onChange={(e) => setPreviousClass(e.target.value)} placeholder="Bao Đồng 1A" className="p-input" />
                   </div>
                 </div>
               </div>

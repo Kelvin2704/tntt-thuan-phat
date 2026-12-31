@@ -102,6 +102,33 @@ export const DEFAULT_CLASSES: ParishClass[] = [
   { id: 'hs-2b', gradeId: 'g-hs2', division: 'HIEP_SI',   name: 'Vào Đời 2B',        short: '2B', room: 'Hội Trường · P.404', targetCount: 28 },
 ];
 
+const LEGACY_CLASS_NAME_MAP: Record<string, string> = {
+  'Chiên Con 1A': 'Khai Tâm 1A',
+  'Chiên Con 1B': 'Khai Tâm 1B',
+  'Chiên Con 2A': 'Khai Tâm 2A',
+  'Chiên Con 2B': 'Khai Tâm 2B',
+  'Ấu 1A': 'Rước Lễ 1A',
+  'Ấu 1B': 'Rước Lễ 1B',
+  'Ấu 2A': 'Rước Lễ 2A',
+  'Ấu 2B': 'Rước Lễ 2B',
+  'Nghĩa Sĩ 1A': 'Bao Đồng 1A',
+  'Nghĩa Sĩ 1B': 'Bao Đồng 1B',
+  'Nghĩa Sĩ 2A': 'Bao Đồng 2A',
+  'Nghĩa Sĩ 2B': 'Bao Đồng 2B',
+  'Nghĩa Sĩ 3': 'Bao Đồng 3',
+  'Hiệp Sĩ 1A': 'Vào Đời 1A',
+  'Hiệp Sĩ 1B': 'Vào Đời 1B',
+  'Hiệp Sĩ 2A': 'Vào Đời 2A',
+  'Hiệp Sĩ 2B': 'Vào Đời 2B',
+};
+
+export function migrateLegacyClassNames(classes: ParishClass[]): ParishClass[] {
+  return classes.map((c) => {
+    const renamed = LEGACY_CLASS_NAME_MAP[c.name];
+    return renamed ? { ...c, name: renamed } : c;
+  });
+}
+
 export const PERSON_TYPES: Record<PersonType, { label: string; isStaff: boolean }> = {
   PRIEST:           { label: 'Cha Xứ / Tuyên Úy',  isStaff: true },
   RELIGIOUS_SISTER: { label: 'Quý Sơ',             isStaff: true },

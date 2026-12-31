@@ -48,7 +48,7 @@ export function createDemoPeople(classesList: ParishClass[]): Person[] {
       phone: '0908000102',
       email: 'sr.thanhmai@demo.gxthuanphat.org',
       address: 'Cộng đoàn Nữ tu, Quận 7, TP.HCM',
-      roleTitle: 'GLV Phụ trách lớp Nghĩa Sĩ 2A & 2B',
+      roleTitle: 'GLV Phụ trách lớp Bao Đồng 2A & 2B',
       assignedClasses: ['bd-2a', 'ns-2b'],
       activeFrom: '08/2024',
       activeTo: '',
@@ -152,7 +152,7 @@ export function createDemoPeople(classesList: ParishClass[]): Person[] {
       phone: '0909000202',
       email: 'minhkhang@demo.gxthuanphat.org',
       address: 'Phường Tân Kiểng, Quận 7, TP.HCM',
-      roleTitle: 'Huynh Trưởng · GLV Phụ trách Nghĩa Sĩ 2A',
+      roleTitle: 'Huynh Trưởng · GLV Phụ trách Bao Đồng 2A',
       assignedClasses: ['bd-2a'],
       activeFrom: '09/2022',
       activeTo: '',
@@ -163,7 +163,7 @@ export function createDemoPeople(classesList: ParishClass[]): Person[] {
         firstCommunion: { date: '2010', parish: 'GX Thuận Phát' },
         confirmation: { date: '2014', parish: 'GX Thuận Phát' },
       },
-      notes: 'Phụ trách lớp Nghĩa Sĩ 2A.',
+      notes: 'Phụ trách lớp Bao Đồng 2A.',
     },
     {
       personType: 'CATECHIST',
@@ -466,7 +466,7 @@ export function createDemoPeople(classesList: ParishClass[]): Person[] {
       },
       address: '54 Đường số 15, P. Tân Phong, Q7',
       status: 'Đang sinh hoạt',
-      notes: 'Em gái của Hoài An (Nghĩa Sĩ 2A).',
+      notes: 'Em gái của Hoài An (Bao Đồng 2A).',
     },
   ];
 

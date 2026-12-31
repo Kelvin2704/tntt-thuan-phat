@@ -32,6 +32,7 @@ import type {
   StudentDivisionCode,
   UserAccountProfile,
 } from '../types/parish';
+import { migrateLegacyClassNames } from '../data/constants';
 import {
   cloneRoleMatrix,
   createDefaultParishTenant,
@@ -633,17 +634,19 @@ async function fetchSnapshotByField(
     getDocs(query(collection(db, 'parish_attendance'), where(fieldName, '==', fieldValue))),
   ]);
 
-  const classes: ParishClass[] = clsSnap.docs.map((d) => {
-    const x = d.data();
-    return {
-      id: String(x.classId),
-      gradeId: String(x.gradeId),
-      division: x.division as ParishClass['division'],
-      name: String(x.name),
-      short: String(x.short),
-      room: String(x.room || ''),
-    };
-  });
+  const classes: ParishClass[] = migrateLegacyClassNames(
+    clsSnap.docs.map((d) => {
+      const x = d.data();
+      return {
+        id: String(x.classId),
+        gradeId: String(x.gradeId),
+        division: x.division as ParishClass['division'],
+        name: String(x.name),
+        short: String(x.short),
+        room: String(x.room || ''),
+      };
+    }),
+  );
 
   const people: Person[] = [];
   rosterSnap.docs.forEach((d) => {
@@ -793,17 +796,19 @@ export function subscribeParishWorkspace(
   const unsubClasses = onSnapshot(
     query(collection(db, 'parish_classes'), where('parishId', '==', parishId)),
     (snap) => {
-      const classes: ParishClass[] = snap.docs.map((d) => {
-        const x = d.data();
-        return {
-          id: String(x.classId),
-          gradeId: String(x.gradeId),
-          division: x.division as ParishClass['division'],
-          name: String(x.name),
-          short: String(x.short),
-          room: String(x.room || ''),
-        };
-      });
+      const classes: ParishClass[] = migrateLegacyClassNames(
+        snap.docs.map((d) => {
+          const x = d.data();
+          return {
+            id: String(x.classId),
+            gradeId: String(x.gradeId),
+            division: x.division as ParishClass['division'],
+            name: String(x.name),
+            short: String(x.short),
+            room: String(x.room || ''),
+          };
+        }),
+      );
       onPatch({ classes });
     },
     () => {},
