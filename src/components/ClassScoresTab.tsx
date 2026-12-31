@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  CaretDown,
   Check,
   DownloadSimple,
-  MagnifyingGlass,
   PencilSimple,
   SlidersHorizontal,
 } from '@phosphor-icons/react';
+import { BottomSheet } from './BottomSheet';
 import { ScoreConfigSheet } from './sheets/ScoreConfigSheet';
 import type {
   ClassScoreSheet,
@@ -27,6 +28,7 @@ interface ClassScoresTabProps {
   cls: ParishClass;
   students: Person[];
   sheet: ClassScoreSheet;
+  search?: string;
   canManageScores: boolean;
   canExport: boolean;
   onSaveSheet: (updated: ClassScoreSheet) => void;
@@ -40,6 +42,7 @@ export const ClassScoresTab: React.FC<ClassScoresTabProps> = ({
   cls,
   students,
   sheet,
+  search = '',
   canManageScores,
   canExport,
   onSaveSheet,
@@ -49,8 +52,8 @@ export const ClassScoresTab: React.FC<ClassScoresTabProps> = ({
   const [termView, setTermView] = useState<TermView>('HK1');
   const [entryMode, setEntryMode] = useState<'SUMMARY' | 'ENTRY'>('SUMMARY');
   const [activeColId, setActiveColId] = useState<string>('');
-  const [search, setSearch] = useState('');
   const [configOpen, setConfigOpen] = useState(false);
+  const [colPickerOpen, setColPickerOpen] = useState(false);
 
   // Draft input strings while in ENTRY mode so typing "7." or "8,5" feels natural
   const [draftInputs, setDraftInputs] = useState<Record<string, string>>({});
@@ -127,50 +130,52 @@ export const ClassScoresTab: React.FC<ClassScoresTabProps> = ({
 
   return (
     <div className="flex-1 flex flex-col pb-12">
-      {/* Controls & Term Picker */}
-      <div className="px-4 pb-3 space-y-2.5">
-        <div className="grid grid-cols-3 p-1 rounded-full p-subtle">
-          {(
-            [
-              { id: 'HK1', label: 'Học kỳ 1' },
-              { id: 'HK2', label: 'Học kỳ 2' },
-              { id: 'YEAR', label: 'Cả năm' },
-            ] as const
-          ).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTermView(t.id)}
-              className={`py-2 rounded-full text-xs font-semibold transition cursor-pointer ${
-                termView === t.id ? 'p-surface p-shadow' : 'p-muted'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+      {/* Compact 1-Line Controls Bar */}
+      <div className="px-4 pt-3 pb-2.5 space-y-2">
+        <div className="flex items-center gap-1.5">
+          <div className="flex-1 min-w-0 grid grid-cols-3 p-1 rounded-full p-subtle">
+            {(
+              [
+                { id: 'HK1', label: 'HK1' },
+                { id: 'HK2', label: 'HK2' },
+                { id: 'YEAR', label: 'Năm' },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTermView(t.id)}
+                className={`py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                  termView === t.id ? 'p-surface p-shadow' : 'p-muted'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
 
-        <div className="flex items-center gap-2">
           {canManageScores && termView !== 'YEAR' && (
             <button
               type="button"
               onClick={() => setEntryMode((m) => (m === 'ENTRY' ? 'SUMMARY' : 'ENTRY'))}
               className={`${
                 entryMode === 'ENTRY' ? 'btn-primary' : 'btn-secondary'
-              } flex-1 py-2 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer`}
+              } h-9 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1 shrink-0 cursor-pointer`}
+              title={entryMode === 'ENTRY' ? 'Xem bảng tổng hợp' : 'Nhập điểm nhanh theo cột'}
             >
               <PencilSimple size={14} weight="bold" />
-              <span>{entryMode === 'ENTRY' ? 'Đang nhập theo cột' : 'Nhập điểm nhanh'}</span>
+              <span>{entryMode === 'ENTRY' ? 'Xong' : 'Nhập'}</span>
             </button>
           )}
           {canManageScores && (
             <button
               type="button"
               onClick={() => setConfigOpen(true)}
-              className="btn-secondary py-2 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              className="btn-secondary w-9 h-9 flex items-center justify-center shrink-0 cursor-pointer"
+              title="Cấu hình cột điểm & xếp loại"
+              aria-label="Cấu hình cột điểm"
             >
-              <SlidersHorizontal size={14} weight="bold" />
-              <span>Cấu hình</span>
+              <SlidersHorizontal size={16} weight="bold" />
             </button>
           )}
           {canExport && (
@@ -180,49 +185,34 @@ export const ClassScoresTab: React.FC<ClassScoresTabProps> = ({
                 exportClassScoresCsv(cls, students, sheet);
                 onToast(`Đã xuất bảng điểm lớp ${cls.name} (.csv)!`);
               }}
-              className="btn-secondary py-2 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              className="btn-secondary w-9 h-9 flex items-center justify-center shrink-0 cursor-pointer"
               title="Xuất bảng điểm .csv"
+              aria-label="Xuất bảng điểm .csv"
             >
-              <DownloadSimple size={14} weight="bold" />
-              <span>.csv</span>
+              <DownloadSimple size={16} weight="bold" />
             </button>
           )}
         </div>
 
-        {/* Column Picker when in ENTRY mode */}
+        {/* Column Dropdown Picker when in ENTRY mode */}
         {entryMode === 'ENTRY' && termView !== 'YEAR' && termColumns.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
-            {termColumns.map((col) => {
-              const active = col.id === activeColId;
-              return (
-                <button
-                  key={col.id}
-                  type="button"
-                  onClick={() => setActiveColId(col.id)}
-                  className={`drill-chip shrink-0 ${active ? 'is-active' : ''}`}
-                >
-                  <span>{col.name}</span>
-                  <span className="opacity-75 tabular-nums">({col.weight}%)</span>
-                </button>
-              );
-            })}
-          </div>
+          <button
+            type="button"
+            onClick={() => setColPickerOpen(true)}
+            className="w-full px-3.5 py-2 rounded-full p-surface p-shadow flex items-center justify-between gap-2 text-xs cursor-pointer"
+          >
+            <span className="clamp-1">
+              <span className="p-muted">Cột đang nhập: </span>
+              <span className="font-bold">
+                {termColumns.find((c) => c.id === activeColId)?.name || 'Chọn cột'}
+              </span>{' '}
+              <span className="p-muted tabular-nums">
+                ({termColumns.find((c) => c.id === activeColId)?.weight ?? 0}%)
+              </span>
+            </span>
+            <CaretDown size={14} weight="bold" className="p-muted shrink-0" />
+          </button>
         )}
-
-        <div className="relative">
-          <MagnifyingGlass
-            size={17}
-            className="p-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-          />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={`Tìm trong ${students.length} em...`}
-            className="w-full pl-10 pr-4 py-2.5 rounded-full p-surface p-shadow text-base outline-none"
-            style={{ color: 'var(--p-fg)' }}
-          />
-        </div>
       </div>
 
       {/* Edge-to-Edge Score List */}
@@ -375,6 +365,38 @@ export const ClassScoresTab: React.FC<ClassScoresTabProps> = ({
           onToast(`Đã lưu cấu hình bảng điểm lớp ${cls.name}!`);
         }}
       />
+
+      <BottomSheet
+        open={colPickerOpen}
+        onClose={() => setColPickerOpen(false)}
+        title="Chọn cột điểm nhập nhanh"
+        subtitle={`${cls.name} · ${termView}`}
+      >
+        <div className="p-surface rounded-2xl p-divider overflow-hidden">
+          {termColumns.map((col) => {
+            const active = col.id === activeColId;
+            return (
+              <button
+                key={col.id}
+                type="button"
+                onClick={() => {
+                  setActiveColId(col.id);
+                  setColPickerOpen(false);
+                }}
+                className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left list-row cursor-pointer"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold clamp-1">{col.name}</div>
+                  <div className="text-xs p-muted tabular-nums">Trọng số: {col.weight}%</div>
+                </div>
+                {active && (
+                  <Check size={18} weight="bold" style={{ color: 'var(--p-brand-text)' }} />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </BottomSheet>
     </div>
   );
 };

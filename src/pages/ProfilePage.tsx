@@ -385,7 +385,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           <div className="relative h-9 flex-1 min-w-0 overflow-hidden">
             <div
               className={`absolute inset-0 flex items-center transition-all duration-300 ${
-                scrolled ? '-translate-y-2 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
+                scrolled || resolvedTab !== 'overview'
+                  ? '-translate-y-2 opacity-0 pointer-events-none'
+                  : 'translate-y-0 opacity-100'
               }`}
             >
               <span className="text-lg font-bold tracking-tight clamp-1">Chi tiết hồ sơ</span>
@@ -393,7 +395,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
             <div
               className={`absolute inset-0 flex items-center gap-2 transition-all duration-300 ${
-                scrolled ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0 pointer-events-none'
+                scrolled || resolvedTab !== 'overview'
+                  ? 'translate-y-0 opacity-100'
+                  : 'translate-y-2 opacity-0 pointer-events-none'
               }`}
             >
               <div className="w-8 h-8 rounded-full d-avatar flex items-center justify-center font-bold text-[11px] shrink-0">
@@ -447,216 +451,220 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         </div>
       </header>
 
-      {/* Sticky White/Surface Swipeable Student Switcher Bar */}
-      {peerList.length > 1 && (
-        <div
-          className="sticky top-[57px] z-10 p-surface px-4 py-2 grid grid-cols-[34px_1fr_34px] items-center gap-2 select-none transition-shadow duration-200"
-          style={{
-            borderBottom: '1px solid var(--p-divider)',
-            boxShadow: scrolled ? '0 4px 14px -6px rgba(0, 0, 0, 0.10)' : 'none',
-          }}
-          onTouchStart={(e) => {
-            const t = e.touches[0];
-            if (!t || t.clientX <= 28) {
-              barTouchRef.current.active = false;
-              return;
-            }
-            barTouchRef.current = { x: t.clientX, y: t.clientY, active: true, lockedHorizontal: false };
-            setBarDragging(false);
-          }}
-          onTouchMove={(e) => {
-            if (!barTouchRef.current.active) return;
-            const t = e.touches[0];
-            if (!t) return;
-            const dx = t.clientX - barTouchRef.current.x;
-            const dy = t.clientY - barTouchRef.current.y;
-            if (!barTouchRef.current.lockedHorizontal) {
-              if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) {
+      {/* Sticky Student Switcher + Segmented Tabs directly below Header */}
+      <div
+        className="sticky top-[57px] z-10 p-surface transition-shadow duration-200"
+        style={{
+          borderBottom: '1px solid var(--p-divider)',
+          boxShadow: scrolled ? '0 4px 14px -6px rgba(0, 0, 0, 0.10)' : 'none',
+        }}
+      >
+        {peerList.length > 1 && (
+          <div
+            className="px-4 py-2 grid grid-cols-[34px_1fr_34px] items-center gap-2 select-none"
+            style={{ borderBottom: '1px solid var(--p-divider)' }}
+            onTouchStart={(e) => {
+              const t = e.touches[0];
+              if (!t || t.clientX <= 28) {
                 barTouchRef.current.active = false;
-                setBarDragX(0);
-                setBarDragging(false);
                 return;
               }
-              if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.1) {
-                barTouchRef.current.lockedHorizontal = true;
-                setBarDragging(true);
+              barTouchRef.current = { x: t.clientX, y: t.clientY, active: true, lockedHorizontal: false };
+              setBarDragging(false);
+            }}
+            onTouchMove={(e) => {
+              if (!barTouchRef.current.active) return;
+              const t = e.touches[0];
+              if (!t) return;
+              const dx = t.clientX - barTouchRef.current.x;
+              const dy = t.clientY - barTouchRef.current.y;
+              if (!barTouchRef.current.lockedHorizontal) {
+                if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) {
+                  barTouchRef.current.active = false;
+                  setBarDragX(0);
+                  setBarDragging(false);
+                  return;
+                }
+                if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.1) {
+                  barTouchRef.current.lockedHorizontal = true;
+                  setBarDragging(true);
+                }
               }
-            }
-            if (barTouchRef.current.lockedHorizontal) {
-              const atEdge = (dx > 0 && !prevPeer) || (dx < 0 && !nextPeer);
-              const factor = atEdge ? 0.16 : 0.42;
-              setBarDragX(Math.max(-36, Math.min(36, dx * factor)));
-            }
-          }}
-          onTouchEnd={(e) => {
-            if (!barTouchRef.current.active) return;
-            const wasHorizontal = barTouchRef.current.lockedHorizontal;
-            barTouchRef.current.active = false;
-            barTouchRef.current.lockedHorizontal = false;
-            setBarDragging(false);
-            setBarDragX(0);
-            const t = e.changedTouches[0];
-            if (!t) return;
-            const dx = t.clientX - barTouchRef.current.x;
-            const dy = t.clientY - barTouchRef.current.y;
-            if ((wasHorizontal || Math.abs(dx) > Math.abs(dy) * 1.2) && Math.abs(dx) > 38) {
-              if (dx < 0 && nextPeer) triggerSwitch(nextPeer.id, 'next');
-              else if (dx > 0 && prevPeer) triggerSwitch(prevPeer.id, 'prev');
-            }
-          }}
-          onTouchCancel={() => {
-            barTouchRef.current.active = false;
-            barTouchRef.current.lockedHorizontal = false;
-            setBarDragging(false);
-            setBarDragX(0);
-          }}
-        >
-          <button
-            type="button"
-            disabled={!prevPeer}
-            onClick={() => prevPeer && triggerSwitch(prevPeer.id, 'prev')}
-            className={`btn-secondary w-[34px] h-[34px] flex items-center justify-center cursor-pointer ${
-              !prevPeer ? 'opacity-30 pointer-events-none' : ''
-            }`}
-            title={prevPeer ? `Trước: ${getFullName(prevPeer)}` : 'Đầu danh sách'}
-            aria-label="Thiếu nhi trước"
+              if (barTouchRef.current.lockedHorizontal) {
+                const atEdge = (dx > 0 && !prevPeer) || (dx < 0 && !nextPeer);
+                const factor = atEdge ? 0.16 : 0.42;
+                setBarDragX(Math.max(-36, Math.min(36, dx * factor)));
+              }
+            }}
+            onTouchEnd={(e) => {
+              if (!barTouchRef.current.active) return;
+              const wasHorizontal = barTouchRef.current.lockedHorizontal;
+              barTouchRef.current.active = false;
+              barTouchRef.current.lockedHorizontal = false;
+              setBarDragging(false);
+              setBarDragX(0);
+              const t = e.changedTouches[0];
+              if (!t) return;
+              const dx = t.clientX - barTouchRef.current.x;
+              const dy = t.clientY - barTouchRef.current.y;
+              if ((wasHorizontal || Math.abs(dx) > Math.abs(dy) * 1.2) && Math.abs(dx) > 38) {
+                if (dx < 0 && nextPeer) triggerSwitch(nextPeer.id, 'next');
+                else if (dx > 0 && prevPeer) triggerSwitch(prevPeer.id, 'prev');
+              }
+            }}
+            onTouchCancel={() => {
+              barTouchRef.current.active = false;
+              barTouchRef.current.lockedHorizontal = false;
+              setBarDragging(false);
+              setBarDragX(0);
+            }}
           >
-            <CaretLeft size={16} weight="bold" />
-          </button>
+            <button
+              type="button"
+              disabled={!prevPeer}
+              onClick={() => prevPeer && triggerSwitch(prevPeer.id, 'prev')}
+              className={`btn-secondary w-[34px] h-[34px] flex items-center justify-center cursor-pointer ${
+                !prevPeer ? 'opacity-30 pointer-events-none' : ''
+              }`}
+              title={prevPeer ? `Trước: ${getFullName(prevPeer)}` : 'Đầu danh sách'}
+              aria-label="Thiếu nhi trước"
+            >
+              <CaretLeft size={16} weight="bold" />
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setPickerOpen(true)}
-            className="btn-ghost h-[34px] px-2.5 flex items-center justify-center min-w-0 mx-auto max-w-full overflow-hidden cursor-pointer"
-            title="Vuốt trái/phải hoặc chạm để đổi nhanh thiếu nhi"
-          >
-            <span
-              style={{
-                transform: `translate3d(${barDragX}px, 0, 0)`,
-                opacity: barDragX ? Math.max(0.65, 1 - Math.abs(barDragX) / 110) : 1,
-                transition: barDragging
-                  ? 'none'
-                  : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
-              }}
-              className="inline-flex items-center justify-center min-w-0 max-w-full"
+            <button
+              type="button"
+              onClick={() => setPickerOpen(true)}
+              className="btn-ghost h-[34px] px-2.5 flex items-center justify-center min-w-0 mx-auto max-w-full overflow-hidden cursor-pointer"
+              title="Vuốt trái/phải hoặc chạm để đổi nhanh thiếu nhi"
             >
               <span
-                key={`sw-name-${switchAnim.key}-${p.id}`}
-                className={`inline-flex items-center justify-center gap-2 min-w-0 max-w-full ${switchAnimClass}`}
+                style={{
+                  transform: `translate3d(${barDragX}px, 0, 0)`,
+                  opacity: barDragX ? Math.max(0.65, 1 - Math.abs(barDragX) / 110) : 1,
+                  transition: barDragging
+                    ? 'none'
+                    : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
+                }}
+                className="inline-flex items-center justify-center min-w-0 max-w-full"
               >
-                <span className="px-2 py-0.5 rounded-full p-subtle text-[11px] font-bold tabular-nums shrink-0">
-                  {currentIdx + 1}/{peerList.length}
+                <span
+                  key={`sw-name-${switchAnim.key}-${p.id}`}
+                  className={`inline-flex items-center justify-center gap-2 min-w-0 max-w-full ${switchAnimClass}`}
+                >
+                  <span className="px-2 py-0.5 rounded-full p-subtle text-[11px] font-bold tabular-nums shrink-0">
+                    {currentIdx + 1}/{peerList.length}
+                  </span>
+                  <span className="text-sm font-semibold clamp-1">{getFullName(p)}</span>
+                  <CaretDown size={13} weight="bold" className="p-muted shrink-0" />
                 </span>
-                <span className="text-sm font-semibold clamp-1">{getFullName(p)}</span>
-                <CaretDown size={13} weight="bold" className="p-muted shrink-0" />
               </span>
-            </span>
-          </button>
+            </button>
 
-          <button
-            type="button"
-            disabled={!nextPeer}
-            onClick={() => nextPeer && triggerSwitch(nextPeer.id, 'next')}
-            className={`btn-secondary w-[34px] h-[34px] flex items-center justify-center cursor-pointer ${
-              !nextPeer ? 'opacity-30 pointer-events-none' : ''
-            }`}
-            title={nextPeer ? `Tiếp: ${getFullName(nextPeer)}` : 'Cuối danh sách'}
-            aria-label="Thiếu nhi tiếp theo"
-          >
-            <CaretRight size={16} weight="bold" />
-          </button>
+            <button
+              type="button"
+              disabled={!nextPeer}
+              onClick={() => nextPeer && triggerSwitch(nextPeer.id, 'next')}
+              className={`btn-secondary w-[34px] h-[34px] flex items-center justify-center cursor-pointer ${
+                !nextPeer ? 'opacity-30 pointer-events-none' : ''
+              }`}
+              title={nextPeer ? `Tiếp: ${getFullName(nextPeer)}` : 'Cuối danh sách'}
+              aria-label="Thiếu nhi tiếp theo"
+            >
+              <CaretRight size={16} weight="bold" />
+            </button>
+          </div>
+        )}
+
+        <div className="px-4 py-2">
+          <div className={`grid ${tabs.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} p-1 rounded-full p-subtle`}>
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => onTabChange(t.id)}
+                className={`py-1.5 px-2 rounded-full text-xs font-semibold transition cursor-pointer clamp-1 ${
+                  resolvedTab === t.id ? 'p-surface p-shadow' : 'p-muted'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
         </div>
-      )}
+      </div>
 
       <div
         key={`profile-body-${p.id}`}
-        className={`px-4 pt-4 space-y-3.5 overflow-x-hidden ${switchAnimClass}`}
+        className={`px-4 pt-3.5 space-y-3.5 overflow-x-hidden ${switchAnimClass}`}
       >
-
-        {/* Compact Hero Profile Card */}
-        <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3.5">
-          <div className="flex items-center gap-3.5">
-            <div
-              className="rounded-full d-avatar flex items-center justify-center font-bold text-lg shrink-0"
-              style={{ width: 58, height: 58 }}
-            >
-              {getInitials(p)}
-            </div>
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="text-xs p-muted clamp-1">{getSaintWithHonorific(p) || 'Chưa có Tên Thánh'}</div>
-              <h1 className="text-lg font-bold tracking-tight leading-snug clamp-2">{getFullName(p)}</h1>
-              <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                <span className="d-pill px-2.5 py-0.5 rounded-full text-xs font-semibold clamp-1">
-                  {isStaff ? PERSON_TYPES[p.personType].label : `${div.shortName}${cls ? ` · ${cls.name}` : ''}`}
-                </span>
-                <span className="st-pill st-success">{p.status || 'Đang sinh hoạt'}</span>
-              </div>
-            </div>
-          </div>
-
-          {primaryPhone && isValidPhone(primaryPhone) && (
-            <div className="grid grid-cols-2 gap-2 pt-2" style={{ borderTop: '1px solid var(--p-divider)' }}>
-              <a
-                href={`tel:${primaryPhone.replace(/\D/g, '')}`}
-                className="btn-secondary py-2 px-3 text-sm font-semibold inline-flex items-center justify-center gap-1.5"
-              >
-                <Phone size={16} /> Gọi điện
-              </a>
-              <a
-                href={`sms:${primaryPhone.replace(/\D/g, '')}`}
-                className="btn-ghost py-2 px-3 text-sm font-semibold inline-flex items-center justify-center gap-1.5"
-                style={{ border: '1px solid var(--p-border)' }}
-              >
-                <ChatCircle size={16} /> Nhắn tin
-              </a>
-            </div>
-          )}
-
-          <div className="space-y-1.5 pt-2" style={{ borderTop: '1px solid var(--p-divider)' }}>
-            <div className="flex items-center justify-between text-xs">
-              <span className="p-muted inline-flex items-center gap-1 font-medium">
-                Độ hoàn thiện hồ sơ
-                <button
-                  type="button"
-                  onClick={() => onOpenInfo('completeness')}
-                  className="btn-ghost w-5 h-5 inline-flex items-center justify-center cursor-pointer"
-                >
-                  <Info size={14} />
-                </button>
-              </span>
-              <span className={`st-pill ${pctBadgeClass}`}>{a.pct}%</span>
-            </div>
-            <div className="h-1.5 rounded-full p-subtle overflow-hidden">
-              <div
-                className="h-full rounded-full"
-                style={{
-                  width: `${a.pct}%`,
-                  background: a.pct === 100 ? '#16A34A' : a.hasMissingPhone || a.invalidPhone ? '#EA580C' : '#2563EB',
-                }}
-              />
-            </div>
-          </div>
-        </section>
-
-        {/* Clean Section Tabs (State preserved in viewStack on Back!) */}
-        <div className={`grid ${tabs.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} p-1 rounded-full p-subtle`}>
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => onTabChange(t.id)}
-              className={`py-2 px-2 rounded-full text-xs font-semibold transition cursor-pointer clamp-1 ${
-                resolvedTab === t.id ? 'p-surface p-shadow' : 'p-muted'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        {/* TAB 1: OVERVIEW (Inline QR ready to scan + Personal Info + Family + Notes) */}
+        {/* TAB 1: OVERVIEW (Hero Card + Inline QR + Personal Info + Family + Scores + Notes) */}
         {resolvedTab === 'overview' && (
           <div className="space-y-4">
+            {/* Compact Hero Profile Card */}
+            <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3.5">
+              <div className="flex items-center gap-3.5">
+                <div
+                  className="rounded-full d-avatar flex items-center justify-center font-bold text-lg shrink-0"
+                  style={{ width: 58, height: 58 }}
+                >
+                  {getInitials(p)}
+                </div>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="text-xs p-muted clamp-1">{getSaintWithHonorific(p) || 'Chưa có Tên Thánh'}</div>
+                  <h1 className="text-lg font-bold tracking-tight leading-snug clamp-2">{getFullName(p)}</h1>
+                  <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                    <span className="d-pill px-2.5 py-0.5 rounded-full text-xs font-semibold clamp-1">
+                      {isStaff ? PERSON_TYPES[p.personType].label : `${div.shortName}${cls ? ` · ${cls.name}` : ''}`}
+                    </span>
+                    <span className="st-pill st-success">{p.status || 'Đang sinh hoạt'}</span>
+                  </div>
+                </div>
+              </div>
+
+              {primaryPhone && isValidPhone(primaryPhone) && (
+                <div className="grid grid-cols-2 gap-2 pt-2" style={{ borderTop: '1px solid var(--p-divider)' }}>
+                  <a
+                    href={`tel:${primaryPhone.replace(/\D/g, '')}`}
+                    className="btn-secondary py-2 px-3 text-sm font-semibold inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Phone size={16} /> Gọi điện
+                  </a>
+                  <a
+                    href={`sms:${primaryPhone.replace(/\D/g, '')}`}
+                    className="btn-ghost py-2 px-3 text-sm font-semibold inline-flex items-center justify-center gap-1.5"
+                    style={{ border: '1px solid var(--p-border)' }}
+                  >
+                    <ChatCircle size={16} /> Nhắn tin
+                  </a>
+                </div>
+              )}
+
+              <div className="space-y-1.5 pt-2" style={{ borderTop: '1px solid var(--p-divider)' }}>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="p-muted inline-flex items-center gap-1 font-medium">
+                    Độ hoàn thiện hồ sơ
+                    <button
+                      type="button"
+                      onClick={() => onOpenInfo('completeness')}
+                      className="btn-ghost w-5 h-5 inline-flex items-center justify-center cursor-pointer"
+                    >
+                      <Info size={14} />
+                    </button>
+                  </span>
+                  <span className={`st-pill ${pctBadgeClass}`}>{a.pct}%</span>
+                </div>
+                <div className="h-1.5 rounded-full p-subtle overflow-hidden">
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${a.pct}%`,
+                      background: a.pct === 100 ? '#16A34A' : a.hasMissingPhone || a.invalidPhone ? '#EA580C' : '#2563EB',
+                    }}
+                  />
+                </div>
+              </div>
+            </section>
             {/* Inline Ready-to-Scan QR Card right on Overview */}
             <section className="p-surface rounded-[22px] p-4 p-shadow flex items-center gap-4">
               <InlineQrSvg value={p.userId} size={108} />

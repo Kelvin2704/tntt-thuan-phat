@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   CalendarCheck,
   CalendarSlash,
   CaretRight,
@@ -11,6 +12,7 @@ import {
   Plus,
   QrCode,
   WarningCircle,
+  X,
 } from '@phosphor-icons/react';
 import { AssignedStaffSection } from '../components/AssignedStaffSection';
 import { BackButton } from '../components/BackButton';
@@ -125,6 +127,14 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
   const [weekAnchor, setWeekAnchor] = useState<string>(selectedDate || todayIso);
   const [scrolled, setScrolled] = useState(false);
   const [alertsSheetOpen, setAlertsSheetOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (activeTab !== 'students' && activeTab !== 'scores') {
+      setSearchOpen(false);
+    }
+  }, [activeTab]);
 
   useEffect(() => {
     if (selectedDate) setWeekAnchor(selectedDate);
@@ -228,9 +238,12 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
 
   const classQrCode = `CLS:${cls.id}`;
 
+  const showHeaderClassInfo = scrolled || activeTab !== 'students';
+  const canSearchTab = activeTab === 'students' || activeTab === 'scores';
+
   return (
     <div className={`div-${cls.division} page-enter flex-1 flex flex-col`}>
-      {/* Scroll-Morphing Subpage Header */}
+      {/* Scroll-Morphing Subpage Header with Inline Search */}
       <header
         className="sticky top-0 z-20 px-4 py-2.5 flex items-center justify-between gap-2 backdrop-blur-md"
         style={{
@@ -238,224 +251,159 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
           borderBottom: '1px solid var(--p-divider)',
         }}
       >
-        <div className="flex items-center gap-1 min-w-0 flex-1">
-          <BackButton onBack={onBack} onLongPress={onLongPressBack} />
-
-          <div className="relative h-9 flex-1 min-w-0 overflow-hidden">
-            <div
-              className={`absolute inset-0 flex items-center transition-all duration-300 ${
-                scrolled ? '-translate-y-2 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
-              }`}
+        {searchOpen && canSearchTab ? (
+          <div className="flex items-center gap-2 w-full h-9">
+            <button
+              type="button"
+              onClick={() => {
+                setSearchOpen(false);
+                onSearchChange('');
+              }}
+              className="btn-ghost w-9 h-9 flex items-center justify-center shrink-0 cursor-pointer"
+              title="Đóng tìm kiếm"
+              aria-label="Đóng tìm kiếm"
             >
-              <span className="text-lg font-bold tracking-tight clamp-1">Chi tiết lớp học</span>
+              <ArrowLeft size={20} weight="bold" />
+            </button>
+            <div className="relative flex-1 min-w-0">
+              <MagnifyingGlass
+                size={16}
+                className="p-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={search}
+                onChange={(e) => onSearchChange(e.target.value)}
+                placeholder={`Tìm trong ${allClassStudents.length} em...`}
+                className="w-full h-9 pl-9 pr-8 rounded-full p-subtle text-sm outline-none"
+                style={{ color: 'var(--p-fg)' }}
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSearchChange('');
+                    searchInputRef.current?.focus();
+                  }}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center p-muted cursor-pointer"
+                  aria-label="Xóa từ khóa"
+                >
+                  <X size={14} weight="bold" />
+                </button>
+              )}
             </div>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center gap-1 min-w-0 flex-1">
+              <BackButton onBack={onBack} onLongPress={onLongPressBack} />
 
-            <div
-              className={`absolute inset-0 flex items-center gap-2 transition-all duration-300 ${
-                scrolled ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0 pointer-events-none'
-              }`}
-            >
-              <div className="w-8 h-8 rounded-full d-avatar flex items-center justify-center font-bold text-[11px] shrink-0">
-                {cls.short}
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-[15px] font-bold leading-tight clamp-1">{cls.name}</div>
-                <div className="text-[11px] p-muted leading-tight clamp-1">
-                  {div.shortName} · {allClassStudents.length} em
+              <div className="relative h-9 flex-1 min-w-0 overflow-hidden">
+                <div
+                  className={`absolute inset-0 flex items-center transition-all duration-300 ${
+                    showHeaderClassInfo ? '-translate-y-2 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
+                  }`}
+                >
+                  <span className="text-lg font-bold tracking-tight clamp-1">Chi tiết lớp học</span>
+                </div>
+
+                <div
+                  className={`absolute inset-0 flex items-center gap-2 transition-all duration-300 ${
+                    showHeaderClassInfo ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0 pointer-events-none'
+                  }`}
+                >
+                  <div className="w-8 h-8 rounded-full d-avatar flex items-center justify-center font-bold text-[11px] shrink-0">
+                    {cls.short}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[15px] font-bold leading-tight clamp-1">{cls.name}</div>
+                    <div className="text-[11px] p-muted leading-tight clamp-1">
+                      {div.shortName} · {allClassStudents.length} em
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        </div>
 
-        {/* Right: More · Secondary (Download) · Highlighted Primary (+ Plus — rightmost) */}
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={onOpenMoreMenu}
-            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
-            title="Tùy chọn lớp học"
-            aria-label="Tùy chọn lớp học"
-          >
-            <DotsThree size={22} weight="bold" />
-          </button>
-          {canExport && (
-            <button
-              type="button"
-              onClick={onExportClass}
-              className={`${!(activeTab === 'attendance' ? canManageSchedules : canAddStudent) ? 'header-btn-primary' : 'btn-ghost'} w-9 h-9 flex items-center justify-center cursor-pointer`}
-              title="Tải thẻ QR / Danh sách lớp"
-              aria-label="Tải xuống"
-            >
-              <DownloadSimple size={20} />
-            </button>
-          )}
-          {(activeTab === 'attendance' ? canManageSchedules : canAddStudent) && (
-            <button
-              type="button"
-              onClick={activeTab === 'attendance' ? onAddSession : onAddStudent}
-              className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
-              title={activeTab === 'attendance' ? 'Thêm buổi học / điểm danh' : 'Thêm thiếu nhi vào lớp'}
-              aria-label={activeTab === 'attendance' ? 'Thêm buổi học' : 'Thêm thiếu nhi'}
-            >
-              <Plus size={20} weight="bold" />
-            </button>
-          )}
-        </div>
-      </header>
-
-      {/* Compact Class Hero Card + 3 Segmented Tabs */}
-      <div className="px-4 pt-4 pb-3 space-y-3">
-        <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-full d-avatar flex items-center justify-center font-bold text-sm shrink-0">
-              {cls.short}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-xs p-muted clamp-1">
-                  {div.shortName} {grade ? `· Khối ${grade.name}` : ''}
-                </span>
-                <span className="d-pill px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0">
-                  Niên khóa {(cls.academicYear || '2025-2026').replace('-', '–')}
-                </span>
-              </div>
-              <h1 className="text-lg font-bold leading-snug clamp-1 mt-0.5">{cls.name}</h1>
-              <div className="text-xs p-muted mt-0.5 clamp-1">
-                Phòng: <span className="font-medium" style={{ color: 'var(--p-fg)' }}>{cls.room || 'Chưa cập nhật'}</span>
-              </div>
-            </div>
-          </div>
-
-          <div
-            className="grid grid-cols-3 text-center pt-2.5 text-xs"
-            style={{ borderTop: '1px solid var(--p-divider)' }}
-          >
-            <div>
-              <div className="text-base font-bold tabular-nums">{allClassStudents.length}</div>
-              <div className="p-muted clamp-1">Tổng sĩ số</div>
-            </div>
-            <div style={{ borderLeft: '1px solid var(--p-divider)', borderRight: '1px solid var(--p-divider)' }}>
-              <div className="text-base font-bold tabular-nums">
-                {boys} / {girls}
-              </div>
-              <div className="p-muted clamp-1">Nam / Nữ</div>
-            </div>
-            <div>
-              <div className="text-base font-bold tabular-nums" style={{ color: 'var(--p-success)' }}>
-                {complete}/{allClassStudents.length}
-              </div>
-              <div className="p-muted clamp-1">Đủ hồ sơ</div>
-            </div>
-          </div>
-
-          {/* Compact Attendance Summary Strip inside Overview Card */}
-          <div
-            className="pt-2.5 flex items-center justify-between gap-2"
-            style={{ borderTop: '1px solid var(--p-divider)' }}
-          >
-            <button
-              type="button"
-              onClick={() => setAlertsSheetOpen(true)}
-              className="min-w-0 flex-1 flex items-center gap-2 text-left cursor-pointer"
-            >
-              <span className="text-xs p-muted shrink-0">Chuyên cần:</span>
-              <span
-                className="text-xs font-bold tabular-nums shrink-0"
-                style={{
-                  color:
-                    attendanceOverview.alertStudents.length > 0
-                      ? 'var(--p-warning)'
-                      : attendanceOverview.averageRate !== null
-                        ? 'var(--p-success)'
-                        : 'var(--p-fg)',
-                }}
-              >
-                {attendanceOverview.averageRate !== null
-                  ? `${attendanceOverview.averageRate}%`
-                  : '—'}
-              </span>
-              <span className="text-xs p-muted tabular-nums clamp-1">
-                · {attendanceOverview.completedSessions.length} buổi
-              </span>
-              {attendanceOverview.alertStudents.length > 0 && (
-                <span className="st-pill st-warning shrink-0 inline-flex items-center gap-1">
-                  <WarningCircle size={12} weight="bold" />
-                  {attendanceOverview.alertStudents.length} vắng nhiều
-                </span>
+            {/* Right: Search (on list tabs) · More · Primary Action */}
+            <div className="flex items-center gap-1 shrink-0">
+              {canSearchTab && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchOpen(true);
+                    window.setTimeout(() => searchInputRef.current?.focus(), 40);
+                  }}
+                  className="btn-ghost w-9 h-9 relative flex items-center justify-center cursor-pointer"
+                  title="Tìm thiếu nhi trong lớp"
+                  aria-label="Tìm thiếu nhi"
+                >
+                  <MagnifyingGlass size={20} weight={search ? 'bold' : 'regular'} />
+                  {search.trim() && (
+                    <span
+                      className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full"
+                      style={{ background: 'var(--p-brand)' }}
+                    />
+                  )}
+                </button>
               )}
-            </button>
-
-            {canExport && (
+              {activeTab === 'attendance' && canExport && (
+                <button
+                  type="button"
+                  onClick={onExportClass}
+                  className={`${!canManageSchedules ? 'header-btn-primary' : 'btn-ghost'} w-9 h-9 flex items-center justify-center cursor-pointer`}
+                  title="Tải thẻ QR / Danh sách lớp"
+                  aria-label="Tải xuống"
+                >
+                  <DownloadSimple size={20} />
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => {
-                  const count = downloadClassAttendanceSummaryCsv(
-                    cls,
-                    allClassStudents,
-                    schedules,
-                    attendance,
-                    holidays,
-                    holidayTypes,
-                    'ALL',
-                  );
-                  onToast(
-                    count > 0
-                      ? `Đã xuất báo cáo chuyên cần ${count} buổi (.csv)!`
-                      : 'Đã xuất file mẫu chuyên cần (.csv).',
-                  );
-                }}
-                className="btn-ghost px-2.5 py-1 text-xs font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
-                style={{ color: 'var(--p-brand-text)' }}
+                onClick={onOpenMoreMenu}
+                className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+                title="Tùy chọn lớp học"
+                aria-label="Tùy chọn lớp học"
               >
-                <DownloadSimple size={14} weight="bold" />
-                <span>Xuất .csv</span>
+                <DotsThree size={22} weight="bold" />
               </button>
-            )}
-          </div>
-
-          {/* Assigned Catechists Quick Strip (immediately visible on every tab!) */}
-          <button
-            type="button"
-            onClick={() => onTabChange('info')}
-            className="w-full pt-2.5 flex items-center justify-between gap-2.5 text-left cursor-pointer"
-            style={{ borderTop: '1px solid var(--p-divider)' }}
-          >
-            <div className="flex items-center gap-2 min-w-0 flex-1">
-              {staff.length > 0 ? (
-                <>
-                  <div className="flex -space-x-1.5 shrink-0">
-                    {staff.slice(0, 3).map((st) => (
-                      <span
-                        key={st.id}
-                        className={`div-${st.division} w-6 h-6 rounded-full d-avatar flex items-center justify-center text-[9.5px] font-bold ring-1 ring-white dark:ring-black`}
-                      >
-                        {getInitials(st)}
-                      </span>
-                    ))}
-                  </div>
-                  <div className="min-w-0 flex-1 clamp-1 text-xs">
-                    <span className="p-muted">Phụ trách: </span>
-                    <span className="font-semibold">
-                      {staff
-                        .map((st) =>
-                          currentUserStaffId && st.id === currentUserStaffId
-                            ? `${getDisplayWithSaint(st)} (Bạn)`
-                            : getDisplayWithSaint(st),
-                        )
-                        .join(', ')}
-                    </span>
-                  </div>
-                </>
-              ) : (
-                <span className="text-xs p-muted">Chưa phân công Giáo lý viên phụ trách</span>
+              {activeTab === 'info' && canExport && (
+                <button
+                  type="button"
+                  onClick={onExportClass}
+                  className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
+                  title="Tải thẻ QR / Danh sách lớp"
+                  aria-label="Tải xuống"
+                >
+                  <DownloadSimple size={20} weight="bold" />
+                </button>
+              )}
+              {((activeTab === 'students' && canAddStudent) || (activeTab === 'attendance' && canManageSchedules)) && (
+                <button
+                  type="button"
+                  onClick={activeTab === 'attendance' ? onAddSession : onAddStudent}
+                  className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
+                  title={activeTab === 'attendance' ? 'Thêm buổi học / điểm danh' : 'Thêm thiếu nhi vào lớp'}
+                  aria-label={activeTab === 'attendance' ? 'Thêm buổi học' : 'Thêm thiếu nhi'}
+                >
+                  <Plus size={20} weight="bold" />
+                </button>
               )}
             </div>
-            <CaretRight size={14} className="p-muted shrink-0" />
-          </button>
-        </section>
+          </>
+        )}
+      </header>
 
-        {/* Clean Content Tabs (State preserved in viewStack on Back!) */}
+      {/* Sticky Content Tabs directly below Header */}
+      <div
+        className="sticky top-[57px] z-10 px-4 py-2 transition-shadow duration-200"
+        style={{
+          background: 'var(--p-surface)',
+          borderBottom: '1px solid var(--p-divider)',
+          boxShadow: scrolled ? '0 4px 14px -6px rgba(0, 0, 0, 0.08)' : 'none',
+        }}
+      >
         <div
           className={`grid p-1 rounded-full p-subtle ${
             canViewScores ? 'grid-cols-4' : 'grid-cols-3'
@@ -473,7 +421,7 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
               key={t.id}
               type="button"
               onClick={() => onTabChange(t.id)}
-              className={`py-2 px-1.5 rounded-full text-xs font-semibold transition cursor-pointer clamp-1 ${
+              className={`py-1.5 px-1.5 rounded-full text-xs font-semibold transition cursor-pointer clamp-1 ${
                 activeTab === t.id ? 'p-surface p-shadow' : 'p-muted'
               }`}
             >
@@ -483,24 +431,158 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
         </div>
       </div>
 
-      {/* TAB 1: STUDENTS ROSTER */}
+      {/* TAB 1: OVERVIEW CARD + STUDENTS ROSTER */}
       {activeTab === 'students' && (
         <>
-          <div className="px-4 pb-3">
-            <div className="relative">
-              <MagnifyingGlass
-                size={17}
-                className="p-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-              />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => onSearchChange(e.target.value)}
-                placeholder={`Tìm trong ${allClassStudents.length} em...`}
-                className="w-full pl-10 pr-4 py-2.5 rounded-full p-surface p-shadow text-base outline-none"
-                style={{ color: 'var(--p-fg)' }}
-              />
-            </div>
+          <div className="px-4 pt-3.5 pb-3">
+            <section className="p-surface rounded-[22px] p-4 p-shadow space-y-3">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-full d-avatar flex items-center justify-center font-bold text-sm shrink-0">
+                  {cls.short}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-xs p-muted clamp-1">
+                      {div.shortName} {grade ? `· Khối ${grade.name}` : ''}
+                    </span>
+                    <span className="d-pill px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0">
+                      Niên khóa {(cls.academicYear || '2025-2026').replace('-', '–')}
+                    </span>
+                  </div>
+                  <h1 className="text-lg font-bold leading-snug clamp-1 mt-0.5">{cls.name}</h1>
+                  <div className="text-xs p-muted mt-0.5 clamp-1">
+                    Phòng: <span className="font-medium" style={{ color: 'var(--p-fg)' }}>{cls.room || 'Chưa cập nhật'}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div
+                className="grid grid-cols-3 text-center pt-2.5 text-xs"
+                style={{ borderTop: '1px solid var(--p-divider)' }}
+              >
+                <div>
+                  <div className="text-base font-bold tabular-nums">{allClassStudents.length}</div>
+                  <div className="p-muted clamp-1">Tổng sĩ số</div>
+                </div>
+                <div style={{ borderLeft: '1px solid var(--p-divider)', borderRight: '1px solid var(--p-divider)' }}>
+                  <div className="text-base font-bold tabular-nums">
+                    {boys} / {girls}
+                  </div>
+                  <div className="p-muted clamp-1">Nam / Nữ</div>
+                </div>
+                <div>
+                  <div className="text-base font-bold tabular-nums" style={{ color: 'var(--p-success)' }}>
+                    {complete}/{allClassStudents.length}
+                  </div>
+                  <div className="p-muted clamp-1">Đủ hồ sơ</div>
+                </div>
+              </div>
+
+              {/* Compact Attendance Summary Strip inside Overview Card */}
+              <div
+                className="pt-2.5 flex items-center justify-between gap-2"
+                style={{ borderTop: '1px solid var(--p-divider)' }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setAlertsSheetOpen(true)}
+                  className="min-w-0 flex-1 flex items-center gap-2 text-left cursor-pointer"
+                >
+                  <span className="text-xs p-muted shrink-0">Chuyên cần:</span>
+                  <span
+                    className="text-xs font-bold tabular-nums shrink-0"
+                    style={{
+                      color:
+                        attendanceOverview.alertStudents.length > 0
+                          ? 'var(--p-warning)'
+                          : attendanceOverview.averageRate !== null
+                            ? 'var(--p-success)'
+                            : 'var(--p-fg)',
+                    }}
+                  >
+                    {attendanceOverview.averageRate !== null
+                      ? `${attendanceOverview.averageRate}%`
+                      : '—'}
+                  </span>
+                  <span className="text-xs p-muted tabular-nums clamp-1">
+                    · {attendanceOverview.completedSessions.length} buổi
+                  </span>
+                  {attendanceOverview.alertStudents.length > 0 && (
+                    <span className="st-pill st-warning shrink-0 inline-flex items-center gap-1">
+                      <WarningCircle size={12} weight="bold" />
+                      {attendanceOverview.alertStudents.length} vắng nhiều
+                    </span>
+                  )}
+                </button>
+
+                {canExport && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const count = downloadClassAttendanceSummaryCsv(
+                        cls,
+                        allClassStudents,
+                        schedules,
+                        attendance,
+                        holidays,
+                        holidayTypes,
+                        'ALL',
+                      );
+                      onToast(
+                        count > 0
+                          ? `Đã xuất báo cáo chuyên cần ${count} buổi (.csv)!`
+                          : 'Đã xuất file mẫu chuyên cần (.csv).',
+                      );
+                    }}
+                    className="btn-ghost px-2.5 py-1 text-xs font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                    style={{ color: 'var(--p-brand-text)' }}
+                  >
+                    <DownloadSimple size={14} weight="bold" />
+                    <span>Xuất .csv</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Assigned Catechists Quick Strip */}
+              <button
+                type="button"
+                onClick={() => onTabChange('info')}
+                className="w-full pt-2.5 flex items-center justify-between gap-2.5 text-left cursor-pointer"
+                style={{ borderTop: '1px solid var(--p-divider)' }}
+              >
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  {staff.length > 0 ? (
+                    <>
+                      <div className="flex -space-x-1.5 shrink-0">
+                        {staff.slice(0, 3).map((st) => (
+                          <span
+                            key={st.id}
+                            className={`div-${st.division} w-6 h-6 rounded-full d-avatar flex items-center justify-center text-[9.5px] font-bold ring-1 ring-white dark:ring-black`}
+                          >
+                            {getInitials(st)}
+                          </span>
+                        ))}
+                      </div>
+                      <div className="min-w-0 flex-1 clamp-1 text-xs">
+                        <span className="p-muted">Phụ trách: </span>
+                        <span className="font-semibold">
+                          {staff
+                            .map((st) =>
+                              currentUserStaffId && st.id === currentUserStaffId
+                                ? `${getDisplayWithSaint(st)} (Bạn)`
+                                : getDisplayWithSaint(st),
+                            )
+                            .join(', ')}
+                        </span>
+                      </div>
+                    </>
+                  ) : (
+                    <span className="text-xs p-muted">Chưa phân công Giáo lý viên phụ trách</span>
+                  )}
+                </div>
+                <CaretRight size={14} className="p-muted shrink-0" />
+              </button>
+            </section>
           </div>
 
           <div className="flex-1 p-surface pb-12" style={{ borderTop: '1px solid var(--p-divider)' }}>
@@ -737,6 +819,7 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
           cls={cls}
           students={allClassStudents}
           sheet={scoreSheet}
+          search={search}
           canManageScores={canManageScores}
           canExport={canExport}
           onSaveSheet={onSaveScoreSheet}

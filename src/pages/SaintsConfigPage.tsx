@@ -1,11 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowCounterClockwise,
+  ArrowLeft,
   CalendarHeart,
   MagnifyingGlass,
   PencilSimple,
   Plus,
   Trash,
+  X,
 } from '@phosphor-icons/react';
 import { BackButton } from '../components/BackButton';
 import { BottomSheet } from '../components/BottomSheet';
@@ -32,6 +34,8 @@ export const SaintsConfigPage: React.FC<SaintsConfigPageProps> = ({
   onToast,
 }) => {
   const [search, setSearch] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<SaintFeastConfig | null>(null);
   const [saintName, setSaintName] = useState('');
@@ -130,56 +134,108 @@ export const SaintsConfigPage: React.FC<SaintsConfigPageProps> = ({
           borderBottom: '1px solid var(--p-divider)',
         }}
       >
-        <div className="flex items-center gap-1 min-w-0 flex-1">
-          <BackButton onBack={onBack} onLongPress={onLongPressBack} />
-          <h1 className="text-lg font-bold tracking-tight clamp-1">Tên Thánh &amp; Bổn Mạng</h1>
-        </div>
-        {canManage && (
-          <div className="flex items-center gap-1 shrink-0">
+        {searchOpen ? (
+          <div className="flex items-center gap-2 w-full h-9">
             <button
               type="button"
-              onClick={() => setResetConfirmOpen(true)}
-              className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
-              title="Khôi phục danh mục mặc định"
-              aria-label="Khôi phục danh mục mặc định"
+              onClick={() => {
+                setSearchOpen(false);
+                setSearch('');
+              }}
+              className="btn-ghost w-9 h-9 flex items-center justify-center shrink-0 cursor-pointer"
+              title="Đóng tìm kiếm"
+              aria-label="Đóng tìm kiếm"
             >
-              <ArrowCounterClockwise size={18} weight="bold" />
+              <ArrowLeft size={20} weight="bold" />
             </button>
-            <button
-              type="button"
-              onClick={openCreate}
-              className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
-              title="Thêm Tên Thánh"
-              aria-label="Thêm Tên Thánh"
-            >
-              <Plus size={19} weight="bold" />
-            </button>
+            <div className="relative flex-1 min-w-0">
+              <MagnifyingGlass
+                size={16}
+                className="p-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={`Tìm trong ${saintFeasts.length} Tên Thánh...`}
+                className="w-full h-9 pl-9 pr-8 rounded-full p-subtle text-sm outline-none"
+                style={{ color: 'var(--p-fg)' }}
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    searchInputRef.current?.focus();
+                  }}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center p-muted cursor-pointer"
+                  aria-label="Xóa từ khóa"
+                >
+                  <X size={14} weight="bold" />
+                </button>
+              )}
+            </div>
           </div>
+        ) : (
+          <>
+            <div className="flex items-center gap-1 min-w-0 flex-1">
+              <BackButton onBack={onBack} onLongPress={onLongPressBack} />
+              <h1 className="text-lg font-bold tracking-tight clamp-1">Tên Thánh &amp; Bổn Mạng</h1>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchOpen(true);
+                  window.setTimeout(() => searchInputRef.current?.focus(), 40);
+                }}
+                className="btn-ghost w-9 h-9 relative flex items-center justify-center cursor-pointer"
+                title="Tìm Tên Thánh"
+                aria-label="Tìm Tên Thánh"
+              >
+                <MagnifyingGlass size={20} weight={search ? 'bold' : 'regular'} />
+                {search.trim() && (
+                  <span
+                    className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full"
+                    style={{ background: 'var(--p-brand)' }}
+                  />
+                )}
+              </button>
+              {canManage && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setResetConfirmOpen(true)}
+                    className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+                    title="Khôi phục danh mục mặc định"
+                    aria-label="Khôi phục danh mục mặc định"
+                  >
+                    <ArrowCounterClockwise size={18} weight="bold" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openCreate}
+                    className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
+                    title="Thêm Tên Thánh"
+                    aria-label="Thêm Tên Thánh"
+                  >
+                    <Plus size={19} weight="bold" />
+                  </button>
+                </>
+              )}
+            </div>
+          </>
         )}
       </header>
 
-      <div className="px-4 pt-4 pb-3 space-y-3">
+      <div className="px-4 pt-3.5 pb-3">
         <div className="rounded-[18px] p-3.5 p-subtle flex items-start gap-2.5 text-xs">
           <CalendarHeart size={18} style={{ color: 'var(--p-brand-text)' }} className="shrink-0 mt-0.5" />
           <p className="p-muted leading-relaxed">
             Khi chọn Tên Thánh cho thiếu nhi hoặc Giáo lý viên, hệ thống tự động điền{' '}
             <strong style={{ color: 'var(--p-fg)' }}>Ngày bổn mạng</strong> tương ứng và nhắc trước trên Trang chủ.
           </p>
-        </div>
-
-        <div className="relative">
-          <MagnifyingGlass
-            size={17}
-            className="p-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-          />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={`Tìm trong ${saintFeasts.length} Tên Thánh...`}
-            className="w-full pl-10 pr-4 py-2.5 rounded-full p-surface p-shadow text-base outline-none"
-            style={{ color: 'var(--p-fg)' }}
-          />
         </div>
       </div>
 

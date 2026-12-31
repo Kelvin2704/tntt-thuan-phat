@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { CaretRight, MagnifyingGlass, Plus, Sparkle } from '@phosphor-icons/react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, CaretRight, MagnifyingGlass, Plus, Sparkle, X } from '@phosphor-icons/react';
 import { BackButton } from '../components/BackButton';
 import { PERSON_TYPES, STAFF_GROUPS, STAFF_TABS } from '../data/constants';
 import type { Person, StaffTabKey } from '../types/parish';
@@ -35,6 +35,8 @@ export const StaffPage: React.FC<StaffPageProps> = ({
   onOpenCreatePerson,
 }) => {
   const stripRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
   const allStaff = people.filter((p) => PERSON_TYPES[p.personType].isStaff);
   const activeGrp = STAFF_GROUPS[selectedTab];
 
@@ -69,50 +71,100 @@ export const StaffPage: React.FC<StaffPageProps> = ({
 
   return (
     <div className="page-enter flex-1 flex flex-col">
-      {/* Standardized Subpage Header */}
+      {/* Standardized Subpage Header with Inline Search */}
       <header
-        className="sticky top-0 z-20 px-4 py-3 flex items-center justify-between gap-2 backdrop-blur-md"
+        className="sticky top-0 z-20 px-4 py-2.5 flex items-center justify-between gap-2 backdrop-blur-md"
         style={{
           background: 'var(--p-surface)',
           borderBottom: '1px solid var(--p-divider)',
         }}
       >
-        <div className="flex items-center gap-1 min-w-0">
-          <BackButton onBack={onBack} onLongPress={onLongPressBack} />
-          <h1 className="text-lg font-bold tracking-tight clamp-1">Ban Giáo Lý</h1>
-        </div>
-        {canManageStaff && (
-          <button
-            type="button"
-            onClick={onOpenCreatePerson}
-            className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer shrink-0"
-            title="Thêm thành viên Ban Giáo Lý"
-            aria-label="Thêm thành viên Ban Giáo Lý"
-          >
-            <Plus size={20} weight="bold" />
-          </button>
+        {searchOpen ? (
+          <div className="flex items-center gap-2 w-full h-9">
+            <button
+              type="button"
+              onClick={() => {
+                setSearchOpen(false);
+                onSearchChange('');
+              }}
+              className="btn-ghost w-9 h-9 flex items-center justify-center shrink-0 cursor-pointer"
+              title="Đóng tìm kiếm"
+              aria-label="Đóng tìm kiếm"
+            >
+              <ArrowLeft size={20} weight="bold" />
+            </button>
+            <div className="relative flex-1 min-w-0">
+              <MagnifyingGlass
+                size={16}
+                className="p-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={search}
+                onChange={(e) => onSearchChange(e.target.value)}
+                placeholder="Tìm Cha, Sơ, Thầy, Huynh Trưởng..."
+                className="w-full h-9 pl-9 pr-8 rounded-full p-subtle text-sm outline-none"
+                style={{ color: 'var(--p-fg)' }}
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSearchChange('');
+                    searchInputRef.current?.focus();
+                  }}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center p-muted cursor-pointer"
+                  aria-label="Xóa từ khóa"
+                >
+                  <X size={14} weight="bold" />
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center gap-1 min-w-0">
+              <BackButton onBack={onBack} onLongPress={onLongPressBack} />
+              <h1 className="text-lg font-bold tracking-tight clamp-1">Ban Giáo Lý</h1>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchOpen(true);
+                  window.setTimeout(() => searchInputRef.current?.focus(), 40);
+                }}
+                className="btn-ghost w-9 h-9 relative flex items-center justify-center cursor-pointer"
+                title="Tìm thành viên Ban Giáo Lý"
+                aria-label="Tìm kiếm"
+              >
+                <MagnifyingGlass size={20} weight={search ? 'bold' : 'regular'} />
+                {search.trim() && (
+                  <span
+                    className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full"
+                    style={{ background: 'var(--p-brand)' }}
+                  />
+                )}
+              </button>
+              {canManageStaff && (
+                <button
+                  type="button"
+                  onClick={onOpenCreatePerson}
+                  className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
+                  title="Thêm thành viên Ban Giáo Lý"
+                  aria-label="Thêm thành viên Ban Giáo Lý"
+                >
+                  <Plus size={20} weight="bold" />
+                </button>
+              )}
+            </div>
+          </>
         )}
       </header>
 
-      <div className="px-4 pt-4 pb-3">
-        <div className="relative">
-          <MagnifyingGlass
-            size={17}
-            className="p-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-          />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Tìm Cha, Sơ, Thầy, Huynh Trưởng..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-full p-surface p-shadow text-base outline-none"
-            style={{ color: 'var(--p-fg)' }}
-          />
-        </div>
-      </div>
-
       {/* Folder Tabs for Staff Roles */}
-      <div className={`div-${activeGrp.divStyle} flex-1 flex flex-col`}>
+      <div className={`div-${activeGrp.divStyle} flex-1 flex flex-col pt-3`}>
         <div ref={stripRef} className="flex items-end overflow-x-auto no-scrollbar pr-4">
           {STAFF_TABS.map((k, idx) => {
             const grp = STAFF_GROUPS[k];
