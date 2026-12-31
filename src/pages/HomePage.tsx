@@ -78,8 +78,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       id: 'students',
       label: 'Thiếu nhi',
       icon: UsersThree,
-      bg: 'rgba(37, 99, 235, 0.12)',
-      fg: '#2563EB',
+      gradient: 'linear-gradient(135deg, #60A5FA 0%, #3B82F6 50%, #1D4ED8 100%)',
+      glow: 'rgba(37, 99, 235, 0.38)',
       show: can('viewStudents'),
       onClick: onGoStudents,
     },
@@ -87,8 +87,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       id: 'staff',
       label: 'Ban Giáo Lý',
       icon: IdentificationBadge,
-      bg: 'rgba(220, 38, 38, 0.12)',
-      fg: '#DC2626',
+      gradient: 'linear-gradient(135deg, #F87171 0%, #EF4444 50%, #B91C1C 100%)',
+      glow: 'rgba(220, 38, 38, 0.36)',
       show: can('viewStaff'),
       onClick: onGoStaff,
     },
@@ -96,8 +96,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       id: 'holidays',
       label: 'Ngày nghỉ',
       icon: CalendarSlash,
-      bg: 'rgba(147, 51, 234, 0.12)',
-      fg: '#9333EA',
+      gradient: 'linear-gradient(135deg, #C084FC 0%, #9333EA 55%, #7E22CE 100%)',
+      glow: 'rgba(147, 51, 234, 0.36)',
       show: can('manageHolidays'),
       onClick: onOpenHolidays,
     },
@@ -105,8 +105,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       id: 'import',
       label: 'Nhập lớp',
       icon: UploadSimple,
-      bg: 'rgba(22, 163, 74, 0.12)',
-      fg: '#16A34A',
+      gradient: 'linear-gradient(135deg, #4ADE80 0%, #16A34A 55%, #15803D 100%)',
+      glow: 'rgba(22, 163, 74, 0.36)',
       show: can('bulkImport'),
       onClick: onOpenImport,
     },
@@ -114,8 +114,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       id: 'qr-batch',
       label: 'Tải thẻ QR',
       icon: QrCode,
-      bg: 'var(--p-brand-soft)',
-      fg: 'var(--p-brand-text)',
+      gradient: 'linear-gradient(135deg, #E15B6C 0%, #B83A4B 55%, #962838 100%)',
+      glow: 'rgba(184, 58, 75, 0.38)',
       show: can('exportDataAndQr'),
       onClick: onOpenQrBatch,
     },
@@ -123,8 +123,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       id: 'my-classes',
       label: myCount > 0 ? `Lớp (${myCount})` : 'Lớp của tôi',
       icon: BookmarkSimple,
-      bg: 'rgba(217, 119, 6, 0.14)',
-      fg: '#D97706',
+      gradient: 'linear-gradient(135deg, #FB923C 0%, #F97316 55%, #EA580C 100%)',
+      glow: 'rgba(234, 88, 12, 0.38)',
       show: true,
       onClick: () => {
         if (assignedClasses.length === 1) {
@@ -138,8 +138,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       id: 'year-end',
       label: 'Xét cuối năm',
       icon: GraduationCap,
-      bg: 'rgba(13, 148, 136, 0.13)',
-      fg: '#0D9488',
+      gradient: 'linear-gradient(135deg, #34D399 0%, #14B8A6 52%, #0F766E 100%)',
+      glow: 'rgba(13, 148, 136, 0.36)',
       show: can('yearEndPromotion'),
       onClick: onOpenYearEnd,
     },
@@ -147,8 +147,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       id: 'guide',
       label: 'Hướng dẫn',
       icon: BookOpenText,
-      bg: 'rgba(79, 70, 229, 0.12)',
-      fg: '#4F46E5',
+      gradient: 'linear-gradient(135deg, #818CF8 0%, #6366F1 50%, #4338CA 100%)',
+      glow: 'rgba(79, 70, 229, 0.36)',
       show: true,
       onClick: onOpenGuide,
     },
@@ -165,20 +165,23 @@ export const HomePage: React.FC<HomePageProps> = ({
         )}
       </div>
 
-      {/* Borderless icon-on-top 4-column grid */}
+      {/* Borderless icon-on-top 4-column grid with vibrant gradient squircles */}
       <div className="grid grid-cols-4 gap-x-2 gap-y-3.5 pt-0.5">
-        {quickItems.map(({ id, label, icon: Icon, bg, fg, onClick }) => (
+        {quickItems.map(({ id, label, icon: Icon, gradient, glow, onClick }) => (
           <button
             key={id}
             type="button"
             onClick={onClick}
-            className="flex flex-col items-center justify-start gap-1.5 py-1 rounded-2xl cursor-pointer active:scale-95 transition-transform"
+            className="flex flex-col items-center justify-start gap-2 py-1 rounded-2xl cursor-pointer active:scale-95 transition-transform"
           >
             <span
-              className="w-11 h-11 rounded-[16px] flex items-center justify-center shrink-0"
-              style={{ background: bg, color: fg }}
+              className="w-12 h-12 rounded-[16px] flex items-center justify-center shrink-0 text-white"
+              style={{
+                background: gradient,
+                boxShadow: `0 8px 16px -5px ${glow}, inset 0 1px 0 rgba(255, 255, 255, 0.32)`,
+              }}
             >
-              <Icon size={22} weight="fill" />
+              <Icon size={23} weight="fill" />
             </span>
             <span className="text-[12px] font-semibold leading-tight text-center clamp-2 px-0.5">
               {label}
