@@ -4226,11 +4226,13 @@ export function App() {
                 parishName={activeParish.name}
                 parishLogoUrl={activeParish.logoUrl}
                 notificationCount={notifications.length}
+                search={classesSearch}
                 canCreateClass={access.can('createEditClass')}
                 canBulkImport={access.can('bulkImport')}
                 canManageSchedules={access.can('manageSchedules')}
                 canManageHolidays={access.can('manageHolidays')}
                 onGoHome={() => selectMainTab('home')}
+                onSearchChange={setClassesSearch}
                 onOpenNotifications={() => setNotificationsOpen(true)}
                 onOpenImport={() => setImportOpen(true)}
                 onOpenHolidays={openHolidays}

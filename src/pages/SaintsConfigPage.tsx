@@ -148,7 +148,7 @@ export const SaintsConfigPage: React.FC<SaintsConfigPageProps> = ({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={`Tìm trong ${saintFeasts.length} Tên Thánh...`}
-                className="w-full h-9 pl-9 pr-3 rounded-full p-subtle text-sm outline-none"
+                className="w-full h-9 pl-9 pr-3 rounded-full p-subtle text-base outline-none"
                 style={{ color: 'var(--p-fg)' }}
               />
             </div>

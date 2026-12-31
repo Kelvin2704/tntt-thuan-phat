@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   CaretRight,
   DotsThree,
@@ -7,6 +8,7 @@ import {
   SlidersHorizontal,
   Sparkle,
   UploadSimple,
+  X,
 } from '@phosphor-icons/react';
 import { BackButton } from '../components/BackButton';
 import { SearchableSelect } from '../components/SearchableSelect';
@@ -68,6 +70,8 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
   onOpenImport,
 }) => {
   const divStripRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
   const isEmpty = classes.length === 0 && people.length === 0;
   const divisionTabs = visibleDivisions
     ? STUDENT_DIV_TABS.filter((code) => code === 'ALL' || visibleDivisions.includes(code))
@@ -131,71 +135,106 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
 
   return (
     <div className="page-enter flex-1 flex flex-col">
-      {/* Standardized Subpage Header */}
+      {/* Standardized Subpage Header with Inline Search */}
       <header
-        className="sticky top-0 z-20 px-4 py-3 flex items-center justify-between gap-2 backdrop-blur-md"
+        className="sticky top-0 z-20 px-4 py-2.5 flex items-center justify-between gap-2 backdrop-blur-md"
         style={{
           background: 'var(--p-surface)',
           borderBottom: '1px solid var(--p-divider)',
         }}
       >
-        <div className="flex items-center gap-1 min-w-0">
-          <BackButton onBack={onBack} onLongPress={onLongPressBack} />
-          <h1 className="text-lg font-bold tracking-tight clamp-1">Thiếu nhi</h1>
-        </div>
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={onOpenMoreMenu}
-            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
-            title="Thêm tùy chọn"
-            aria-label="Thêm tùy chọn"
-          >
-            <DotsThree size={22} weight="bold" />
-          </button>
-          <button
-            type="button"
-            onClick={onOpenFilterSheet}
-            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
-            title="Lọc & Sắp xếp"
-            aria-label="Lọc & Sắp xếp"
-          >
-            <SlidersHorizontal size={20} weight="bold" />
-          </button>
-          {canCreateStudent && (
+        {searchOpen ? (
+          <div className="flex items-center gap-2 w-full h-9">
+            <div className="relative flex-1 min-w-0">
+              <MagnifyingGlass
+                size={16}
+                className="p-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
+              <input
+                ref={searchInputRef}
+                type="text"
+                autoFocus
+                value={search}
+                onChange={(e) => onSearchChange(e.target.value)}
+                placeholder="Tìm tên em, Tên Thánh, lớp, phụ huynh..."
+                className="w-full h-9 pl-9 pr-3 rounded-full p-subtle text-base outline-none"
+                style={{ color: 'var(--p-fg)' }}
+              />
+            </div>
             <button
               type="button"
-              onClick={onOpenCreateStudent}
-              className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
-              title="Thêm thiếu nhi"
-              aria-label="Thêm thiếu nhi"
+              onClick={() => {
+                setSearchOpen(false);
+                onSearchChange('');
+              }}
+              className="btn-ghost w-9 h-9 flex items-center justify-center shrink-0 cursor-pointer"
+              title="Đóng tìm kiếm"
+              aria-label="Đóng tìm kiếm"
             >
-              <Plus size={20} weight="bold" />
+              <X size={20} weight="bold" />
             </button>
-          )}
-        </div>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center gap-1 min-w-0">
+              <BackButton onBack={onBack} onLongPress={onLongPressBack} />
+              <h1 className="text-lg font-bold tracking-tight clamp-1">Thiếu nhi</h1>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  flushSync(() => setSearchOpen(true));
+                  searchInputRef.current?.focus();
+                }}
+                className="btn-ghost w-9 h-9 relative flex items-center justify-center cursor-pointer"
+                title="Tìm thiếu nhi"
+                aria-label="Tìm thiếu nhi"
+              >
+                <MagnifyingGlass size={20} weight={search ? 'bold' : 'regular'} />
+                {search.trim() && (
+                  <span
+                    className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full"
+                    style={{ background: 'var(--p-brand)' }}
+                  />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={onOpenFilterSheet}
+                className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+                title="Lọc & Sắp xếp"
+                aria-label="Lọc & Sắp xếp"
+              >
+                <SlidersHorizontal size={20} weight="bold" />
+              </button>
+              {canCreateStudent && (
+                <button
+                  type="button"
+                  onClick={onOpenCreateStudent}
+                  className="header-btn-primary w-9 h-9 flex items-center justify-center cursor-pointer"
+                  title="Thêm thiếu nhi"
+                  aria-label="Thêm thiếu nhi"
+                >
+                  <Plus size={20} weight="bold" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onOpenMoreMenu}
+                className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+                title="Thêm tùy chọn"
+                aria-label="Thêm tùy chọn"
+              >
+                <DotsThree size={22} weight="bold" />
+              </button>
+            </div>
+          </>
+        )}
       </header>
 
-      {/* Compact Search Bar with clean breathing room below sticky header */}
-      <div className="px-4 pt-4 pb-3">
-        <div className="relative">
-          <MagnifyingGlass
-            size={17}
-            className="p-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-          />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Tìm tên em, Tên Thánh, lớp, phụ huynh..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-full p-surface p-shadow text-base outline-none"
-            style={{ color: 'var(--p-fg)' }}
-          />
-        </div>
-      </div>
-
       {/* Edge-to-Edge Division Folder Tabs */}
-      <div className={`div-${selectedDiv} flex-1 flex flex-col`}>
+      <div className={`div-${selectedDiv} flex-1 flex flex-col pt-3`}>
         <div ref={divStripRef} className="flex items-end overflow-x-auto no-scrollbar pr-4">
           {divisionTabs.map((code, idx) => {
             const d = DIVISIONS[code];

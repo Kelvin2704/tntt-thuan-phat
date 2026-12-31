@@ -223,17 +223,8 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
           </div>
         </div>
 
-        {/* Right: More · Secondary (Download CSV) · Primary (QR when active — rightmost) */}
+        {/* Right: Secondary (Download CSV) · Primary (QR when active) · More (rightmost) */}
         <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={() => onOpenMoreMenu(activeClassId, students, isFuture)}
-            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
-            title="Thêm tùy chọn"
-            aria-label="Thêm tùy chọn"
-          >
-            <DotsThree size={22} weight="bold" />
-          </button>
           {canExport && (
             <button
               type="button"
@@ -256,6 +247,15 @@ export const AttendanceSessionPage: React.FC<AttendanceSessionPageProps> = ({
               <QrCode size={20} weight="bold" />
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => onOpenMoreMenu(activeClassId, students, isFuture)}
+            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+            title="Thêm tùy chọn"
+            aria-label="Thêm tùy chọn"
+          >
+            <DotsThree size={22} weight="bold" />
+          </button>
         </div>
       </header>
 

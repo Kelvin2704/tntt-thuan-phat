@@ -79,26 +79,8 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
 
   return (
     <div className="page-enter flex-1 flex flex-col">
-      {/* Compact Search Bar with clean spacing below sticky header */}
-      <div className="px-4 pt-4 pb-3">
-        <div className="relative">
-          <MagnifyingGlass
-            size={17}
-            className="p-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-          />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Tìm tên lớp, ngành hoặc GLV..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-full p-surface p-shadow text-base outline-none"
-            style={{ color: 'var(--p-fg)' }}
-          />
-        </div>
-      </div>
-
       {/* Edge-to-Edge Division Folder Tabs */}
-      <div className={`div-${effectiveDiv} flex-1 flex flex-col`}>
+      <div className={`div-${effectiveDiv} flex-1 flex flex-col pt-3`}>
         <div ref={stripRef} className="flex items-end overflow-x-auto no-scrollbar pr-4">
           {tabsToShow.map((code, idx) => {
             const d = DIVISIONS[code];

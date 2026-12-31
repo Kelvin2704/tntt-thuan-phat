@@ -94,7 +94,7 @@ export const StaffPage: React.FC<StaffPageProps> = ({
                 value={search}
                 onChange={(e) => onSearchChange(e.target.value)}
                 placeholder="Tìm Cha, Sơ, Thầy, Huynh Trưởng..."
-                className="w-full h-9 pl-9 pr-3 rounded-full p-subtle text-sm outline-none"
+                className="w-full h-9 pl-9 pr-3 rounded-full p-subtle text-base outline-none"
                 style={{ color: 'var(--p-fg)' }}
               />
             </div>
