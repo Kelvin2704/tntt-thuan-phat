@@ -511,7 +511,8 @@ export function App() {
   const [classFormState, setClassFormState] = useState<{
     open: boolean;
     existing: ParishClass | null;
-  }>({ open: false, existing: null });
+    defaultDivision?: StudentDivisionCode | null;
+  }>({ open: false, existing: null, defaultDivision: null });
 
   const [sessionFormState, setSessionFormState] = useState<{
     open: boolean;
@@ -2259,8 +2260,10 @@ export function App() {
     showToast(`Đã ghi nhận "${label}" cho ${selectedIds.length} thiếu nhi!`);
   };
 
-  // PDF / CSV / URL Import Confirm
-  const handleConfirmImport = (
+  // Shared single-class import reducer (used by both single and multi-sheet batch import)
+  const applySingleImportToState = (
+    baseClasses: ParishClass[],
+    basePeople: Person[],
     data: EnrichedImportData,
     config: {
       targetClassId: string;
@@ -2270,32 +2273,51 @@ export function App() {
       short: string;
       room: string;
     },
-  ) => {
+    batchSuffix = '',
+  ): {
+    nextClasses: ParishClass[];
+    nextPeople: Person[];
+    resolvedClass: ParishClass | null;
+    added: number;
+    updated: number;
+  } => {
     let targetCls: ParishClass | undefined;
-    let nextClasses = [...classes];
+    let nextClasses = [...baseClasses];
 
     if (config.targetClassId === 'NEW') {
-      targetCls = {
-        id: `cls-${Date.now()}`,
-        gradeId: config.gradeId,
-        division: config.division,
-        name: config.className.trim() || data.className,
-        short: (config.short.trim() || data.short || 'NEW').toUpperCase(),
-        room: config.room.trim() || 'Nhà Mục Vụ',
-      };
-      nextClasses = [...nextClasses, targetCls];
+      const targetNameNorm = (config.className.trim() || data.className).toLowerCase();
+      const existingByName = nextClasses.find((c) => c.name.toLowerCase() === targetNameNorm);
+      if (existingByName) {
+        targetCls = existingByName;
+      } else {
+        targetCls = {
+          id: `cls-${Date.now()}${batchSuffix}`,
+          gradeId: config.gradeId,
+          division: config.division,
+          name: config.className.trim() || data.className,
+          short: (config.short.trim() || data.short || 'NEW').toUpperCase(),
+          room: config.room.trim() || 'Nhà Mục Vụ',
+        };
+        nextClasses = [...nextClasses, targetCls];
+      }
     } else {
       targetCls = nextClasses.find((c) => c.id === config.targetClassId);
     }
-    if (!targetCls) return;
+    if (!targetCls) {
+      return { nextClasses, nextPeople: basePeople, resolvedClass: null, added: 0, updated: 0 };
+    }
     const resolvedClass = targetCls;
-
-    const nextPeople: Person[] = people.map((p) => ({ ...p }));
+    const nextPeople: Person[] = basePeople.map((p) => ({ ...p }));
 
     data.staffPreview.forEach((st) => {
-      const existing = st.matchedUserId
-        ? nextPeople.find((p) => p.userId === st.matchedUserId)
-        : null;
+      const fullNorm = `${st.lastMiddleName} ${st.firstName}`.trim().toLowerCase();
+      const existing =
+        (st.matchedUserId ? nextPeople.find((p) => p.userId === st.matchedUserId) : null) ||
+        nextPeople.find(
+          (p) =>
+            PERSON_TYPES[p.personType].isStaff &&
+            `${p.lastMiddleName} ${p.firstName}`.trim().toLowerCase() === fullNorm,
+        );
       if (existing) {
         const list = existing.assignedClasses ? [...existing.assignedClasses] : [];
         if (!list.includes(resolvedClass.id) && !list.includes('ALL')) list.push(resolvedClass.id);
@@ -2402,13 +2424,76 @@ export function App() {
       }
     });
 
-    setClasses(nextClasses);
-    setPeople(nextPeople);
+    return { nextClasses, nextPeople, resolvedClass, added, updated };
+  };
+
+  // PDF / CSV / Excel / URL Import Confirm (single class)
+  const handleConfirmImport = (
+    data: EnrichedImportData,
+    config: {
+      targetClassId: string;
+      className: string;
+      division: StudentDivisionCode;
+      gradeId: string;
+      short: string;
+      room: string;
+    },
+  ) => {
+    const res = applySingleImportToState(classes, people, data, config);
+    if (!res.resolvedClass) return;
+    setClasses(res.nextClasses);
+    setPeople(res.nextPeople);
     setImportOpen(false);
-    setClassesDiv(resolvedClass.division);
-    openClassDetail(resolvedClass.id);
+    setClassesDiv(res.resolvedClass.division);
+    openClassDetail(res.resolvedClass.id);
     showToast(
-      `Đã nhập lớp ${resolvedClass.name}: +${added} mới${updated ? `, ${updated} cập nhật` : ''}!`,
+      `Đã nhập lớp ${res.resolvedClass.name}: +${res.added} mới${res.updated ? `, ${res.updated} cập nhật` : ''}!`,
+    );
+  };
+
+  // Multi-sheet Excel Batch Import Confirm (all selected classes)
+  const handleConfirmBatchImport = (
+    items: Array<{
+      data: EnrichedImportData;
+      config: {
+        targetClassId: string;
+        className: string;
+        division: StudentDivisionCode;
+        gradeId: string;
+        short: string;
+        room: string;
+      };
+    }>,
+  ) => {
+    let curClasses = [...classes];
+    let curPeople = [...people];
+    let totalAdded = 0;
+    let totalUpdated = 0;
+    let importedClasses = 0;
+
+    items.forEach((item, idx) => {
+      const res = applySingleImportToState(
+        curClasses,
+        curPeople,
+        item.data,
+        item.config,
+        `-${idx}`,
+      );
+      if (res.resolvedClass) {
+        curClasses = res.nextClasses;
+        curPeople = res.nextPeople;
+        totalAdded += res.added;
+        totalUpdated += res.updated;
+        importedClasses++;
+      }
+    });
+
+    setClasses(curClasses);
+    setPeople(curPeople);
+    setImportOpen(false);
+    selectMainTab('classes');
+    showToast(
+      `Đã nhập ${importedClasses} lớp: +${totalAdded} thiếu nhi mới${totalUpdated ? `, ${totalUpdated} cập nhật` : ''}!`,
     );
   };
 
@@ -2528,7 +2613,15 @@ export function App() {
         items.push({
           label: 'Tạo lớp học mới',
           icon: <Plus size={20} weight="bold" />,
-          onClick: () => setClassFormState({ open: true, existing: null }),
+          onClick: () =>
+            setClassFormState({
+              open: true,
+              existing: null,
+              defaultDivision:
+                activeTab === 'classes' && classesDiv !== 'ALL'
+                  ? (classesDiv as StudentDivisionCode)
+                  : null,
+            }),
         });
       }
       items.push(
@@ -2838,7 +2931,11 @@ export function App() {
         showToast('Vai trò hiện tại không có quyền tạo lớp học mới.');
         return;
       }
-      setClassFormState({ open: true, existing: null });
+      setClassFormState({
+        open: true,
+        existing: null,
+        defaultDivision: classesDiv !== 'ALL' ? (classesDiv as StudentDivisionCode) : null,
+      });
     } else if (activeTab === 'schedule') {
       if (!access.can('manageSchedules')) {
         showToast('Vai trò hiện tại không có quyền tạo buổi học / Thánh lễ.');
@@ -3721,8 +3818,9 @@ export function App() {
         {classFormState.open && (
           <ClassFormSheet
             open={classFormState.open}
-            onClose={() => setClassFormState({ open: false, existing: null })}
+            onClose={() => setClassFormState({ open: false, existing: null, defaultDivision: null })}
             existing={classFormState.existing}
+            defaultDivision={classFormState.defaultDivision}
             classes={scopedClasses}
             people={scopedPeople}
             canDelete={access.can('deleteClass')}
@@ -3774,6 +3872,7 @@ export function App() {
             classes={scopedClasses}
             people={scopedPeople}
             onConfirmImport={handleConfirmImport}
+            onConfirmBatchImport={handleConfirmBatchImport}
             onToast={showToast}
           />
         )}

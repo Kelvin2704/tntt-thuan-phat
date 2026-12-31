@@ -13,29 +13,30 @@ import type { EnrichedImportData, ParishClass, Person, StudentDivisionCode } fro
 import {
   downloadStandardTemplateCsv,
   enrichImportWithUserIds,
-  fetchAndParseRosterUrl,
+  fetchAndParseRosterUrlSheets,
   getSampleImportRaw,
   parseParishCsv,
-  parseParishExcel,
+  parseParishExcelSheets,
   parseParishPdf,
 } from '../../utils/importers';
+import type { ParsedImportRaw } from '../../types/parish';
+
+export interface ImportBatchConfig {
+  targetClassId: string;
+  className: string;
+  division: StudentDivisionCode;
+  gradeId: string;
+  short: string;
+  room: string;
+}
 
 interface ImportSheetProps {
   open: boolean;
   onClose: () => void;
   classes: ParishClass[];
   people: Person[];
-  onConfirmImport: (
-    data: EnrichedImportData,
-    config: {
-      targetClassId: string;
-      className: string;
-      division: StudentDivisionCode;
-      gradeId: string;
-      short: string;
-      room: string;
-    },
-  ) => void;
+  onConfirmImport: (data: EnrichedImportData, config: ImportBatchConfig) => void;
+  onConfirmBatchImport?: (items: Array<{ data: EnrichedImportData; config: ImportBatchConfig }>) => void;
   onToast: (msg: string) => void;
 }
 
@@ -45,12 +46,18 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
   classes,
   people,
   onConfirmImport,
+  onConfirmBatchImport,
   onToast,
 }) => {
   const [sourceMode, setSourceMode] = useState<'file' | 'url'>('file');
   const [urlInput, setUrlInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const [multiSheets, setMultiSheets] = useState<Array<{
+    sheetName: string;
+    data: ParsedImportRaw;
+    selected: boolean;
+  }> | null>(null);
   const [preview, setPreview] = useState<EnrichedImportData | null>(null);
   const [targetClassId, setTargetClassId] = useState('NEW');
   const [className, setClassName] = useState('');
@@ -62,6 +69,7 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
   useEffect(() => {
     if (!open) {
       setPreview(null);
+      setMultiSheets(null);
       setStatus(null);
       setLoading(false);
       setUrlInput('');
@@ -80,25 +88,39 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
     setLoading(false);
   };
 
+  const applyParsedSheets = (sheets: Array<{ sheetName: string; data: ParsedImportRaw }>) => {
+    if (sheets.length === 0) {
+      setLoading(false);
+      setStatus(
+        'Không tìm thấy dòng danh sách thiếu nhi hợp lệ trong file này. Hãy kiểm tra lại bảng dữ liệu hoặc tải Template Mẫu chuẩn (.csv).',
+      );
+      return;
+    }
+    if (sheets.length === 1) {
+      applyPreview(enrichImportWithUserIds(sheets[0].data, classes, people));
+      return;
+    }
+    setMultiSheets(sheets.map((s) => ({ ...s, selected: true })));
+    setStatus(null);
+    setLoading(false);
+  };
+
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
     setLoading(true);
     setStatus(`Đang phân tích file "${file.name}"...`);
     try {
       const lower = file.name.toLowerCase();
-      const parsed = lower.endsWith('.csv')
-        ? parseParishCsv(await file.text(), file.name)
-        : lower.endsWith('.xlsx') || lower.endsWith('.xls')
-          ? await parseParishExcel(await file.arrayBuffer(), file.name)
-          : await parseParishPdf(await file.arrayBuffer(), file.name);
-      if (!parsed.students.length) {
-        setLoading(false);
-        setStatus(
-          'Không tìm thấy dòng danh sách thiếu nhi hợp lệ trong file này. Hãy kiểm tra lại bảng dữ liệu hoặc tải Template Mẫu chuẩn (.csv).',
-        );
-        return;
+      if (lower.endsWith('.csv')) {
+        const parsed = parseParishCsv(await file.text(), file.name);
+        applyParsedSheets(parsed.students.length ? [{ sheetName: '', data: parsed }] : []);
+      } else if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
+        const sheets = await parseParishExcelSheets(await file.arrayBuffer(), file.name);
+        applyParsedSheets(sheets);
+      } else {
+        const parsed = await parseParishPdf(await file.arrayBuffer(), file.name);
+        applyParsedSheets(parsed.students.length ? [{ sheetName: '', data: parsed }] : []);
       }
-      applyPreview(enrichImportWithUserIds(parsed, classes, people));
     } catch (err) {
       setLoading(false);
       const msg = err instanceof Error ? err.message : 'định dạng chưa hỗ trợ';
@@ -113,15 +135,8 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
     setLoading(true);
     setStatus('Đang tải và phân tích danh sách từ đường dẫn...');
     try {
-      const parsed = await fetchAndParseRosterUrl(cleaned);
-      if (!parsed.students.length) {
-        setLoading(false);
-        setStatus(
-          'Tải thành công nhưng không nhận diện được cột danh sách thiếu nhi. Hãy kiểm tra định dạng bảng theo Template chuẩn 19 cột nhé.',
-        );
-        return;
-      }
-      applyPreview(enrichImportWithUserIds(parsed, classes, people));
+      const sheets = await fetchAndParseRosterUrlSheets(cleaned);
+      applyParsedSheets(sheets);
     } catch (err) {
       setLoading(false);
       const msg = err instanceof Error ? err.message : 'Không thể tải dữ liệu từ đường dẫn.';
@@ -137,6 +152,133 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
     downloadStandardTemplateCsv();
     onToast('Đã tải Template Mẫu chuẩn (.csv / Excel)!');
   };
+
+  // Multi-Sheet Selection Screen (Batch all classes OR pick 1 class)
+  if (multiSheets && !preview) {
+    const selectedItems = multiSheets.filter((s) => s.selected);
+    const totalStudents = selectedItems.reduce((sum, s) => sum + s.data.students.length, 0);
+    const allSelected = selectedItems.length === multiSheets.length;
+
+    const handleConfirmBatch = () => {
+      if (selectedItems.length === 0) return;
+      const payload = selectedItems.map((s) => {
+        const enriched = enrichImportWithUserIds(s.data, classes, people);
+        return {
+          data: enriched,
+          config: {
+            targetClassId: enriched.targetClassId,
+            className: enriched.className,
+            division: enriched.division,
+            gradeId: enriched.gradeId,
+            short: enriched.short,
+            room: enriched.room,
+          },
+        };
+      });
+      if (onConfirmBatchImport) {
+        onConfirmBatchImport(payload);
+      } else if (payload[0]) {
+        onConfirmImport(payload[0].data, payload[0].config);
+      }
+    };
+
+    return (
+      <BottomSheet
+        open={open}
+        onClose={onClose}
+        title={`Tìm thấy ${multiSheets.length} lớp học`}
+        subtitle="Chọn nhập toàn bộ hoặc bấm vào 1 lớp để nhập riêng"
+        footer={
+          <div className="space-y-2">
+            <button
+              type="button"
+              disabled={selectedItems.length === 0}
+              onClick={handleConfirmBatch}
+              className={`btn-primary w-full py-3 text-[15px] font-semibold cursor-pointer ${
+                selectedItems.length === 0 ? 'opacity-50' : ''
+              }`}
+            >
+              Nhập toàn bộ {selectedItems.length} lớp ({totalStudents} thiếu nhi)
+            </button>
+            <button
+              type="button"
+              onClick={() => setMultiSheets(null)}
+              className="btn-ghost w-full py-2.5 text-[15px] font-semibold cursor-pointer"
+            >
+              ← Chọn file / đường dẫn khác
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-sm pb-2">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-xs p-muted font-medium">
+              Đã chọn {selectedItems.length}/{multiSheets.length} sheet lớp
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setMultiSheets((prev) =>
+                  prev ? prev.map((x) => ({ ...x, selected: !allSelected })) : prev,
+                )
+              }
+              className="btn-ghost px-2.5 py-1 text-xs font-semibold cursor-pointer"
+              style={{ color: 'var(--p-brand-text)' }}
+            >
+              {allSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
+            </button>
+          </div>
+
+          <div className="p-divider rounded-[18px] overflow-hidden" style={{ border: '1px solid var(--p-border)' }}>
+            {multiSheets.map((item, idx) => {
+              const div = DIVISIONS[item.data.division];
+              return (
+                <div
+                  key={`${item.sheetName}-${idx}`}
+                  className="px-3.5 py-2.5 flex items-center justify-between gap-2.5"
+                >
+                  <label className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={item.selected}
+                      onChange={() =>
+                        setMultiSheets((prev) =>
+                          prev
+                            ? prev.map((x, i) => (i === idx ? { ...x, selected: !x.selected } : x))
+                            : prev,
+                        )
+                      }
+                      className="w-4 h-4 accent-[#B91C1C] shrink-0"
+                    />
+                    <span
+                      className={`div-${item.data.division} d-avatar w-8 h-8 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0`}
+                    >
+                      {item.data.short}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[14px] font-semibold clamp-1">{item.data.className}</div>
+                      <div className="text-xs p-muted clamp-1">
+                        {div.shortName} · {item.data.students.length} em
+                        {item.data.staffRaw.length > 0 ? ` · ${item.data.staffRaw.length} GLV` : ''}
+                      </div>
+                    </div>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => applyPreview(enrichImportWithUserIds(item.data, classes, people))}
+                    className="btn-ghost px-2.5 py-1 text-xs font-semibold shrink-0 cursor-pointer"
+                    style={{ color: 'var(--p-brand-text)' }}
+                  >
+                    Nhập riêng
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </BottomSheet>
+    );
+  }
 
   if (!preview) {
     return (

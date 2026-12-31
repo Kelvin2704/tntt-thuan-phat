@@ -39,7 +39,9 @@ function normalizeDirectUrl(rawUrl: string): { url: string; defaultName: string;
   return { url: trimmed, defaultName: name, hintPdf: name.toLowerCase().endsWith('.pdf') };
 }
 
-export async function fetchAndParseRosterUrl(rawUrl: string): Promise<ParsedImportRaw> {
+export async function fetchAndParseRosterUrlSheets(
+  rawUrl: string,
+): Promise<Array<{ sheetName: string; data: ParsedImportRaw }>> {
   const trimmed = rawUrl.trim();
   if (!/^https?:\/\//i.test(trimmed)) {
     throw new Error('Đường dẫn cần bắt đầu bằng https:// hoặc http://');
@@ -116,10 +118,11 @@ export async function fetchAndParseRosterUrl(rawUrl: string): Promise<ParsedImpo
     lowerName.endsWith('.xls');
 
   if (isPdf) {
-    return parseParishPdf(buf, filename);
+    const data = await parseParishPdf(buf, filename);
+    return data.students.length ? [{ sheetName: '', data }] : [];
   }
   if (isExcel) {
-    return parseParishExcel(buf, filename);
+    return parseParishExcelSheets(buf, filename);
   }
   const text = new TextDecoder('utf-8').decode(bytes);
   if (/^\s*<!doctype\s+html|^\s*<html/i.test(text)) {
@@ -127,7 +130,21 @@ export async function fetchAndParseRosterUrl(rawUrl: string): Promise<ParsedImpo
       'Đường dẫn trả về trang web/đăng nhập. Hãy bật chia sẻ công khai ("Bất kỳ ai có đường liên kết đều xem được") trên Google Sheets / Google Drive.',
     );
   }
-  return parseParishCsv(text, filename);
+  const data = parseParishCsv(text, filename);
+  return data.students.length ? [{ sheetName: '', data }] : [];
+}
+
+export async function fetchAndParseRosterUrl(rawUrl: string): Promise<ParsedImportRaw> {
+  const sheets = await fetchAndParseRosterUrlSheets(rawUrl);
+  if (sheets.length > 0) return sheets[0].data;
+  return {
+    sourceFile: rawUrl,
+    className: 'Lớp nhập từ đường dẫn',
+    ...inferDivisionGrade('Lớp nhập từ đường dẫn'),
+    room: 'Nhà Mục Vụ',
+    staffRaw: [],
+    students: [],
+  };
 }
 
 export function downloadStandardTemplateCsv(): void {
@@ -236,7 +253,7 @@ export function inferDivisionGrade(className: string): {
   } else if (n.includes('them suc') || n.includes('thieu nhi')) {
     division = 'THIEU_NHI';
     gradeId = `g-ts${lvl}`;
-  } else if (n.includes('vao doi') || n.includes('hiep si')) {
+  } else if (n.includes('vao doi') || n.includes('hiep si') || n.includes('ktvd')) {
     division = 'HIEP_SI';
     gradeId = `g-hs${lvl}`;
   } else if (n.includes('bao dong') || n.includes('nghia si')) {
@@ -939,10 +956,13 @@ export function parseSmartTableRows(
   };
 }
 
-export async function parseParishExcel(buffer: ArrayBuffer, fileName = ''): Promise<ParsedImportRaw> {
+export async function parseParishExcelSheets(
+  buffer: ArrayBuffer,
+  fileName = '',
+): Promise<Array<{ sheetName: string; data: ParsedImportRaw }>> {
   const XLSX = await import('xlsx');
   const wb = XLSX.read(buffer, { type: 'array' });
-  let bestResult: ParsedImportRaw | null = null;
+  const results: Array<{ sheetName: string; data: ParsedImportRaw }> = [];
   for (const sheetName of wb.SheetNames) {
     const ws = wb.Sheets[sheetName];
     if (!ws) continue;
@@ -957,20 +977,23 @@ export async function parseParishExcel(buffer: ArrayBuffer, fileName = ''): Prom
     const merges = (ws['!merges'] || []) as SheetMergeRange[];
     const parsed = parseSmartTableRows(rows, merges, sheetName, fileName);
     if (parsed.students.length > 0) {
-      return parsed;
+      results.push({ sheetName, data: parsed });
     }
-    if (!bestResult) bestResult = parsed;
   }
-  return (
-    bestResult || {
-      sourceFile: fileName,
-      className: fileName.replace(/\.(xlsx|xls)$/i, '') || 'Lớp nhập từ Excel',
-      ...inferDivisionGrade(fileName),
-      room: 'Nhà Mục Vụ',
-      staffRaw: [],
-      students: [],
-    }
-  );
+  return results;
+}
+
+export async function parseParishExcel(buffer: ArrayBuffer, fileName = ''): Promise<ParsedImportRaw> {
+  const sheets = await parseParishExcelSheets(buffer, fileName);
+  if (sheets.length > 0) return sheets[0].data;
+  return {
+    sourceFile: fileName,
+    className: fileName.replace(/\.(xlsx|xls)$/i, '') || 'Lớp nhập từ Excel',
+    ...inferDivisionGrade(fileName),
+    room: 'Nhà Mục Vụ',
+    staffRaw: [],
+    students: [],
+  };
 }
 
 export function parseParishCsv(csvText: string, fileName = ''): ParsedImportRaw {

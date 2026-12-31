@@ -11,6 +11,7 @@ interface ClassFormSheetProps {
   open: boolean;
   onClose: () => void;
   existing: ParishClass | null;
+  defaultDivision?: StudentDivisionCode | null;
   classes: ParishClass[];
   people: Person[];
   canDelete?: boolean;
@@ -26,6 +27,7 @@ export const ClassFormSheet: React.FC<ClassFormSheetProps> = ({
   open,
   onClose,
   existing,
+  defaultDivision = null,
   classes,
   people,
   canDelete = true,
@@ -91,9 +93,11 @@ export const ClassFormSheet: React.FC<ClassFormSheetProps> = ({
       setSelectedStaff(init.selectedStaff);
       initialSnapshotRef.current = JSON.stringify(init);
     } else {
+      const initDiv: StudentDivisionCode = defaultDivision || 'THIEU_NHI';
+      const firstGrade = GRADES.find((g) => g.division === initDiv)?.id || 'g-ts1';
       const init = {
-        division: 'THIEU_NHI' as StudentDivisionCode,
-        gradeId: 'g-ts1',
+        division: initDiv,
+        gradeId: firstGrade,
         name: '',
         short: '',
         room: 'Nhà Mục Vụ',
@@ -108,7 +112,7 @@ export const ClassFormSheet: React.FC<ClassFormSheetProps> = ({
       initialSnapshotRef.current = JSON.stringify(init);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, existing]);
+  }, [open, existing, defaultDivision]);
 
   const isDirty =
     open &&
