@@ -152,23 +152,6 @@ export const ClassScoresTab: React.FC<ClassScoresTabProps> = ({
             <CaretDown size={14} weight="bold" className="p-muted shrink-0" />
           </button>
 
-          {canManageScores && termView !== 'YEAR' && (
-            <button
-              type="button"
-              onClick={() => {
-                if (entryMode === 'ENTRY') {
-                  handleSaveAndExit();
-                } else {
-                  setEntryMode('ENTRY');
-                }
-              }}
-              className="btn-primary h-9 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1 shrink-0 cursor-pointer"
-              title={entryMode === 'ENTRY' ? 'Lưu điểm và quay lại bảng tổng hợp' : 'Nhập điểm nhanh theo cột'}
-            >
-              {entryMode === 'ENTRY' ? <Check size={14} weight="bold" /> : <PencilSimple size={14} weight="bold" />}
-              <span>{entryMode === 'ENTRY' ? (isEntryDirty ? 'Lưu' : 'Xong') : 'Nhập'}</span>
-            </button>
-          )}
           {canManageScores && (
             <button
               type="button"
@@ -194,6 +177,23 @@ export const ClassScoresTab: React.FC<ClassScoresTabProps> = ({
               aria-label="Xuất bảng điểm .csv"
             >
               <DownloadSimple size={16} weight="bold" />
+            </button>
+          )}
+          {canManageScores && termView !== 'YEAR' && (
+            <button
+              type="button"
+              onClick={() => {
+                if (entryMode === 'ENTRY') {
+                  handleSaveAndExit();
+                } else {
+                  setEntryMode('ENTRY');
+                }
+              }}
+              className="btn-primary h-9 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1 shrink-0 cursor-pointer"
+              title={entryMode === 'ENTRY' ? 'Lưu điểm và quay lại bảng tổng hợp' : 'Nhập điểm nhanh theo cột'}
+            >
+              {entryMode === 'ENTRY' ? <Check size={14} weight="bold" /> : <PencilSimple size={14} weight="bold" />}
+              <span>{entryMode === 'ENTRY' ? (isEntryDirty ? 'Lưu' : 'Xong') : 'Nhập'}</span>
             </button>
           )}
         </div>
