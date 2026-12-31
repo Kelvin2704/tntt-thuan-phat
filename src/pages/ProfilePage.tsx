@@ -416,8 +416,17 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           </div>
         </div>
 
-        {/* Right: Secondary (QR Sheet) · Highlighted Primary (Edit) · More (rightmost) */}
+        {/* Right: More (leftmost of 3) · Secondary (QR Sheet) · Highlighted Primary (Edit) */}
         <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenMoreMenu}
+            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+            title="Thêm tùy chọn"
+            aria-label="Thêm tùy chọn"
+          >
+            <DotsThree size={22} weight="bold" />
+          </button>
           {canExport && (
             <button
               type="button"
@@ -440,15 +449,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               <PencilSimple size={20} weight="bold" />
             </button>
           )}
-          <button
-            type="button"
-            onClick={onOpenMoreMenu}
-            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
-            title="Thêm tùy chọn"
-            aria-label="Thêm tùy chọn"
-          >
-            <DotsThree size={22} weight="bold" />
-          </button>
         </div>
       </header>
 

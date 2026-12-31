@@ -315,8 +315,17 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
               </div>
             </div>
 
-            {/* Right: Search (on list tabs) · More · Primary Action */}
+            {/* Right: More (leftmost of 3) · Secondary (Search/Download) · Primary */}
             <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={onOpenMoreMenu}
+                className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+                title="Tùy chọn lớp học"
+                aria-label="Tùy chọn lớp học"
+              >
+                <DotsThree size={22} weight="bold" />
+              </button>
               {canSearchTab && (
                 <button
                   type="button"
@@ -370,15 +379,6 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
                   <Plus size={20} weight="bold" />
                 </button>
               )}
-              <button
-                type="button"
-                onClick={onOpenMoreMenu}
-                className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
-                title="Tùy chọn lớp học"
-                aria-label="Tùy chọn lớp học"
-              >
-                <DotsThree size={22} weight="bold" />
-              </button>
             </div>
           </>
         )}

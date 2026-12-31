@@ -183,6 +183,15 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
+                onClick={onOpenMoreMenu}
+                className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+                title="Thêm tùy chọn"
+                aria-label="Thêm tùy chọn"
+              >
+                <DotsThree size={22} weight="bold" />
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   flushSync(() => setSearchOpen(true));
                   searchInputRef.current?.focus();
@@ -199,15 +208,6 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
                   />
                 )}
               </button>
-              <button
-                type="button"
-                onClick={onOpenFilterSheet}
-                className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
-                title="Lọc & Sắp xếp"
-                aria-label="Lọc & Sắp xếp"
-              >
-                <SlidersHorizontal size={20} weight="bold" />
-              </button>
               {canCreateStudent && (
                 <button
                   type="button"
@@ -219,15 +219,6 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
                   <Plus size={20} weight="bold" />
                 </button>
               )}
-              <button
-                type="button"
-                onClick={onOpenMoreMenu}
-                className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
-                title="Thêm tùy chọn"
-                aria-label="Thêm tùy chọn"
-              >
-                <DotsThree size={22} weight="bold" />
-              </button>
             </div>
           </>
         )}

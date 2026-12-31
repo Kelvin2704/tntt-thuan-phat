@@ -109,6 +109,16 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
+            onClick={onOpenMoreMenu}
+            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+            title="Thêm tùy chọn"
+            aria-label="Thêm tùy chọn"
+          >
+            <DotsThree size={22} weight="bold" />
+          </button>
+
+          <button
+            type="button"
             onClick={onOpenNotifications}
             className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer relative"
             title="Thông báo"
@@ -122,22 +132,12 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               />
             )}
           </button>
-
-          <button
-            type="button"
-            onClick={onOpenMoreMenu}
-            className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
-            title="Thêm tùy chọn"
-            aria-label="Thêm tùy chọn"
-          >
-            <DotsThree size={22} weight="bold" />
-          </button>
         </div>
       </header>
     );
   }
 
-  // Other main tabs: Left [36px Module Icon + Page Title] | Right: Actions · More (rightmost)
+  // Other main tabs: Left [36px Module Icon + Page Title] | Right: More (leftmost of 3) · Secondary · Primary
   const title = TAB_TITLES[activeTab];
   const SectionIcon = TAB_ICONS[activeTab];
 
@@ -191,6 +191,16 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenMoreMenu}
+              className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
+              title="Thêm tùy chọn"
+              aria-label="Thêm tùy chọn"
+            >
+              <DotsThree size={22} weight="bold" />
+            </button>
+
             {activeTab === 'classes' && (
               <>
                 {onSearchChange && (
@@ -211,17 +221,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                         style={{ background: 'var(--p-brand)' }}
                       />
                     )}
-                  </button>
-                )}
-                {canBulkImport && (
-                  <button
-                    type="button"
-                    onClick={onOpenImport}
-                    className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
-                    title="Nhập danh sách lớp"
-                    aria-label="Nhập danh sách lớp"
-                  >
-                    <UploadSimple size={20} weight="bold" />
                   </button>
                 )}
                 {canCreateClass && (
@@ -276,16 +275,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 <GearSix size={20} weight="bold" />
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={onOpenMoreMenu}
-              className="btn-ghost w-9 h-9 flex items-center justify-center cursor-pointer"
-              title="Thêm tùy chọn"
-              aria-label="Thêm tùy chọn"
-            >
-              <DotsThree size={22} weight="bold" />
-            </button>
           </div>
         </>
       )}

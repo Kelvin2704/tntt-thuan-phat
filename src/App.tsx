@@ -16,6 +16,7 @@ import {
   QrCode,
   ShareNetwork,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkle,
   Sun,
   Trash,
@@ -2942,7 +2943,13 @@ export function App() {
     access.isSuperAdmin || access.can('manageMembers') || access.can('managePermissionMatrix');
 
   const openStudentsMoreMenu = () => {
-    const items: MoreActionItem[] = [];
+    const items: MoreActionItem[] = [
+      {
+        label: 'Lọc & Sắp xếp',
+        icon: <SlidersHorizontal size={20} />,
+        onClick: () => setFilterOpen(true),
+      },
+    ];
     if (access.can('exportDataAndQr')) {
       items.push({
         label: 'Tải thẻ QR theo lớp',
@@ -3036,6 +3043,13 @@ export function App() {
       setMoreMenuState({ open: true, title: 'Tùy chọn', items });
     } else if (activeTab === 'classes') {
       const items: MoreActionItem[] = [];
+      if (access.can('bulkImport')) {
+        items.push({
+          label: 'Nhập danh sách (File / Link)',
+          icon: <UploadSimple size={20} />,
+          onClick: () => setImportOpen(true),
+        });
+      }
       if (access.can('exportDataAndQr')) {
         items.push({
           label: 'Tải thẻ QR theo lớp',

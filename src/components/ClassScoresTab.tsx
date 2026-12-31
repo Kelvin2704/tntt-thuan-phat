@@ -54,6 +54,7 @@ export const ClassScoresTab: React.FC<ClassScoresTabProps> = ({
   const [activeColId, setActiveColId] = useState<string>('');
   const [configOpen, setConfigOpen] = useState(false);
   const [colPickerOpen, setColPickerOpen] = useState(false);
+  const [termPickerOpen, setTermPickerOpen] = useState(false);
 
   // Draft input strings while in ENTRY mode so typing "7." or "8,5" feels natural
   const [draftInputs, setDraftInputs] = useState<Record<string, string>>({});
@@ -135,37 +136,21 @@ export const ClassScoresTab: React.FC<ClassScoresTabProps> = ({
       {/* Compact 1-Line High-Contrast Controls Bar */}
       <div className="px-4 pt-3 pb-2.5 space-y-2">
         <div className="flex items-center gap-1.5">
-          <div
-            className="flex-1 min-w-0 grid grid-cols-3 p-1 rounded-full p-surface p-shadow"
-            style={{ border: '1px solid var(--p-border)' }}
+          <button
+            type="button"
+            onClick={() => setTermPickerOpen(true)}
+            className="flex-1 min-w-0 h-9 px-3.5 rounded-full p-surface p-shadow flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer"
+            style={{ border: '1px solid var(--p-border)', color: 'var(--p-fg)' }}
           >
-            {(
-              [
-                { id: 'HK1', label: 'HK1' },
-                { id: 'HK2', label: 'HK2' },
-                { id: 'YEAR', label: 'Năm' },
-              ] as const
-            ).map((t) => {
-              const active = termView === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setTermView(t.id)}
-                  className={`py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
-                    active ? 'shadow-sm' : 'p-muted'
-                  }`}
-                  style={
-                    active
-                      ? { background: 'var(--p-fg)', color: 'var(--p-surface)' }
-                      : undefined
-                  }
-                >
-                  {t.label}
-                </button>
-              );
-            })}
-          </div>
+            <span className="clamp-1">
+              {termView === 'HK1'
+                ? 'Học kỳ 1'
+                : termView === 'HK2'
+                  ? 'Học kỳ 2'
+                  : 'Cả năm'}
+            </span>
+            <CaretDown size={14} weight="bold" className="p-muted shrink-0" />
+          </button>
 
           {canManageScores && termView !== 'YEAR' && (
             <button
@@ -413,6 +398,44 @@ export const ClassScoresTab: React.FC<ClassScoresTabProps> = ({
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-semibold clamp-1">{col.name}</div>
                   <div className="text-xs p-muted tabular-nums">Trọng số: {col.weight}%</div>
+                </div>
+                {active && (
+                  <Check size={18} weight="bold" style={{ color: 'var(--p-brand-text)' }} />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </BottomSheet>
+
+      <BottomSheet
+        open={termPickerOpen}
+        onClose={() => setTermPickerOpen(false)}
+        title="Chọn học kỳ hiển thị"
+        subtitle={cls.name}
+      >
+        <div className="p-surface rounded-2xl p-divider overflow-hidden">
+          {(
+            [
+              { id: 'HK1', label: 'Học kỳ 1', sub: `${sheet.columns.filter((c) => c.term === 'HK1').length} cột điểm` },
+              { id: 'HK2', label: 'Học kỳ 2', sub: `${sheet.columns.filter((c) => c.term === 'HK2').length} cột điểm` },
+              { id: 'YEAR', label: 'Cả năm', sub: `HK1 ${sheet.hk1Weight}% · HK2 ${100 - sheet.hk1Weight}%` },
+            ] as const
+          ).map((t) => {
+            const active = termView === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => {
+                  setTermView(t.id);
+                  setTermPickerOpen(false);
+                }}
+                className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left list-row cursor-pointer"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold clamp-1">{t.label}</div>
+                  <div className="text-xs p-muted">{t.sub}</div>
                 </div>
                 {active && (
                   <Check size={18} weight="bold" style={{ color: 'var(--p-brand-text)' }} />
