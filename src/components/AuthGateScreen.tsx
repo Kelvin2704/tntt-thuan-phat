@@ -1,4 +1,5 @@
 import React from 'react';
+import { APP_VERSION } from '../data/constants';
 import {
   ArrowSquareOut,
   Books,
@@ -219,7 +220,8 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
       </section>
 
       <footer className="text-center text-[11.5px] p-muted pt-1 pb-2">
-        © 2026 Bản quyền thuộc về Ban Giáo lý Giáo xứ Thuận Phát
+        © 2026 Bản quyền thuộc về Ban Giáo lý Giáo xứ Thuận Phát ·{' '}
+        <span className="font-mono font-semibold">{APP_VERSION}</span>
       </footer>
     </div>
   );

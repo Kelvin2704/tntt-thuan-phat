@@ -160,3 +160,5 @@ export const INFO_CONTENT: Record<InfoKey, { title: string; body: string }> = {
     body: 'Ở giai đoạn tiếp theo, mã QR định danh sẽ kết nối trực tiếp với Lịch học & Thánh lễ (Có mặt · Vắng có phép · Vắng không phép).',
   },
 };
+
+export const APP_VERSION = 'v26.01';

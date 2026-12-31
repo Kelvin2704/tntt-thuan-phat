@@ -48,7 +48,7 @@ import {
   ShareClassSheet,
   type MoreActionItem,
 } from './components/sheets/UtilitySheets';
-import { DEFAULT_CLASSES, PERSON_TYPES } from './data/constants';
+import { APP_VERSION, DEFAULT_CLASSES, PERSON_TYPES } from './data/constants';
 import { createDemoPeople } from './data/demoGenerator';
 import {
   DEFAULT_HOLIDAY_TYPES,
@@ -4286,7 +4286,10 @@ export function App() {
                 showMainNav ? 'pb-24' : 'pb-8'
               }`}
             >
-              <div>© 2026 Bản quyền thuộc về Ban Giáo lý Giáo xứ Thuận Phát</div>
+              <div>
+                © 2026 Bản quyền thuộc về Ban Giáo lý Giáo xứ Thuận Phát ·{' '}
+                <span className="font-mono font-semibold">{APP_VERSION}</span>
+              </div>
             </footer>
           </div>
         </div>
