@@ -54,6 +54,7 @@ import {
   analyzeProfile,
   calcAge,
   formatActivePeriod,
+  formatDateTimeVi,
   formatFullPhone,
   formatMaskedPhone,
   getDisplayWithSaint,
@@ -729,6 +730,30 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     {p.address || <span className="st-pill st-warning">Chưa cập nhật</span>}
                   </div>
                 </div>
+                <div className="min-w-0">
+                  <div className="text-xs p-muted">Năm học</div>
+                  <div className="font-medium mt-0.5 tabular-nums clamp-1">
+                    {p.academicYear || '—'}
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs p-muted">Ngày tạo hồ sơ</div>
+                  <div className="font-medium mt-0.5 tabular-nums text-xs p-muted clamp-1">
+                    {formatDateTimeVi(p.createdAt)}
+                  </div>
+                </div>
+                {(p.updatedAt || p.importSource) && (
+                  <div className="col-span-2 min-w-0 pt-2" style={{ borderTop: '1px solid var(--p-divider)' }}>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs p-muted">
+                      {p.updatedAt && (
+                        <span className="tabular-nums">Cập nhật: {formatDateTimeVi(p.updatedAt)}</span>
+                      )}
+                      {p.importSource && (
+                        <span className="clamp-1">Nguồn: {p.importSource}</span>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             </section>
 

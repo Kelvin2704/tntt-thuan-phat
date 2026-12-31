@@ -28,6 +28,7 @@ export interface ImportBatchConfig {
   gradeId: string;
   short: string;
   room: string;
+  academicYear: string;
 }
 
 interface ImportSheetProps {
@@ -65,6 +66,7 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
   const [gradeId, setGradeId] = useState('g-ts1');
   const [short, setShort] = useState('');
   const [room, setRoom] = useState('Nhà Mục Vụ');
+  const [academicYear, setAcademicYear] = useState('2025-2026');
 
   useEffect(() => {
     if (!open) {
@@ -73,6 +75,7 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
       setStatus(null);
       setLoading(false);
       setUrlInput('');
+      setAcademicYear('2025-2026');
     }
   }, [open]);
 
@@ -172,6 +175,7 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
             gradeId: enriched.gradeId,
             short: enriched.short,
             room: enriched.room,
+            academicYear: academicYear.trim() || '2025-2026',
           },
         };
       });
@@ -211,6 +215,31 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
         }
       >
         <div className="space-y-3 text-sm pb-2">
+          <div className="rounded-[18px] p-3.5 space-y-2" style={{ border: '1px solid var(--p-border)' }}>
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-bold uppercase tracking-wider p-muted">Năm học ghi nhận</label>
+              <div className="flex items-center gap-1">
+                {['2024-2025', '2025-2026', '2026-2027'].map((yr) => (
+                  <button
+                    key={yr}
+                    type="button"
+                    onClick={() => setAcademicYear(yr)}
+                    className={`drill-chip text-xs py-1 px-2.5 cursor-pointer ${academicYear === yr ? 'is-active' : ''}`}
+                  >
+                    {yr}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <input
+              type="text"
+              value={academicYear}
+              onChange={(e) => setAcademicYear(e.target.value)}
+              placeholder="VD: 2025-2026"
+              className="p-input"
+            />
+          </div>
+
           <div className="flex items-center justify-between px-1">
             <span className="text-xs p-muted font-medium">
               Đã chọn {selectedItems.length}/{multiSheets.length} sheet lớp
@@ -468,7 +497,15 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
           <button
             type="button"
             onClick={() =>
-              onConfirmImport(preview, { targetClassId, className, division, gradeId, short, room })
+              onConfirmImport(preview, {
+                targetClassId,
+                className,
+                division,
+                gradeId,
+                short,
+                room,
+                academicYear: academicYear.trim() || '2025-2026',
+              })
             }
             className="btn-primary w-full py-3 text-[15px] font-semibold cursor-pointer"
           >
@@ -487,6 +524,30 @@ export const ImportSheet: React.FC<ImportSheetProps> = ({
         {/* Target Class */}
         <div className="rounded-[18px] p-4 space-y-3" style={{ border: '1px solid var(--p-border)' }}>
           <div className="font-bold uppercase tracking-wider p-muted text-[13px]">1. Thông tin lớp nhận diện</div>
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <label className="p-muted">Năm học</label>
+              <div className="flex items-center gap-1">
+                {['2024-2025', '2025-2026', '2026-2027'].map((yr) => (
+                  <button
+                    key={yr}
+                    type="button"
+                    onClick={() => setAcademicYear(yr)}
+                    className={`drill-chip text-xs py-0.5 px-2 cursor-pointer ${academicYear === yr ? 'is-active' : ''}`}
+                  >
+                    {yr}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <input
+              type="text"
+              value={academicYear}
+              onChange={(e) => setAcademicYear(e.target.value)}
+              placeholder="VD: 2025-2026"
+              className="p-input"
+            />
+          </div>
           <div>
             <label className="block p-muted mb-1.5">Đưa vào lớp</label>
             <SearchableSelect

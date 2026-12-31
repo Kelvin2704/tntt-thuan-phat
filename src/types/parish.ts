@@ -176,6 +176,7 @@ export interface ParishClass {
   short: string;
   room: string;
   targetCount?: number;
+  academicYear?: string;
 }
 
 export interface SacramentRecord {
@@ -239,6 +240,10 @@ export interface Person {
   sacraments: Sacraments;
   status: string;
   notes: string;
+  academicYear?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  importSource?: string;
   yearEndDecision?: YearEndDecision;
   classHistory?: ClassHistoryEntry[];
 }

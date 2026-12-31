@@ -1102,6 +1102,8 @@ export function App() {
           activeTo: '',
           isCurrentActive: true,
           status: 'Đang phục vụ',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
           sacraments: {
             baptism: { date: '', parish: '' },
             firstCommunion: { date: '', parish: '' },
@@ -1952,12 +1954,21 @@ export function App() {
   ) => {
     const activeProfile = userAccount ?? localAccount;
     const activeStaff = findLinkedStaff(people, activeProfile);
+    const nowIso = new Date().toISOString();
 
     if (existingId) {
       setPeople((prev) =>
         prev.map((p) =>
           p.id === existingId
-            ? { ...p, ...draft, id: p.id, userId: p.userId, memberCode: p.memberCode }
+            ? {
+                ...p,
+                ...draft,
+                id: p.id,
+                userId: p.userId,
+                memberCode: p.memberCode,
+                createdAt: p.createdAt || nowIso,
+                updatedAt: nowIso,
+              }
             : p,
         ),
       );
@@ -1977,7 +1988,14 @@ export function App() {
       showToast('Đã lưu cập nhật hồ sơ!');
     } else {
       const uid = generateNextUserId(draft.personType, people);
-      const created: Person = { ...draft, id: uid, userId: uid, memberCode: uid };
+      const created: Person = {
+        ...draft,
+        id: uid,
+        userId: uid,
+        memberCode: uid,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
       setPeople((prev) => [created, ...prev]);
       setPersonFormState((s) => ({ ...s, open: false }));
       openProfile(created.id);
@@ -2360,6 +2378,7 @@ export function App() {
       gradeId: string;
       short: string;
       room: string;
+      academicYear?: string;
     },
     batchSuffix = '',
   ): {
@@ -2369,6 +2388,8 @@ export function App() {
     added: number;
     updated: number;
   } => {
+    const nowIso = new Date().toISOString();
+    const importYear = (config.academicYear || '2025-2026').trim();
     let targetCls: ParishClass | undefined;
     let nextClasses = [...baseClasses];
 
@@ -2376,7 +2397,8 @@ export function App() {
       const targetNameNorm = (config.className.trim() || data.className).toLowerCase();
       const existingByName = nextClasses.find((c) => c.name.toLowerCase() === targetNameNorm);
       if (existingByName) {
-        targetCls = existingByName;
+        targetCls = { ...existingByName, academicYear: importYear };
+        nextClasses = nextClasses.map((c) => (c.id === existingByName.id ? targetCls! : c));
       } else {
         targetCls = {
           id: `cls-${Date.now()}${batchSuffix}`,
@@ -2385,11 +2407,16 @@ export function App() {
           name: config.className.trim() || data.className,
           short: (config.short.trim() || data.short || 'NEW').toUpperCase(),
           room: config.room.trim() || 'Nhà Mục Vụ',
+          academicYear: importYear,
         };
         nextClasses = [...nextClasses, targetCls];
       }
     } else {
-      targetCls = nextClasses.find((c) => c.id === config.targetClassId);
+      const found = nextClasses.find((c) => c.id === config.targetClassId);
+      if (found) {
+        targetCls = { ...found, academicYear: importYear };
+        nextClasses = nextClasses.map((c) => (c.id === found.id ? targetCls! : c));
+      }
     }
     if (!targetCls) {
       return { nextClasses, nextPeople: basePeople, resolvedClass: null, added: 0, updated: 0 };
@@ -2410,6 +2437,10 @@ export function App() {
         const list = existing.assignedClasses ? [...existing.assignedClasses] : [];
         if (!list.includes(resolvedClass.id) && !list.includes('ALL')) list.push(resolvedClass.id);
         existing.assignedClasses = list;
+        existing.academicYear = importYear;
+        existing.updatedAt = nowIso;
+        if (!existing.createdAt) existing.createdAt = nowIso;
+        existing.importSource = data.sourceFile;
       } else {
         const uid = generateNextUserId(st.personType, nextPeople);
         const isClergy = ['PRIEST', 'RELIGIOUS_SISTER', 'SEMINARIAN'].includes(st.personType);
@@ -2431,10 +2462,14 @@ export function App() {
           address: '',
           roleTitle: `GLV Phụ trách lớp ${resolvedClass.name}`,
           assignedClasses: [resolvedClass.id],
-          activeFrom: '09/2026',
+          activeFrom: importYear.split('-')[0] || '2025',
           activeTo: '',
           isCurrentActive: true,
           status: 'Đang phục vụ',
+          academicYear: importYear,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          importSource: data.sourceFile,
           sacraments: {
             baptism: { date: '', parish: '' },
             firstCommunion: { date: '', parish: '' },
@@ -2454,6 +2489,10 @@ export function App() {
       if (existing) {
         existing.classId = resolvedClass.id;
         existing.division = resolvedClass.division;
+        existing.academicYear = importYear;
+        existing.updatedAt = nowIso;
+        if (!existing.createdAt) existing.createdAt = nowIso;
+        existing.importSource = data.sourceFile;
         if (s.saintName && !existing.saintName) existing.saintName = s.saintName;
         if (s.dob && !existing.dob) existing.dob = s.dob;
         if (s.birthPlace && !existing.birthPlace) existing.birthPlace = s.birthPlace;
@@ -2507,6 +2546,10 @@ export function App() {
           address: s.address || '',
           status: 'Đang sinh hoạt',
           notes: '',
+          academicYear: importYear,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          importSource: data.sourceFile,
         });
         added++;
       }
@@ -2525,6 +2568,7 @@ export function App() {
       gradeId: string;
       short: string;
       room: string;
+      academicYear?: string;
     },
   ) => {
     const res = applySingleImportToState(classes, people, data, config);
@@ -2535,7 +2579,7 @@ export function App() {
     setClassesDiv(res.resolvedClass.division);
     openClassDetail(res.resolvedClass.id);
     showToast(
-      `Đã nhập lớp ${res.resolvedClass.name}: +${res.added} mới${res.updated ? `, ${res.updated} cập nhật` : ''}!`,
+      `Đã nhập lớp ${res.resolvedClass.name} (${config.academicYear || '2025-2026'}): +${res.added} mới${res.updated ? `, ${res.updated} cập nhật` : ''}!`,
     );
   };
 
@@ -2550,6 +2594,7 @@ export function App() {
         gradeId: string;
         short: string;
         room: string;
+        academicYear?: string;
       };
     }>,
   ) => {

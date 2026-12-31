@@ -767,6 +767,12 @@ export const ClassDetailPage: React.FC<ClassDetailPageProps> = ({
                 <span className="text-xs p-muted shrink-0">Phòng học</span>
                 <span className="font-semibold text-right clamp-1">{cls.room || 'Chưa cập nhật'}</span>
               </div>
+              <div className="py-2.5 flex items-center justify-between gap-3">
+                <span className="text-xs p-muted shrink-0">Năm học</span>
+                <span className="font-semibold text-right tabular-nums clamp-1">
+                  {cls.academicYear || '—'}
+                </span>
+              </div>
             </div>
           </section>
 
