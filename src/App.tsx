@@ -1043,32 +1043,120 @@ export function App() {
 
   /* RBAC, Permission Matrix & Multi-Parish Handlers */
   const handleSaveMember = async (member: ParishMember) => {
-    setParishMembers((prev) => {
-      const exists = prev.some((m) => m.id === member.id);
-      return exists ? prev.map((m) => (m.id === member.id ? member : m)) : [member, ...prev];
-    });
-    if (member.uid === userAccount?.uid) {
-      setOwnMembership(member);
-    }
-    // Also sync linked staff record's assignedClasses when scope is CLASSES
-    if (member.linkedStaffId && member.scopeType === 'CLASSES') {
-      setPeople((prev) =>
-        prev.map((p) =>
-          p.id === member.linkedStaffId && PERSON_TYPES[p.personType].isStaff
-            ? { ...p, assignedClasses: member.classIds }
+    let resolvedMember: ParishMember = { ...member };
+    let nextPeople: Person[] | null = null;
+    let createdNewStaff = false;
+
+    if (resolvedMember.status === 'ACTIVE') {
+      const staffCandidates = people.filter((p) => PERSON_TYPES[p.personType].isStaff);
+      let targetStaff = resolvedMember.linkedStaffId
+        ? staffCandidates.find((p) => p.id === resolvedMember.linkedStaffId)
+        : undefined;
+
+      // 1. Try auto-matching existing Ban Giáo Lý profile by email or phone
+      if (!targetStaff) {
+        const normEmail = (resolvedMember.email || '').trim().toLowerCase();
+        const normPhone = (resolvedMember.phone || '').replace(/\D/g, '');
+        targetStaff = staffCandidates.find(
+          (p) =>
+            (normEmail && (p.email || '').trim().toLowerCase() === normEmail) ||
+            (normPhone && (p.phone || '').replace(/\D/g, '') === normPhone),
+        );
+        if (targetStaff) {
+          resolvedMember = { ...resolvedMember, linkedStaffId: targetStaff.id };
+        }
+      }
+
+      // 2. If still not found and role is active leadership/catechist, auto-create Ban Giáo Lý profile
+      if (!targetStaff && resolvedMember.role !== 'SUPERVISOR') {
+        const pType =
+          resolvedMember.role === 'CATECHIST' ? 'CATECHIST' : 'EXECUTIVE_LEADER';
+        const uid = generateNextUserId(pType, people);
+        const { lastMiddleName, firstName } = splitFullName(
+          resolvedMember.displayName || resolvedMember.email || 'Giáo Lý Viên',
+        );
+        const newStaff: Person = {
+          id: uid,
+          userId: uid,
+          memberCode: uid,
+          personType: pType,
+          division: 'HUYNH_TRUONG',
+          classId: null,
+          saintName: resolvedMember.saintName || '',
+          lastMiddleName,
+          firstName,
+          gender: 'Nam',
+          dob: '',
+          birthPlace: '',
+          phone: resolvedMember.phone || '',
+          email: resolvedMember.email || '',
+          address: '',
+          roleTitle: ROLE_META[resolvedMember.role].shortLabel,
+          assignedClasses:
+            resolvedMember.scopeType === 'CLASSES'
+              ? [...resolvedMember.classIds]
+              : resolvedMember.scopeType === 'ALL'
+                ? ['ALL']
+                : [],
+          activeFrom: String(new Date().getFullYear()),
+          activeTo: '',
+          isCurrentActive: true,
+          status: 'Đang phục vụ',
+          sacraments: {
+            baptism: { date: '', parish: '' },
+            firstCommunion: { date: '', parish: '' },
+            confirmation: { date: '', parish: '' },
+          },
+          notes: 'Tự động tạo hồ sơ Ban Giáo Lý khi duyệt tài khoản.',
+        };
+        targetStaff = newStaff;
+        resolvedMember = { ...resolvedMember, linkedStaffId: newStaff.id };
+        nextPeople = [newStaff, ...people];
+        createdNewStaff = true;
+      }
+
+      // 3. Sync assignedClasses onto the linked Ban Giáo Lý profile when scope is CLASSES
+      if (targetStaff && resolvedMember.scopeType === 'CLASSES') {
+        const baseList = nextPeople || people;
+        nextPeople = baseList.map((p) =>
+          p.id === targetStaff!.id
+            ? { ...p, assignedClasses: [...resolvedMember.classIds] }
             : p,
-        ),
-      );
+        );
+      }
+    }
+
+    if (nextPeople) {
+      setPeople(nextPeople);
+    }
+
+    setParishMembers((prev) => {
+      const exists = prev.some((m) => m.id === resolvedMember.id);
+      return exists
+        ? prev.map((m) => (m.id === resolvedMember.id ? resolvedMember : m))
+        : [resolvedMember, ...prev];
+    });
+    if (resolvedMember.uid === userAccount?.uid) {
+      setOwnMembership(resolvedMember);
+      if (resolvedMember.linkedStaffId) {
+        setUserAccount((prev) =>
+          prev ? { ...prev, linkedStaffId: resolvedMember.linkedStaffId } : prev,
+        );
+      }
     }
     if (userAccount) {
       try {
-        await saveParishMemberDoc(member);
+        await saveParishMemberDoc(resolvedMember);
       } catch {
         showToast('Đã cập nhật cục bộ, kiểm tra lại kết nối Cloud.');
         return;
       }
     }
-    showToast(`Đã cập nhật quyền cho ${member.displayName} (${ROLE_META[member.role].shortLabel})!`);
+    showToast(
+      createdNewStaff
+        ? `Đã duyệt ${resolvedMember.displayName} & tự động tạo hồ sơ Ban Giáo Lý!`
+        : `Đã cập nhật quyền cho ${resolvedMember.displayName} (${ROLE_META[resolvedMember.role].shortLabel})!`,
+    );
   };
 
   const handleDeleteMember = async (memberId: string) => {

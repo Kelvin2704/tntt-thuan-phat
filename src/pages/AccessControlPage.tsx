@@ -1139,9 +1139,9 @@ export const AccessControlPage: React.FC<AccessControlPageProps> = ({
                   onChange={setMLinkedStaffId}
                   options={staffOptions}
                   allowClear
-                  clearLabel="Không liên kết"
+                  clearLabel="Tự động tạo / khớp theo Email"
                   sheetTitle="Chọn hồ sơ Ban Giáo Lý"
-                  placeholder="Chọn hồ sơ để đồng bộ tên vào lớp..."
+                  placeholder="Tự động tạo/khớp hồ sơ nếu để trống..."
                 />
               </div>
             )}
