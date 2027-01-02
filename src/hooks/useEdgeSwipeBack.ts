@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { hasOpenBottomSheet } from '../components/BottomSheet';
 
 export interface EdgeSwipeState {
   /** True while dragging OR while running the smooth snap-complete / snap-cancel transition */
@@ -71,7 +72,10 @@ export function useEdgeSwipeBack({
     };
 
     const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length !== 1) return;
+      if (e.touches.length !== 1 || hasOpenBottomSheet()) {
+        startRef.current = null;
+        return;
+      }
       const t = e.touches[0];
       if (t.clientX <= edgeWidth) {
         clearSnapTimer();

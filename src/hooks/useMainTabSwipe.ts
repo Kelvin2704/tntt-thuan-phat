@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { hasOpenBottomSheet } from '../components/BottomSheet';
 import type { AppTab } from '../types/parish';
 
 const TAB_ORDER: AppTab[] = ['home', 'classes', 'schedule', 'account'];
@@ -53,7 +54,7 @@ export function useMainTabSwipe({
     let tracking = false;
 
     const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length !== 1) {
+      if (e.touches.length !== 1 || hasOpenBottomSheet()) {
         tracking = false;
         return;
       }

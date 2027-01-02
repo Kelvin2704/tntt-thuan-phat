@@ -18,6 +18,10 @@ interface BottomSheetProps {
 // share body scroll lock cleanly and Escape only closes the topmost sheet.
 const openSheetStack: string[] = [];
 
+export function hasOpenBottomSheet(): boolean {
+  return openSheetStack.length > 0;
+}
+
 export const BottomSheet: React.FC<BottomSheetProps> = ({
   open,
   onClose,
@@ -35,6 +39,22 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   onCloseRef.current = onClose;
   const [scrollable, setScrollable] = useState(false);
   const [vpStyle, setVpStyle] = useState<{ top?: string; height?: string }>({});
+  const [dragY, setDragY] = useState(0);
+  const [draggingSheet, setDraggingSheet] = useState(false);
+  const dragRef = useRef<{ startY: number; startTime: number; active: boolean }>({
+    startY: 0,
+    startTime: 0,
+    active: false,
+  });
+
+  // Reset drag offset whenever sheet opens/closes
+  useEffect(() => {
+    if (!open) {
+      setDragY(0);
+      setDraggingSheet(false);
+      dragRef.current.active = false;
+    }
+  }, [open]);
 
   // Ref-counted body scroll lock, stale-focus cleanup & topmost-only Escape key close
   useEffect(() => {
@@ -179,6 +199,44 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     return () => ro.disconnect();
   }, [open, children]);
 
+  const handleHeaderTouchStart = (e: React.TouchEvent) => {
+    // Ignore touch starting on interactive buttons inside header (Close / Back)
+    if ((e.target as HTMLElement | null)?.closest('button')) return;
+    const t = e.touches[0];
+    if (!t) return;
+    dragRef.current = { startY: t.clientY, startTime: performance.now(), active: true };
+    setDraggingSheet(false);
+  };
+
+  const handleHeaderTouchMove = (e: React.TouchEvent) => {
+    if (!dragRef.current.active) return;
+    const t = e.touches[0];
+    if (!t) return;
+    const dy = t.clientY - dragRef.current.startY;
+    if (dy > 8) {
+      setDraggingSheet(true);
+      setDragY(dy);
+    } else {
+      setDragY(0);
+    }
+  };
+
+  const handleHeaderTouchEnd = (e: React.TouchEvent) => {
+    if (!dragRef.current.active) return;
+    dragRef.current.active = false;
+    const t = e.changedTouches[0];
+    const dy = t ? t.clientY - dragRef.current.startY : dragY;
+    const dt = Math.max(1, performance.now() - dragRef.current.startTime);
+    const vy = dy / dt;
+    setDraggingSheet(false);
+    if (dy > 90 || (dy > 38 && vy > 0.45)) {
+      setDragY(0);
+      onClose();
+    } else {
+      setDragY(0);
+    }
+  };
+
   if (!open) return null;
 
   const portalTarget =
@@ -186,10 +244,14 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       (document.getElementById('app-shell') || document.body)) ||
     null;
 
+  const isKbOpen = Boolean(vpStyle.height);
+
   const sheetNode = (
     <div
       ref={overlayRef}
-      className="bs-overlay bg-black/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4"
+      className={`bs-overlay bs-overlay-enter bg-black/45 backdrop-blur-[6px] flex items-end sm:items-center justify-center sm:p-4 ${
+        isKbOpen ? 'is-kb-open' : ''
+      }`}
       style={{ zIndex, ...vpStyle }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -199,38 +261,57 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         className={`bs-container w-full sm:max-w-lg sm:max-h-[86dvh] p-surface rounded-t-[24px] sm:rounded-[24px] p-shadow overflow-hidden sheet-enter ${
           scrollable ? 'is-scrollable' : ''
         }`}
+        style={
+          dragY > 0
+            ? {
+                transform: `translate3d(0, ${dragY}px, 0)`,
+                transition: draggingSheet ? 'none' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+              }
+            : undefined
+        }
       >
-        {/* Subtle iOS Sheet Grabber Handle (mobile only) */}
-        <div className="sm:hidden pt-2.5 pb-0.5 flex justify-center shrink-0">
-          <div className="w-10 h-1 rounded-full opacity-25" style={{ backgroundColor: 'var(--p-fg)' }} />
-        </div>
-
-        <div className="bs-header px-4 pt-3 pb-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            {onBack && (
-              <button
-                type="button"
-                onClick={onBack}
-                className="btn-ghost w-9 h-9 -ml-1.5 flex items-center justify-center shrink-0 cursor-pointer"
-                title="Quay lại bước trước"
-                aria-label="Quay lại"
-              >
-                <CaretLeft size={20} weight="bold" />
-              </button>
-            )}
-            <div className="min-w-0 flex-1">
-              <h3 className="text-lg font-bold truncate leading-snug">{title}</h3>
-              {subtitle && <p className="text-sm p-muted truncate mt-0.5">{subtitle}</p>}
-            </div>
+        <div
+          onTouchStart={handleHeaderTouchStart}
+          onTouchMove={handleHeaderTouchMove}
+          onTouchEnd={handleHeaderTouchEnd}
+          onTouchCancel={() => {
+            dragRef.current.active = false;
+            setDraggingSheet(false);
+            setDragY(0);
+          }}
+        >
+          {/* Subtle iOS Sheet Grabber Handle (mobile only, drag down to dismiss) */}
+          <div className="sm:hidden pt-2.5 pb-0.5 flex justify-center shrink-0">
+            <div className="w-10 h-1 rounded-full opacity-25" style={{ backgroundColor: 'var(--p-fg)' }} />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="btn-ghost w-9 h-9 flex items-center justify-center shrink-0 cursor-pointer"
-            aria-label="Đóng"
-          >
-            <X size={18} />
-          </button>
+
+          <div className="bs-header px-4 pt-3 pb-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+              {onBack && (
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className="btn-ghost w-9 h-9 -ml-1.5 flex items-center justify-center shrink-0 cursor-pointer"
+                  title="Quay lại bước trước"
+                  aria-label="Quay lại"
+                >
+                  <CaretLeft size={20} weight="bold" />
+                </button>
+              )}
+              <div className="min-w-0 flex-1">
+                <h3 className="text-lg font-bold truncate leading-snug">{title}</h3>
+                {subtitle && <p className="text-sm p-muted truncate mt-0.5">{subtitle}</p>}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="btn-ghost w-9 h-9 flex items-center justify-center shrink-0 cursor-pointer"
+              aria-label="Đóng"
+            >
+              <X size={18} />
+            </button>
+          </div>
         </div>
 
         <div ref={scrollRef} className="bs-scroll px-4 py-3.5">
