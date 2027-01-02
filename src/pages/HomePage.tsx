@@ -80,8 +80,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       id: 'students',
       label: 'Thiếu nhi',
       icon: UsersThree,
-      gradient: 'linear-gradient(135deg, #60A5FA 0%, #3B82F6 50%, #1D4ED8 100%)',
-      glow: 'rgba(37, 99, 235, 0.38)',
+      toneClass: 'qa-blue',
       show: can('viewStudents'),
       onClick: onGoStudents,
     },
@@ -89,8 +88,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       id: 'staff',
       label: 'Ban Giáo Lý',
       icon: IdentificationBadge,
-      gradient: 'linear-gradient(135deg, #F87171 0%, #EF4444 50%, #B91C1C 100%)',
-      glow: 'rgba(220, 38, 38, 0.36)',
+      toneClass: 'qa-rose',
       show: can('viewStaff'),
       onClick: onGoStaff,
     },
@@ -98,8 +96,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       id: 'holidays',
       label: 'Ngày nghỉ',
       icon: CalendarSlash,
-      gradient: 'linear-gradient(135deg, #C084FC 0%, #9333EA 55%, #7E22CE 100%)',
-      glow: 'rgba(147, 51, 234, 0.36)',
+      toneClass: 'qa-purple',
       show: can('manageHolidays'),
       onClick: onOpenHolidays,
     },
@@ -107,8 +104,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       id: 'import',
       label: 'Nhập lớp',
       icon: UploadSimple,
-      gradient: 'linear-gradient(135deg, #4ADE80 0%, #16A34A 55%, #15803D 100%)',
-      glow: 'rgba(22, 163, 74, 0.36)',
+      toneClass: 'qa-green',
       show: can('bulkImport'),
       onClick: onOpenImport,
     },
@@ -116,8 +112,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       id: 'qr-batch',
       label: 'Tải thẻ QR',
       icon: QrCode,
-      gradient: 'linear-gradient(135deg, #475569 0%, #334155 55%, #1E293B 100%)',
-      glow: 'rgba(30, 41, 59, 0.36)',
+      toneClass: 'qa-slate',
       show: can('exportDataAndQr'),
       onClick: onOpenQrBatch,
     },
@@ -125,8 +120,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       id: 'my-classes',
       label: myCount > 0 ? `Lớp (${myCount})` : 'Lớp của tôi',
       icon: BookmarkSimple,
-      gradient: 'linear-gradient(135deg, #FB923C 0%, #F97316 55%, #EA580C 100%)',
-      glow: 'rgba(234, 88, 12, 0.38)',
+      toneClass: 'qa-orange',
       show: true,
       onClick: () => {
         if (assignedClasses.length === 1) {
@@ -140,8 +134,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       id: 'year-end',
       label: 'Xét cuối năm',
       icon: GraduationCap,
-      gradient: 'linear-gradient(135deg, #34D399 0%, #14B8A6 52%, #0F766E 100%)',
-      glow: 'rgba(13, 148, 136, 0.36)',
+      toneClass: 'qa-teal',
       show: can('yearEndPromotion'),
       onClick: onOpenYearEnd,
     },
@@ -149,8 +142,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       id: 'guide',
       label: 'Hướng dẫn',
       icon: BookOpenText,
-      gradient: 'linear-gradient(135deg, #FBBF24 0%, #F59E0B 52%, #D97706 100%)',
-      glow: 'rgba(217, 119, 6, 0.36)',
+      toneClass: 'qa-amber',
       show: true,
       onClick: onOpenGuide,
     },
@@ -167,9 +159,9 @@ export const HomePage: React.FC<HomePageProps> = ({
         )}
       </div>
 
-      {/* Borderless icon-on-top 4-column grid with vibrant gradient squircles */}
+      {/* Borderless circular tonal pastel 4-column grid with 2-tone duotone icons */}
       <div className="grid grid-cols-4 gap-x-2 gap-y-3.5 pt-0.5">
-        {quickItems.map(({ id, label, icon: Icon, gradient, glow, onClick }) => (
+        {quickItems.map(({ id, label, icon: Icon, toneClass, onClick }) => (
           <button
             key={id}
             type="button"
@@ -177,13 +169,9 @@ export const HomePage: React.FC<HomePageProps> = ({
             className="flex flex-col items-center justify-start gap-2 py-1 rounded-2xl cursor-pointer active:scale-95 transition-transform"
           >
             <span
-              className="w-12 h-12 rounded-[16px] flex items-center justify-center shrink-0 text-white"
-              style={{
-                background: gradient,
-                boxShadow: `0 8px 16px -5px ${glow}, inset 0 1px 0 rgba(255, 255, 255, 0.32)`,
-              }}
+              className={`w-12 h-12 rounded-full flex items-center justify-center shrink-0 ${toneClass}`}
             >
-              <Icon size={23} weight="fill" />
+              <Icon size={24} weight="duotone" />
             </span>
             <span className="text-[12px] font-semibold leading-tight text-center clamp-2 px-0.5">
               {label}

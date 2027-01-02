@@ -119,6 +119,25 @@ body {
 .d-avatar { background-color: var(--d-soft); color: var(--d-fg); }
 .d-pill   { background-color: var(--d-soft); color: var(--d-fg); }
 
+/* Quick Access A1 Borderless Tonal Pastel Circles (Duotone Icons) */
+.qa-blue   { background-color: #EAF2FF; color: #1D4ED8; }
+.qa-rose   { background-color: #FDEEEF; color: #B92B3E; }
+.qa-purple { background-color: #F3EEFC; color: #6D3FB8; }
+.qa-green  { background-color: #EAF7EF; color: #1E7A4A; }
+.qa-slate  { background-color: #EEF2F6; color: #334155; }
+.qa-orange { background-color: #FDF1E6; color: #C25B1A; }
+.qa-teal   { background-color: #E8F6F5; color: #157A74; }
+.qa-amber  { background-color: #FBF4E4; color: #AD7212; }
+
+#app-shell.theme-dark .qa-blue   { background-color: rgba(59, 130, 246, 0.20); color: #93C5FD; }
+#app-shell.theme-dark .qa-rose   { background-color: rgba(225, 76, 94, 0.20);  color: #FDA4AF; }
+#app-shell.theme-dark .qa-purple { background-color: rgba(167, 139, 250, 0.20); color: #C4B5FD; }
+#app-shell.theme-dark .qa-green  { background-color: rgba(52, 211, 153, 0.18); color: #6EE7B7; }
+#app-shell.theme-dark .qa-slate  { background-color: rgba(148, 163, 184, 0.20); color: #CBD5E1; }
+#app-shell.theme-dark .qa-orange { background-color: rgba(251, 146, 60, 0.20); color: #FDBA74; }
+#app-shell.theme-dark .qa-teal   { background-color: rgba(45, 212, 191, 0.18); color: #5EEAD4; }
+#app-shell.theme-dark .qa-amber  { background-color: rgba(251, 191, 36, 0.18); color: #FCD34D; }
+
 /* Folder / File-Divider Tabs */
 .folder-tab {
   position: relative;
